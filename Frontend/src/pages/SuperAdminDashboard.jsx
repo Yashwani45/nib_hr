@@ -44,7 +44,8 @@ import {
   BanknotesIcon,
   UserGroupIcon,
   QuestionMarkCircleIcon,
-  UserPlusIcon
+  UserPlusIcon,
+  ChartBarIcon
 } from "@heroicons/react/24/outline";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000";
@@ -682,6 +683,22 @@ const SuperAdminDashboard = () => {
   const platformUsersCount = tenants.reduce((acc, curr) => acc + (curr.activeUsers || 0), 0);
   const monthlySaasIncome = activeTenants * 9000;
 
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
+  }, []);
+
+  const formattedCurrentDate = useMemo(() => {
+    return new Date().toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+  }, []);
+
   // Filtered tenants based on search & dropdown filters
   const filteredTenants = useMemo(() => {
     return tenants.filter(t => {
@@ -708,10 +725,10 @@ const SuperAdminDashboard = () => {
   }, [tenants, searchQuery, filterStatus, filterPlan]);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-800 font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-[#f4f7fc] text-slate-800 font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
       
       {/* 1. Sleek Glassmorphism Header Navbar */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
+      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
           
           {/* Brand Logo & SuperAdmin Title (Matching Admin Dashboard & 1st line only) */}
@@ -757,9 +774,534 @@ const SuperAdminDashboard = () => {
       </header>
 
       {/* 2. Main Body Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         
-        {/* Navigation Tabs & Primary Action Header */}
+        {/* =========================================================================
+            EXECUTIVE HERO HEADER & DATE PILL (Matches Mockup)
+            ========================================================================= */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              {greeting}, {user?.firstName || user?.name?.split(" ")[0] || "SuperAdmin"} 👋
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+              Master multi-tenant platform command center & tenant registries.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Date pill matching [📅 Tue, 10 Nov 2026 ▾] */}
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-default">
+              <CalendarDaysIcon className="w-4 h-4 text-slate-500" />
+              <span>{formattedCurrentDate}</span>
+              <span className="text-slate-400 text-[10px]">▾</span>
+            </div>
+
+            <button
+              onClick={() => loadTenants(true)}
+              disabled={loading || isRefreshing}
+              className="p-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl transition shadow-xs cursor-pointer"
+              title="Reload master tenant registry"
+            >
+              <ArrowPathIcon className={`w-4 h-4 ${isRefreshing ? "animate-spin text-blue-600" : ""}`} />
+            </button>
+
+            <button
+              onClick={handleOpenRegisterModal}
+              disabled={isCompanyLimitReached}
+              className={`inline-flex items-center justify-center gap-2 font-black text-xs px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-xs transition cursor-pointer ${
+                isCompanyLimitReached ? "opacity-50 cursor-not-allowed" : ""
+              }`}
+              title={isCompanyLimitReached ? `Maximum of ${MAX_COMPANIES} companies reached` : "Register a new company"}
+            >
+              <PlusIcon className="h-4 w-4 stroke-[2.5]" />
+              <span>Create Admin / Company</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Global Connection / Registry Error banner */}
+        {error && (
+          <div className="flex items-center space-x-3 p-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-xs font-bold shadow-xs animate-fadeIn">
+            <ExclamationTriangleIcon className="h-5 w-5 text-amber-600 shrink-0" />
+            <span className="flex-1">{error}</span>
+            <button onClick={() => loadTenants(true)} className="underline hover:text-amber-800 font-extrabold cursor-pointer">
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TOP 4 MASTER EXECUTIVE METRIC CARDS WITH AREA SPARKLINE CURVES (Matches Mockup)
+            ========================================================================= */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          
+          {/* Card 1: Total Companies */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+            <div className="flex items-center gap-3.5 z-10">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100/80">
+                <BuildingOffice2Icon className="w-6 h-6 stroke-[2]" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-slate-500 block">Total Companies</span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalTenants}</span>
+                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 12%</span>
+                </div>
+              </div>
+            </div>
+            {/* Sparkline curve */}
+            <div className="w-24 sm:w-28 h-12 shrink-0">
+              <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
+                <defs>
+                  <linearGradient id="sa-spark-blue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,32 Q25,28 45,34 T75,18 T100,8 L100,40 L0,40 Z" fill="url(#sa-spark-blue)" />
+                <path d="M0,32 Q25,28 45,34 T75,18 T100,8" fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Card 2: Active Databases */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+            <div className="flex items-center gap-3.5 z-10">
+              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100/80">
+                <ServerStackIcon className="w-6 h-6 stroke-[2]" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-slate-500 block">Active Databases</span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{activeTenants}</span>
+                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 8%</span>
+                </div>
+              </div>
+            </div>
+            {/* Sparkline curve */}
+            <div className="w-24 sm:w-28 h-12 shrink-0">
+              <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
+                <defs>
+                  <linearGradient id="sa-spark-purple" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#a855f7" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,30 Q25,35 48,22 T78,25 T100,10 L100,40 L0,40 Z" fill="url(#sa-spark-purple)" />
+                <path d="M0,30 Q25,35 48,22 T78,25 T100,10" fill="none" stroke="#a855f7" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Card 3: Platform Users */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+            <div className="flex items-center gap-3.5 z-10">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100/80">
+                <UsersIcon className="w-6 h-6 stroke-[2]" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-slate-500 block">Platform Users</span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{platformUsersCount}</span>
+                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 15%</span>
+                </div>
+              </div>
+            </div>
+            {/* Sparkline curve */}
+            <div className="w-24 sm:w-28 h-12 shrink-0">
+              <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
+                <defs>
+                  <linearGradient id="sa-spark-emerald" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,35 Q20,32 45,28 T72,15 T100,6 L100,40 L0,40 Z" fill="url(#sa-spark-emerald)" />
+                <path d="M0,35 Q20,32 45,28 T72,15 T100,6" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Card 4: Monthly SaaS Income */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+            <div className="flex items-center gap-3.5 z-10">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100/80">
+                <CreditCardIcon className="w-6 h-6 stroke-[2]" />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-slate-500 block">Monthly SaaS ARR</span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">₹{monthlySaasIncome.toLocaleString("en-IN")}</span>
+                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 20%</span>
+                </div>
+              </div>
+            </div>
+            {/* Sparkline curve */}
+            <div className="w-24 sm:w-28 h-12 shrink-0">
+              <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
+                <defs>
+                  <linearGradient id="sa-spark-amber" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <path d="M0,32 Q25,36 50,25 T80,18 T100,8 L100,40 L0,40 Z" fill="url(#sa-spark-amber)" />
+                <path d="M0,32 Q25,36 50,25 T80,18 T100,8" fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            </div>
+          </div>
+
+        </div>
+
+        {/* =========================================================================
+            MIDDLE ROW: PLATFORM HEALTH & RECENT ACTIVITIES (Matches Mockup)
+            ========================================================================= */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          
+          {/* Platform Health & Tenant Isolation (7 cols) */}
+          <div className="lg:col-span-7 rounded-2xl overflow-hidden shadow-xs border border-slate-200/80 bg-white flex flex-col justify-between">
+            <div className="bg-[#071330] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <ServerStackIcon className="w-5 h-5 text-blue-400" />
+                <h3 className="font-bold text-sm tracking-wide text-white">Platform Health & Tenant Isolation</h3>
+              </div>
+              <button
+                onClick={() => setActiveTab("registers")}
+                className="text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+              >
+                <span>View Details</span>
+                <span>&rarr;</span>
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center flex-1">
+              {/* Donut Gauge 98% Health */}
+              <div className="sm:col-span-4 flex flex-col items-center justify-center">
+                <div className="relative w-32 h-32 flex items-center justify-center">
+                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="38" stroke="#f1f5f9" strokeWidth="10" fill="none" />
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="38"
+                      stroke="#10b981"
+                      strokeWidth="10"
+                      fill="none"
+                      strokeDasharray="233.9 238.7"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <div className="absolute text-center leading-tight">
+                    <span className="text-2xl font-black text-slate-900 tracking-tight">98%</span>
+                  </div>
+                </div>
+                <span className="text-xs font-bold text-slate-700 mt-2 block text-center">Platform Health</span>
+              </div>
+
+              {/* Checklist */}
+              <div className="sm:col-span-4 space-y-2.5 text-xs font-semibold text-slate-700">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
+                  <span>Master Database</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
+                  <span>Schema Isolation</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
+                  <span>Dynamic Route Scoping</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
+                  <span>JWT Multi-Tenant Auth</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
+                  <span>Automated DB Backups</span>
+                </div>
+              </div>
+
+              {/* Compliance Badge Card */}
+              <div className="sm:col-span-4 h-full flex flex-col items-center justify-center text-center p-5 rounded-2xl bg-gradient-to-br from-blue-50/90 via-sky-50/50 to-indigo-50/80 border border-blue-100">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-2.5 border border-emerald-500/20">
+                  <ShieldCheckIcon className="w-7 h-7" />
+                </div>
+                <h4 className="font-extrabold text-xs text-slate-800 leading-snug">
+                  Tenant Ecosystem is<br />
+                  <span className="text-emerald-700 font-extrabold">fully operational & secure!</span>
+                </h4>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Activities (5 cols) */}
+          <div className="lg:col-span-5 rounded-2xl overflow-hidden shadow-xs border border-slate-200/80 bg-white flex flex-col justify-between">
+            <div className="bg-[#071330] text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <ClockIcon className="w-5 h-5 text-indigo-400" />
+                <h3 className="font-bold text-sm tracking-wide text-white">Recent Activities</h3>
+              </div>
+              <button
+                onClick={() => setActiveTab("registers")}
+                className="text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
+              >
+                <span>View All</span>
+                <span>&rarr;</span>
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 flex-1 relative">
+              {/* Vertical connector line */}
+              <div className="absolute left-8 top-7 bottom-7 w-0.5 bg-slate-100"></div>
+
+              <div className="space-y-4 relative">
+                {/* Node 1 */}
+                <div className="flex items-start gap-3.5">
+                  <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
+                    <BuildingOffice2Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 flex items-baseline justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900 leading-tight">New company provisioned</h5>
+                      <p className="text-[11px] text-slate-500">{tenants[0]?.name || "NIB Insurance"} • DB: {tenants[0]?.db || "nib_insurance"}</p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium shrink-0">2h ago</span>
+                  </div>
+                </div>
+
+                {/* Node 2 */}
+                <div className="flex items-start gap-3.5">
+                  <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
+                    <SparklesIcon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 flex items-baseline justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Subscription renewed</h5>
+                      <p className="text-[11px] text-slate-500">Enterprise Multi-Branch License</p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium shrink-0">3h ago</span>
+                  </div>
+                </div>
+
+                {/* Node 3 */}
+                <div className="flex items-start gap-3.5">
+                  <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
+                    <CheckCircleIcon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 flex items-baseline justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Security audit passed</h5>
+                      <p className="text-[11px] text-slate-500 font-mono">Isolated Multi-Tenant DB</p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium shrink-0">4h ago</span>
+                  </div>
+                </div>
+
+                {/* Node 4 */}
+                <div className="flex items-start gap-3.5">
+                  <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
+                    <CircleStackIcon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 flex items-baseline justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Automated DB backup</h5>
+                      <p className="text-[11px] text-slate-500">Master snapshot stored securely</p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium shrink-0">5h ago</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {/* =========================================================================
+            BOTTOM ROW: SUBSCRIPTION DISTRIBUTION, INFLOW, LICENSE DETAILS (Matches Mockup)
+            ========================================================================= */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          
+          {/* Card 1: Tenant Subscription Distribution */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <BuildingOfficeIcon className="w-4 h-4 text-blue-600" />
+                  <h4 className="font-extrabold text-sm text-slate-900">Subscription Distribution</h4>
+                </div>
+                <button
+                  onClick={() => setActiveTab("registers")}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer flex items-center gap-0.5"
+                >
+                  <span>View Report</span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
+
+              <div className="pt-4 flex items-center justify-between gap-3">
+                {/* Donut Chart */}
+                <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="36" stroke="#f1f5f9" strokeWidth="12" fill="none" />
+                    {/* Enterprise 50% */}
+                    <circle cx="50" cy="50" r="36" stroke="#3b82f6" strokeWidth="12" fill="none" strokeDasharray="113.1 226.2" strokeDashoffset="0" />
+                    {/* Pro 30% */}
+                    <circle cx="50" cy="50" r="36" stroke="#a855f7" strokeWidth="12" fill="none" strokeDasharray="67.9 226.2" strokeDashoffset="-113.1" />
+                    {/* Standard 15% */}
+                    <circle cx="50" cy="50" r="36" stroke="#10b981" strokeWidth="12" fill="none" strokeDasharray="33.9 226.2" strokeDashoffset="-181.0" />
+                    {/* Starter 5% */}
+                    <circle cx="50" cy="50" r="36" stroke="#f59e0b" strokeWidth="12" fill="none" strokeDasharray="11.3 226.2" strokeDashoffset="-214.9" />
+                  </svg>
+                  <div className="absolute text-center leading-tight">
+                    <span className="text-xs font-black text-slate-900 block tracking-tight">{totalTenants}</span>
+                    <span className="text-[8px] font-bold text-slate-400 uppercase block">Total Tenants</span>
+                  </div>
+                </div>
+
+                {/* Legend */}
+                <div className="flex-1 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                      <span className="font-semibold text-slate-600 text-[11px]">Enterprise Plan</span>
+                    </div>
+                    <span className="font-bold text-slate-900 font-mono text-[11px]">50%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                      <span className="font-semibold text-slate-600 text-[11px]">Pro Multi-Branch</span>
+                    </div>
+                    <span className="font-bold text-slate-900 font-mono text-[11px]">30%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span className="font-semibold text-slate-600 text-[11px]">Standard Plan</span>
+                    </div>
+                    <span className="font-bold text-slate-900 font-mono text-[11px]">15%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                      <span className="font-semibold text-slate-600 text-[11px]">Starter Plan</span>
+                    </div>
+                    <span className="font-bold text-slate-900 font-mono text-[11px]">5%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Tenant Inflow & Growth */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <ChartBarIcon className="w-4 h-4 text-blue-600" />
+                  <h4 className="font-extrabold text-sm text-slate-900">Tenant Growth Overview</h4>
+                </div>
+                <button
+                  onClick={() => setActiveTab("registers")}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer flex items-center gap-0.5"
+                >
+                  <span>View All</span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
+
+              {/* Vertical Bar Chart */}
+              <div className="pt-4">
+                <div className="flex items-end justify-between h-28 gap-2 px-1 border-b border-slate-100 pb-1">
+                  {/* Jun: 4 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "28%" }} title="Jun: 4" />
+                    <span className="text-[10px] font-semibold text-slate-500">Jun</span>
+                  </div>
+                  {/* Jul: 7 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "45%" }} title="Jul: 7" />
+                    <span className="text-[10px] font-semibold text-slate-500">Jul</span>
+                  </div>
+                  {/* Aug: 6 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "38%" }} title="Aug: 6" />
+                    <span className="text-[10px] font-semibold text-slate-500">Aug</span>
+                  </div>
+                  {/* Sep: 10 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "65%" }} title="Sep: 10" />
+                    <span className="text-[10px] font-semibold text-slate-500">Sep</span>
+                  </div>
+                  {/* Oct: 8 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "52%" }} title="Oct: 8" />
+                    <span className="text-[10px] font-semibold text-slate-500">Oct</span>
+                  </div>
+                  {/* Nov: 14 */}
+                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
+                    <div className="w-full max-w-[28px] bg-blue-600 hover:bg-blue-700 transition rounded-t-md" style={{ height: "88%" }} title="Nov: 14" />
+                    <span className="text-[10px] font-bold text-blue-700">Nov</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Master SaaS License & System Quota */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <SparklesIcon className="w-4 h-4 text-amber-500" />
+                  <h4 className="font-extrabold text-sm text-slate-900">Master SaaS License</h4>
+                </div>
+                <span className="text-xs font-bold text-blue-600 flex items-center gap-0.5">
+                  <span>Quota: {tenants.length}/{MAX_COMPANIES}</span>
+                </span>
+              </div>
+
+              <div className="pt-4 grid grid-cols-2 gap-3 items-center">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h5 className="font-extrabold text-xs text-slate-900">Enterprise License</h5>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-800">Active</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">Valid Till: <strong className="text-slate-700 font-mono">31 Dec 2026</strong></p>
+                  <button
+                    onClick={handleOpenRegisterModal}
+                    className="mt-3 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <PlusIcon className="w-3.5 h-3.5" />
+                    <span>Deploy Tenant</span>
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-slate-700">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-600 font-bold">✓</span>
+                    <span className="text-[11px] font-medium">50 Tenant Pools Allowed</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-600 font-bold">✓</span>
+                    <span className="text-[11px] font-medium">Isolated DB Architecture</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-600 font-bold">✓</span>
+                    <span className="text-[11px] font-medium">Unlimited Admins & Staff</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {/* =========================================================================
+            NAVIGATION TABS & PRIMARY ACTION CONTROLS
+            ========================================================================= */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 shadow-xs">
           
           {/* Segmented Tab Controls */}
@@ -824,118 +1366,20 @@ const SuperAdminDashboard = () => {
             </button>
           </div>
 
-          {/* Action Buttons: Total Companies Badge & Register */}
+          {/* Action Badges */}
           <div className="flex items-center gap-2.5 justify-end">
             <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition bg-blue-50 text-blue-700 border-blue-200">
               <BuildingOffice2Icon className="h-4 w-4 shrink-0 text-blue-600" />
-              <span>Companies: <strong>{tenants.length}</strong></span>
+              <span>Registered Companies: <strong>{tenants.length}</strong></span>
             </span>
-
-            <button
-              onClick={handleOpenRegisterModal}
-              disabled={isCompanyLimitReached}
-              className={`inline-flex items-center justify-center gap-2 font-black text-xs px-4 py-2.5 rounded-xl transition shadow-md text-white ${
-                isCompanyLimitReached
-                  ? "bg-slate-400 cursor-not-allowed shadow-none"
-                  : "bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-700 hover:to-indigo-800 shadow-blue-600/25 hover:shadow-lg hover:shadow-blue-600/35 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-              }`}
-              title={isCompanyLimitReached ? `Maximum of ${MAX_COMPANIES} companies reached` : "Register a new company"}
-            >
-              <PlusIcon className="h-4 w-4 stroke-[2.5]" />
-              <span>Create Admin / Company</span>
-            </button>
           </div>
         </div>
-
-        {/* Global Connection / Registry Error banner */}
-        {error && (
-          <div className="flex items-center space-x-3 p-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-xs font-bold shadow-xs animate-fadeIn">
-            <ExclamationTriangleIcon className="h-5 w-5 text-amber-600 shrink-0" />
-            <span className="flex-1">{error}</span>
-            <button onClick={() => loadTenants(true)} className="underline hover:text-amber-800 font-extrabold cursor-pointer">
-              Retry
-            </button>
-          </div>
-        )}
 
         {/* =========================================================================
             VIEW 1: PLATFORM OVERVIEW (TAB: overview)
             ========================================================================= */}
         {activeTab === "overview" && (
-          <div className="space-y-8 animate-fadeIn">
-            
-            {/* Real-time KPI Stats Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              
-              {/* Card 1: Total Registered Companies */}
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 relative overflow-hidden group">
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-600"></div>
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Total Registered Companies</p>
-                    <h3 className="text-3xl font-black text-slate-900 tracking-tight">{totalTenants}</h3>
-                  </div>
-                  <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl group-hover:scale-110 transition duration-200 shadow-2xs">
-                    <BuildingOffice2Icon className="h-6 w-6" />
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
-                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/80 text-[10px] flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {activeTenants} Active
-                  </span>
-                  <span className="text-slate-400 text-[11px] font-medium">
-                    {suspendedTenants} Suspended
-                  </span>
-                </div>
-              </div>
-
-              {/* Card 2: Platform Users Count */}
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 relative overflow-hidden group">
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-600"></div>
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Platform Users Count</p>
-                    <h3 className="text-3xl font-black text-slate-900 tracking-tight">{platformUsersCount}</h3>
-                  </div>
-                  <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl group-hover:scale-110 transition duration-200 shadow-2xs">
-                    <UsersIcon className="h-6 w-6" />
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
-                  <span className="text-slate-500 text-[11px]">
-                    Staff across organizations
-                  </span>
-                  <span className="text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md text-[10px] border border-indigo-200/80">
-                    Avg {totalTenants > 0 ? Math.round(platformUsersCount / totalTenants) : 0} / org
-                  </span>
-                </div>
-              </div>
-
-              {/* Card 3: Monthly SaaS Income */}
-              <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 relative overflow-hidden group">
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-violet-600"></div>
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-black uppercase text-slate-400 tracking-wider">Monthly SaaS Income</p>
-                    <h3 className="text-3xl font-black text-slate-900 tracking-tight">
-                      ₹{monthlySaasIncome.toLocaleString("en-IN")}
-                    </h3>
-                  </div>
-                  <div className="p-3 bg-purple-50 text-purple-600 rounded-2xl group-hover:scale-110 transition duration-200 shadow-2xs">
-                    <CreditCardIcon className="h-6 w-6" />
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold">
-                  <span className="text-slate-500 text-[11px]">
-                    ₹9,000 / tenant / mo
-                  </span>
-                  <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md text-[10px] border border-purple-200/80">
-                    ARR: ₹{(monthlySaasIncome * 12).toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="space-y-6 animate-fadeIn">
 
             {/* 3. Recent Registered Companies Table Container */}
             <div className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm">

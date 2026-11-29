@@ -20,8 +20,17 @@ const Dashboard = () => {
   if (roleName === "admin") {
     return <Navigate to="/admin/dashboard" replace />;
   }
-  if (roleName === "manager") {
-    return <Navigate to="/manager/dashboard" replace />;
+  if (roleName === "manager" || roleName === "departmenthead" || roleName === "department head" || roleName === "hod") {
+    return <Navigate to="/department-head/dashboard" replace />;
+  }
+  if (roleName === "hr" || roleName === "hradmin") {
+    return <Navigate to="/hr/dashboard" replace />;
+  }
+  if (roleName === "accountant" || roleName === "finance") {
+    return <Navigate to="/accountant/dashboard" replace />;
+  }
+  if (roleName === "receptionist") {
+    return <Navigate to="/receptionist/dashboard" replace />;
   }
   if (roleName === "departmenthr") {
     const targetTab = user?.departmentName ? encodeURIComponent(user.departmentName) : "Department%20Dashboard";

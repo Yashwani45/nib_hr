@@ -1,5 +1,84 @@
 import React, { useState, useMemo } from "react";
-import { updateTableRecord, createTableRecord } from "../../services/hrApi";
+import {
+  PlusIcon,
+  XMarkIcon,
+  PencilSquareIcon,
+  TrashIcon,
+  UserPlusIcon,
+  BuildingOfficeIcon,
+  UserIcon,
+  ClockIcon,
+  CheckCircleIcon,
+  MagnifyingGlassIcon,
+  ArrowPathIcon,
+  SparklesIcon,
+  InformationCircleIcon
+} from "@heroicons/react/24/outline";
+import { updateTableRecord, createTableRecord, deleteTableRecord, apiFetch } from "../../services/hrApi";
+
+// 5 Standard Corporate Shift Presets
+const STANDARD_SHIFT_PRESETS = [
+  {
+    code: "GEN",
+    name: "General Shift",
+    startTime: "09:00 AM",
+    endTime: "06:00 PM",
+    graceTime: 15,
+    breakDuration: 60,
+    isOvernight: 0,
+    department: "All Departments",
+    desc: "Standard full-day corporate office shift for all general operations",
+    emoji: "☀️"
+  },
+  {
+    code: "MORN-01",
+    name: "Morning Shift (A Shift)",
+    startTime: "06:00 AM",
+    endTime: "02:30 PM",
+    graceTime: 10,
+    breakDuration: 45,
+    isOvernight: 0,
+    department: "Operations",
+    desc: "Early morning operational and warehouse shift",
+    emoji: "🌅"
+  },
+  {
+    code: "EVE-02",
+    name: "Evening Shift (B Shift)",
+    startTime: "02:00 PM",
+    endTime: "10:30 PM",
+    graceTime: 10,
+    breakDuration: 45,
+    isOvernight: 0,
+    department: "Sales & Marketing",
+    desc: "Afternoon and evening client support/sales shift",
+    emoji: "🌇"
+  },
+  {
+    code: "NIGHT-03",
+    name: "Night Shift (C Shift / Overnight)",
+    startTime: "10:00 PM",
+    endTime: "06:30 AM",
+    graceTime: 10,
+    breakDuration: 45,
+    isOvernight: 1,
+    department: "Information Technology",
+    desc: "Overnight technical monitoring and continuous server coverage",
+    emoji: "🌙"
+  },
+  {
+    code: "FLEXI-04",
+    name: "Flexible / US Support Shift",
+    startTime: "06:30 PM",
+    endTime: "03:30 AM",
+    graceTime: 15,
+    breakDuration: 60,
+    isOvernight: 1,
+    department: "Information Technology",
+    desc: "International time-zone customer service and IT infrastructure shift",
+    emoji: "🌐"
+  }
+];
 
 const ShiftMaster = ({
   records = [],
@@ -15,6 +94,39 @@ const ShiftMaster = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [filterDept, setFilterDept] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
+  const [toastAlert, setToastAlert] = useState(null);
+
+  // Add / Edit Shift Modal States
+  const defaultShiftForm = {
+    shiftCode: "",
+    shiftName: "",
+    startTime: "09:00 AM",
+    endTime: "06:00 PM",
+    graceTime: 15,
+    breakDuration: 60,
+    department: "All Departments",
+    status: "Active",
+    isOvernight: 0,
+    description: ""
+  };
+  const [showShiftModal, setShowShiftModal] = useState(false);
+  const [editingShift, setEditingShift] = useState(null);
+  const [shiftForm, setShiftForm] = useState(defaultShiftForm);
+  const [shiftModalLoading, setShiftModalLoading] = useState(false);
+  const [shiftModalError, setShiftModalError] = useState("");
+
+  // Quick Assignment Modal State (from shift card)
+  const [quickAssignModal, setQuickAssignModal] = useState({
+    isOpen: false,
+    shift: null,
+    targetType: "employee", // 'employee' or 'department'
+    selectedEmpId: "",
+    selectedDept: "",
+    effectiveFrom: new Date().toISOString().split("T")[0],
+    remarks: ""
+  });
+  const [quickAssignLoading, setQuickAssignLoading] = useState(false);
+  const [quickAssignError, setQuickAssignError] = useState("");
 
   // Department-Wise Assignment States
   const [selectedDeptForAssign, setSelectedDeptForAssign] = useState("");
@@ -42,6 +154,11 @@ const ShiftMaster = ({
   const [rosterDeptFilter, setRosterDeptFilter] = useState("ALL");
   const [rosterSearch, setRosterSearch] = useState("");
 
+  const showToast = (message, type = "success") => {
+    setToastAlert({ message, type });
+    setTimeout(() => setToastAlert(null), 3500);
+  };
+
   // Extract employees and departments from database
   const allEmployees = useMemo(() => {
     return dbData["employees"] || dbData["employee_profile"] || dbData["Employee Profile"] || [];
@@ -51,7 +168,7 @@ const ShiftMaster = ({
     const raw = dbData["Department"] || dbData["department"] || dbData["departments"] || [];
     const fromDb = raw.map(d => d.deptName || d.dept_name || d.name).filter(Boolean);
     const fromEmployees = allEmployees.map(e => e.department).filter(Boolean);
-    return Array.from(new Set([...fromDb, ...fromEmployees, "Sales & Marketing", "Information Technology", "Finance & Accounts", "Human Resources", "Operations"])).sort();
+    return Array.from(new Set([...fromDb, ...fromEmployees, "Sales & Marketing", "Information Technology", "Finance & Accounts", "Human Resources", "Operations", "Front Desk & Administration"])).sort();
   }, [dbData, allEmployees]);
 
   // Calculate KPIs
@@ -130,7 +247,6 @@ const ShiftMaster = ({
         const emp = allEmployees.find(e => e.id === empId);
         await updateTableRecord("employees", empId, { shift: shiftLabel });
         
-        // Also record in shift_assignment_history
         try {
           await createTableRecord("shift_assignment_history", {
             employee_id: empId,
@@ -143,7 +259,7 @@ const ShiftMaster = ({
             effective_to: deptEffectiveTo || null,
             assignment_type: "Department",
             assigned_by: user?.email || user?.name || "Admin",
-            remarks: deptRemarks || `Assigned via Department-wise assignment for ${selectedDeptForAssign}`
+            remarks: deptRemarks || `Department-wise assignment for ${selectedDeptForAssign}`
           });
         } catch (hErr) {}
       }
@@ -151,6 +267,7 @@ const ShiftMaster = ({
       setDeptAssignSuccess(`Successfully assigned '${shiftLabel}' to ${selectedEmpIds.length} employees in ${selectedDeptForAssign}.`);
       setSelectedEmpIds([]);
       setDeptRemarks("");
+      showToast(`Assigned '${shiftLabel}' to ${selectedEmpIds.length} employees!`);
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setDeptAssignError(err.message || "Failed to update department shift assignment.");
@@ -196,7 +313,6 @@ const ShiftMaster = ({
 
       await updateTableRecord("employees", selectedIndividualEmp.id, { shift: shiftLabel });
 
-      // Record in shift_assignment_history
       try {
         await createTableRecord("shift_assignment_history", {
           employee_id: selectedIndividualEmp.id,
@@ -209,20 +325,203 @@ const ShiftMaster = ({
           effective_to: indEffectiveTo || null,
           assignment_type: "Individual",
           assigned_by: user?.email || user?.name || "Admin",
-          remarks: indRemarks || "Individual shift assignment via Shift Master"
+          remarks: indRemarks || "Individual shift assignment"
         });
       } catch (hErr) {}
 
-      const empName = `${selectedIndividualEmp.firstName || ""} ${selectedIndividualEmp.lastName || ""}`.trim() || selectedIndividualEmp.employeeName || "Employee";
+      const empName = `${selectedIndividualEmp.firstName || ""} ${selectedIndividualEmp.lastName || ""}`.trim() || selectedIndividualEmp.employeeName;
       setIndAssignSuccess(`Successfully assigned '${shiftLabel}' to ${empName}.`);
       setSelectedIndividualEmp(null);
       setEmpSearchQuery("");
       setIndRemarks("");
+      showToast(`Assigned '${shiftLabel}' to ${empName}!`);
       if (onRefreshData) await onRefreshData();
     } catch (err) {
       setIndAssignError(err.message || "Failed to assign shift to employee.");
     } finally {
       setIndAssignLoading(false);
+    }
+  };
+
+  // Quick Assign from Shift Card or Roster
+  const handleQuickAssignToEmp = async (empId, shiftStringOrObj) => {
+    let shiftLabel = "";
+    if (typeof shiftStringOrObj === "string") {
+      shiftLabel = shiftStringOrObj;
+    } else {
+      const sName = shiftStringOrObj.shiftName || shiftStringOrObj.shift_name;
+      const sStart = shiftStringOrObj.startTime || shiftStringOrObj.start_time || "09:00 AM";
+      const sEnd = shiftStringOrObj.endTime || shiftStringOrObj.end_time || "06:00 PM";
+      shiftLabel = `${sName} (${sStart} - ${sEnd})`;
+    }
+
+    try {
+      await updateTableRecord("employees", empId, { shift: shiftLabel });
+      const emp = allEmployees.find(e => String(e.id) === String(empId));
+      try {
+        await createTableRecord("shift_assignment_history", {
+          employee_id: empId,
+          employee_code: emp?.employeeCode || "",
+          employee_name: `${emp?.firstName || ""} ${emp?.lastName || ""}`.trim() || emp?.employeeName || "",
+          department: emp?.department || "",
+          previous_shift: emp?.shift || "General Shift",
+          new_shift: shiftLabel,
+          effective_from: new Date().toISOString().split("T")[0],
+          assignment_type: "Individual",
+          assigned_by: user?.email || user?.name || "Admin",
+          remarks: `Specific shift quick assignment: ${shiftLabel}`
+        });
+      } catch (hErr) {}
+      showToast(`Shift '${shiftLabel}' assigned to ${emp?.firstName || emp?.employeeName || "employee"}!`);
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      showToast(err.message || "Failed to assign shift.", "error");
+    }
+  };
+
+  // Quick Assign Modal submit
+  const handleExecuteQuickAssign = async (e) => {
+    e.preventDefault();
+    setQuickAssignError("");
+    if (!quickAssignModal.shift) return;
+
+    const shift = quickAssignModal.shift;
+    const shiftLabel = `${shift.shiftName || shift.shift_name} (${shift.startTime || shift.start_time} - ${shift.endTime || shift.end_time})`;
+
+    try {
+      setQuickAssignLoading(true);
+      if (quickAssignModal.targetType === "employee") {
+        if (!quickAssignModal.selectedEmpId) {
+          setQuickAssignError("Please select an employee.");
+          return;
+        }
+        await handleQuickAssignToEmp(quickAssignModal.selectedEmpId, shift);
+      } else {
+        if (!quickAssignModal.selectedDept) {
+          setQuickAssignError("Please select a department.");
+          return;
+        }
+        const emps = allEmployees.filter(e => String(e.department || "").toLowerCase().trim() === quickAssignModal.selectedDept.toLowerCase().trim());
+        if (emps.length === 0) {
+          setQuickAssignError(`No active employees found in department '${quickAssignModal.selectedDept}'.`);
+          return;
+        }
+        for (const emp of emps) {
+          await updateTableRecord("employees", emp.id, { shift: shiftLabel });
+        }
+        showToast(`Assigned '${shiftLabel}' to all ${emps.length} employees in ${quickAssignModal.selectedDept}!`);
+        if (onRefreshData) await onRefreshData();
+      }
+      setQuickAssignModal({ isOpen: false, shift: null, targetType: "employee", selectedEmpId: "", selectedDept: "", effectiveFrom: new Date().toISOString().split("T")[0], remarks: "" });
+    } catch (err) {
+      setQuickAssignError(err.message || "Failed to execute assignment.");
+    } finally {
+      setQuickAssignLoading(false);
+    }
+  };
+
+  // Add / Edit Modal Handlers
+  const handleOpenAddModal = (preset = null) => {
+    setEditingShift(null);
+    if (preset) {
+      setShiftForm({
+        shiftCode: preset.code,
+        shiftName: preset.name,
+        startTime: preset.startTime,
+        endTime: preset.endTime,
+        graceTime: preset.graceTime,
+        breakDuration: preset.breakDuration,
+        isOvernight: preset.isOvernight,
+        department: preset.department,
+        status: "Active",
+        description: preset.desc
+      });
+    } else {
+      setShiftForm(defaultShiftForm);
+    }
+    setShiftModalError("");
+    setShowShiftModal(true);
+  };
+
+  const handleOpenEditModal = (shift) => {
+    setEditingShift(shift);
+    setShiftForm({
+      shiftCode: shift.shiftCode || shift.shift_code || "",
+      shiftName: shift.shiftName || shift.shift_name || "",
+      startTime: shift.startTime || shift.start_time || "09:00 AM",
+      endTime: shift.endTime || shift.end_time || "06:00 PM",
+      graceTime: shift.graceTime ?? shift.grace_time ?? 15,
+      breakDuration: shift.breakDuration ?? shift.break_duration ?? 60,
+      department: shift.department || "All Departments",
+      status: shift.status || "Active",
+      isOvernight: shift.isOvernight || shift.is_overnight ? 1 : 0,
+      description: shift.description || ""
+    });
+    setShiftModalError("");
+    setShowShiftModal(true);
+  };
+
+  const handleSaveShift = async (e) => {
+    e.preventDefault();
+    setShiftModalError("");
+    if (!shiftForm.shiftName.trim()) {
+      setShiftModalError("Shift Name is required.");
+      return;
+    }
+    const code = shiftForm.shiftCode.trim() || `SHFT-${Date.now().toString().slice(-4)}`;
+
+    const payload = {
+      shiftCode: code,
+      shift_code: code,
+      shiftName: shiftForm.shiftName.trim(),
+      shift_name: shiftForm.shiftName.trim(),
+      startTime: shiftForm.startTime,
+      start_time: shiftForm.startTime,
+      endTime: shiftForm.endTime,
+      end_time: shiftForm.endTime,
+      graceTime: Number(shiftForm.graceTime) || 0,
+      grace_time: String(shiftForm.graceTime || 0),
+      breakDuration: Number(shiftForm.breakDuration) || 0,
+      break_duration: Number(shiftForm.breakDuration) || 0,
+      department: shiftForm.department,
+      status: shiftForm.status,
+      isOvernight: shiftForm.isOvernight ? 1 : 0,
+      is_overnight: shiftForm.isOvernight ? 1 : 0,
+      description: shiftForm.description
+    };
+
+    try {
+      setShiftModalLoading(true);
+      if (editingShift && editingShift.id) {
+        await updateTableRecord("shift_master", editingShift.id, payload);
+        showToast(`Shift '${payload.shiftName}' updated successfully!`);
+      } else {
+        await createTableRecord("shift_master", payload);
+        showToast(`Shift '${payload.shiftName}' created successfully!`);
+      }
+      setShowShiftModal(false);
+      setEditingShift(null);
+      setShiftForm(defaultShiftForm);
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      setShiftModalError(err.message || "Failed to save shift to database.");
+    } finally {
+      setShiftModalLoading(false);
+    }
+  };
+
+  const handleDeleteShift = async (shift) => {
+    if (!window.confirm(`Are you sure you want to delete shift "${shift.shiftName || shift.shift_name}"?`)) return;
+    try {
+      if (onDelete) {
+        await onDelete(shift.id);
+      } else {
+        await deleteTableRecord("shift_master", shift.id);
+      }
+      showToast(`Shift '${shift.shiftName || shift.shift_name}' deleted.`);
+      if (onRefreshData) await onRefreshData();
+    } catch (err) {
+      showToast(err.message || "Failed to delete shift.", "error");
     }
   };
 
@@ -242,14 +541,27 @@ const ShiftMaster = ({
   }, [allEmployees, rosterSearch, rosterDeptFilter]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 font-sans">
+      {/* Toast Alert */}
+      {toastAlert && (
+        <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between shadow-md transition-all animate-fadeIn ${
+          toastAlert.type === "success" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800"
+        }`}>
+          <div className="flex items-center gap-2">
+            <span>{toastAlert.type === "success" ? "✅" : "⚠️"}</span>
+            <span>{toastAlert.message}</span>
+          </div>
+          <button onClick={() => setToastAlert(null)} className="text-slate-400 hover:text-slate-700 font-bold px-2 cursor-pointer">✕</button>
+        </div>
+      )}
+
       {/* 1. Header KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-gradient-to-br from-blue-500/10 via-blue-50/50 to-white border border-blue-200/80 rounded-2xl p-4.5 shadow-sm">
+        <div className="bg-gradient-to-br from-blue-500/10 via-blue-50/50 to-white border border-blue-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider">Total Defined Shifts</span>
             <span className="p-2 bg-blue-100/80 text-blue-600 rounded-xl">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <ClockIcon className="w-5 h-5" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -258,11 +570,11 @@ const ShiftMaster = ({
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-emerald-500/10 via-emerald-50/50 to-white border border-emerald-200/80 rounded-2xl p-4.5 shadow-sm">
+        <div className="bg-gradient-to-br from-emerald-500/10 via-emerald-50/50 to-white border border-emerald-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Active Shifts</span>
             <span className="p-2 bg-emerald-100/80 text-emerald-600 rounded-xl">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <CheckCircleIcon className="w-5 h-5" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -271,11 +583,11 @@ const ShiftMaster = ({
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-indigo-500/10 via-indigo-50/50 to-white border border-indigo-200/80 rounded-2xl p-4.5 shadow-sm">
+        <div className="bg-gradient-to-br from-indigo-500/10 via-indigo-50/50 to-white border border-indigo-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Assigned Employees</span>
             <span className="p-2 bg-indigo-100/80 text-indigo-600 rounded-xl">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+              <UserIcon className="w-5 h-5" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -284,11 +596,11 @@ const ShiftMaster = ({
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-purple-500/10 via-purple-50/50 to-white border border-purple-200/80 rounded-2xl p-4.5 shadow-sm">
+        <div className="bg-gradient-to-br from-purple-500/10 via-purple-50/50 to-white border border-purple-200/80 rounded-2xl p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">Covered Departments</span>
             <span className="p-2 bg-purple-100/80 text-purple-600 rounded-xl">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>
+              <BuildingOfficeIcon className="w-5 h-5" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -298,7 +610,7 @@ const ShiftMaster = ({
         </div>
       </div>
 
-      {/* 2. Sub-Navigation Tabs & Actions */}
+      {/* 2. Sub-Navigation Tabs & Top Actions Bar with ADD SHIFT BUTTON */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-2.5 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto">
           <button
@@ -348,21 +660,33 @@ const ShiftMaster = ({
             <span>🗓️ Shift Roster ({allEmployees.length})</span>
           </button>
         </div>
+
+        {/* Top Right Action Button: + Add Shift */}
+        <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <button
+            type="button"
+            onClick={() => handleOpenAddModal()}
+            className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-blue-500/25 transition active:scale-95 flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <PlusIcon className="w-4 h-4 stroke-[3]" />
+            <span>+ Add Shift</span>
+          </button>
+        </div>
       </div>
 
       {/* ==================== TAB 1: SHIFT MASTER CATALOG ==================== */}
       {activeSubTab === "catalog" && (
         <div className="space-y-4">
-          {/* Filters */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center gap-3">
+          {/* Filters Bar with + Add Shift Button */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative flex-1 w-full">
-              <svg className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <MagnifyingGlassIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search shifts by code, title, timing..."
+                placeholder="Search shifts by code, title, timing, department..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800"
+                className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-slate-800 shadow-inner"
               />
             </div>
 
@@ -370,7 +694,7 @@ const ShiftMaster = ({
               <select
                 value={filterDept}
                 onChange={(e) => setFilterDept(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer shadow-inner"
               >
                 <option value="ALL">All Departments</option>
                 {allDepartments.map(d => (
@@ -381,12 +705,48 @@ const ShiftMaster = ({
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer shadow-inner"
               >
                 <option value="ALL">All Status</option>
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal()}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95"
+              >
+                <PlusIcon className="w-4 h-4 stroke-[2.5]" />
+                <span>+ Add Shift</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Standard Shift Templates Bar */}
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50/60 border border-blue-200/80 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <SparklesIcon className="w-5 h-5 text-blue-600 shrink-0" />
+              <div>
+                <span className="text-xs font-black text-slate-900 block">⚡ Standard Shift Quick Presets</span>
+                <span className="text-[11px] text-slate-500 block">Click any standard template to quickly create or configure a standard shift:</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {STANDARD_SHIFT_PRESETS.map((preset) => (
+                <button
+                  key={preset.code}
+                  type="button"
+                  onClick={() => handleOpenAddModal(preset)}
+                  className="px-2.5 py-1.5 bg-white hover:bg-blue-600 hover:text-white border border-blue-200 rounded-xl text-[11px] font-bold text-slate-700 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                  title={preset.desc}
+                >
+                  <span>{preset.emoji}</span>
+                  <span>{preset.name}</span>
+                  <span className="text-[10px] text-blue-600 hover:text-white font-mono">({preset.startTime} - {preset.endTime})</span>
+                </button>
+              ))}
             </div>
           </div>
 
@@ -394,13 +754,20 @@ const ShiftMaster = ({
           {filteredShifts.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center">
               <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <ClockIcon className="w-6 h-6" />
               </div>
               <h4 className="text-sm font-bold text-slate-800">No Shifts Found</h4>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Use the Department-Wise Assignment or Individual Assignment tabs to configure and assign organization shifts.</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Click the button below to add your first standard company shift.</p>
+              <button
+                type="button"
+                onClick={() => handleOpenAddModal()}
+                className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition"
+              >
+                + Create New Shift
+              </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredShifts.map((shift) => {
                 const shiftCode = shift.shiftCode || shift.shift_code || `SHFT-${shift.id}`;
                 const shiftName = shift.shiftName || shift.shift_name || "General Shift";
@@ -411,7 +778,7 @@ const ShiftMaster = ({
                 const dept = shift.department || "All Departments";
                 const empAssigned = shift.employee || "All in Dept";
                 const status = shift.status || "Active";
-                const isOvernight = shift.isOvernight || shift.is_overnight || startTime.toLowerCase().includes("pm") && endTime.toLowerCase().includes("am");
+                const isOvernight = shift.isOvernight || shift.is_overnight || (String(startTime).toLowerCase().includes("pm") && String(endTime).toLowerCase().includes("am"));
 
                 // Count employees assigned to this shift
                 const shiftLabelPrefix = shiftName.toLowerCase();
@@ -434,7 +801,7 @@ const ShiftMaster = ({
                           </h4>
                         </div>
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                          status.toLowerCase() === "active"
+                          String(status).toLowerCase() === "active"
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : "bg-slate-100 text-slate-600 border-slate-200"
                         }`}>
@@ -446,27 +813,21 @@ const ShiftMaster = ({
                       <div className="my-3.5 bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-slate-500 font-semibold flex items-center gap-1.5">
-                            <svg className="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                            <ClockIcon className="w-3.5 h-3.5 text-blue-500" />
                             Hours:
                           </span>
-                          <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                          <span className="font-black text-slate-900 font-mono">
                             {startTime} — {endTime}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
-                          <div className="flex items-center gap-1 text-slate-600">
-                            <span className="text-slate-400">Grace:</span>
-                            <span className="font-bold text-slate-800">{graceTime} mins</span>
-                          </div>
-                          <div className="flex items-center gap-1 text-slate-600">
-                            <span className="text-slate-400">Break:</span>
-                            <span className="font-bold text-slate-800">{breakMin} mins</span>
-                          </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                          <span>Grace: <strong className="text-slate-700">{graceTime} mins</strong></span>
+                          <span>Break: <strong className="text-slate-700">{breakMin} mins</strong></span>
                         </div>
 
                         {isOvernight && (
-                          <div className="mt-1 pt-1 border-t border-slate-200/60 flex items-center gap-1 text-[10px] font-bold text-amber-700">
+                          <div className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60 flex items-center gap-1">
                             <span>🌙 Overnight Shift (crosses midnight)</span>
                           </div>
                         )}
@@ -495,30 +856,63 @@ const ShiftMaster = ({
                       </div>
                     </div>
 
-                    {/* Action Bar */}
-                    <div className="border-t border-slate-100 pt-3 mt-4 flex items-center justify-end gap-2">
-                      {onOpenEdit && (
+                    {/* Action Bar: Specific Shift Assignment + Edit + Delete */}
+                    <div className="border-t border-slate-100 pt-3 mt-4 space-y-2">
+                      {/* Quick Assign Buttons */}
+                      <div className="grid grid-cols-2 gap-2">
                         <button
-                          onClick={() => onOpenEdit(shift)}
-                          className="px-3 py-1.5 bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                          type="button"
+                          onClick={() => setQuickAssignModal({
+                            isOpen: true,
+                            shift,
+                            targetType: "employee",
+                            selectedEmpId: "",
+                            selectedDept: "",
+                            effectiveFrom: new Date().toISOString().split("T")[0],
+                            remarks: ""
+                          })}
+                          className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                          title="Assign this specific shift to an individual employee"
                         >
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                          <UserIcon className="w-3.5 h-3.5" />
+                          <span>Assign Person</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeptShiftToAssign(shiftCode);
+                            setSelectedDeptForAssign(dept !== "All Departments" ? dept : (allDepartments[0] || ""));
+                            setActiveSubTab("dept_assign");
+                          }}
+                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer"
+                          title="Assign this shift to an entire department"
+                        >
+                          <BuildingOfficeIcon className="w-3.5 h-3.5" />
+                          <span>Assign Dept</span>
+                        </button>
+                      </div>
+
+                      {/* Edit & Delete Bar */}
+                      <div className="flex items-center justify-end gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(shift)}
+                          className="px-3 py-1 bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-300 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                        >
+                          <PencilSquareIcon className="w-3.5 h-3.5" />
                           <span>Edit</span>
                         </button>
-                      )}
-                      {onDelete && (
+
                         <button
-                          onClick={() => {
-                            if (window.confirm(`Are you sure you want to delete shift "${shiftName}"?`)) {
-                              onDelete(shift.id);
-                            }
-                          }}
-                          className="px-3 py-1.5 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-300 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                          type="button"
+                          onClick={() => handleDeleteShift(shift)}
+                          className="px-3 py-1 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-300 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                         >
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          <TrashIcon className="w-3.5 h-3.5" />
                           <span>Delete</span>
                         </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -540,20 +934,20 @@ const ShiftMaster = ({
 
           {deptAssignSuccess && (
             <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2">
-              <svg className="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
+              <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
               <span>{deptAssignSuccess}</span>
             </div>
           )}
           {deptAssignError && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold flex items-center gap-2">
-              <svg className="w-4 h-4 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              <XMarkIcon className="w-4 h-4 text-rose-600" />
               <span>{deptAssignError}</span>
             </div>
           )}
 
           <form onSubmit={handleSaveDeptAssignment} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* 1. Select Department */}
+              {/* Select Department */}
               <div>
                 <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
                   Target Department *
@@ -564,8 +958,8 @@ const ShiftMaster = ({
                     setSelectedDeptForAssign(e.target.value);
                     setSelectedEmpIds([]);
                   }}
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer"
                   required
-                  className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer text-slate-900"
                 >
                   <option value="">-- Choose Department --</option>
                   {allDepartments.map(d => (
@@ -574,7 +968,7 @@ const ShiftMaster = ({
                 </select>
               </div>
 
-              {/* 2. Select Shift */}
+              {/* Select Shift to Assign */}
               <div>
                 <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
                   Select Shift to Assign *
@@ -582,94 +976,78 @@ const ShiftMaster = ({
                 <select
                   value={deptShiftToAssign}
                   onChange={(e) => setDeptShiftToAssign(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer"
                   required
-                  className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer text-slate-900"
                 >
-                  <option value="">-- Choose Active Shift --</option>
-                  {records.map(r => {
-                    const name = r.shiftName || r.shift_name;
-                    const st = r.startTime || r.start_time || "09:00 AM";
-                    const et = r.endTime || r.end_time || "06:00 PM";
+                  <option value="">-- Choose Shift --</option>
+                  {records.map(s => {
+                    const sName = s.shiftName || s.shift_name;
+                    const sStart = s.startTime || s.start_time || "09:00 AM";
+                    const sEnd = s.endTime || s.end_time || "06:00 PM";
+                    const code = s.shiftCode || s.shift_code || "SHFT";
                     return (
-                      <option key={r.id} value={name}>
-                        {name} ({st} — {et})
+                      <option key={s.id} value={code}>
+                        [{code}] {sName} ({sStart} - {sEnd})
                       </option>
                     );
                   })}
                 </select>
               </div>
-
-              {/* 3. Effective Dates */}
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Effective From Date *
-                </label>
-                <input
-                  type="date"
-                  value={deptEffectiveFrom}
-                  onChange={(e) => setDeptEffectiveFrom(e.target.value)}
-                  required
-                  className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Effective To Date (Optional)
-                </label>
-                <input
-                  type="date"
-                  value={deptEffectiveTo}
-                  onChange={(e) => setDeptEffectiveTo(e.target.value)}
-                  className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
-                />
-              </div>
             </div>
 
-            {/* 4. Employee Selection Box */}
+            {/* Department Employees List */}
             {selectedDeptForAssign && (
-              <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/70 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
-                  <span className="text-xs font-extrabold text-slate-900">
-                    Employees in {selectedDeptForAssign} ({deptEmployees.length} Found)
-                  </span>
+              <div className="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-xs text-slate-800">
+                      Employees in {selectedDeptForAssign} ({deptEmployees.length})
+                    </span>
+                    <span className="text-[11px] text-blue-600 font-bold">
+                      ({selectedEmpIds.length} Selected)
+                    </span>
+                  </div>
+
                   <button
                     type="button"
                     onClick={handleToggleSelectAllDept}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
+                    className="text-xs text-blue-600 hover:text-blue-800 font-extrabold cursor-pointer"
                   >
-                    {selectedEmpIds.length === deptEmployees.length ? "Deselect All" : `Select All (${deptEmployees.length})`}
+                    {selectedEmpIds.length === deptEmployees.length && deptEmployees.length > 0
+                      ? "Deselect All"
+                      : "Select All"}
                   </button>
                 </div>
 
                 {deptEmployees.length === 0 ? (
-                  <p className="text-xs text-slate-500 italic py-2">No active employees found currently mapped to {selectedDeptForAssign}.</p>
+                  <p className="text-xs text-slate-400 italic py-4 text-center">No active employees found in this department.</p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto pr-1">
-                    {deptEmployees.map((emp) => {
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                    {deptEmployees.map(emp => {
+                      const isSelected = selectedEmpIds.includes(emp.id);
                       const name = `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || emp.employeeName || emp.email;
                       const code = emp.employeeCode || emp.empCode || emp.employeeId || "";
-                      const isSelected = selectedEmpIds.includes(emp.id);
-
                       return (
                         <div
                           key={emp.id}
                           onClick={() => handleToggleEmp(emp.id)}
-                          className={`p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+                          className={`p-2.5 rounded-xl border transition flex items-center justify-between cursor-pointer ${
                             isSelected
-                              ? "bg-blue-50/80 border-blue-400 text-blue-900"
-                              : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                              ? "bg-blue-50 border-blue-400 text-blue-900 shadow-2xs"
+                              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
                           }`}
                         >
-                          <div className="truncate">
-                            <p className="text-xs font-extrabold truncate">{name}</p>
-                            <p className="text-[10px] text-slate-500 font-semibold">{code} • Curr: {emp.shift || "General Shift"}</p>
+                          <div className="overflow-hidden">
+                            <span className="font-extrabold text-xs block truncate">{name}</span>
+                            <span className="text-[10px] text-slate-500 font-mono block">
+                              {code} • {emp.shift ? emp.shift : "No Shift"}
+                            </span>
                           </div>
                           <input
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => {}}
-                            className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                            className="rounded text-blue-600 pointer-events-none h-4 w-4"
                           />
                         </div>
                       );
@@ -679,15 +1057,42 @@ const ShiftMaster = ({
               </div>
             )}
 
+            {/* Effective Dates & Remarks */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 mb-1 uppercase tracking-wider">
+                  Effective From *
+                </label>
+                <input
+                  type="date"
+                  value={deptEffectiveFrom}
+                  onChange={(e) => setDeptEffectiveFrom(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-extrabold text-slate-700 mb-1 uppercase tracking-wider">
+                  Effective To (Optional)
+                </label>
+                <input
+                  type="date"
+                  value={deptEffectiveTo}
+                  onChange={(e) => setDeptEffectiveTo(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                Assignment Remarks (Optional)
+              <label className="block text-xs font-extrabold text-slate-700 mb-1 uppercase tracking-wider">
+                Assignment Remarks / Reason
               </label>
               <textarea
                 rows={2}
                 value={deptRemarks}
                 onChange={(e) => setDeptRemarks(e.target.value)}
-                placeholder="E.g., Department rotation for Q4 peak load support..."
+                placeholder="E.g., Q4 rotation policy update or standard departmental shift assignment..."
                 className="w-full text-xs font-semibold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
               />
             </div>
@@ -715,19 +1120,19 @@ const ShiftMaster = ({
           <div>
             <h3 className="text-base font-extrabold text-slate-900 tracking-tight">👤 Individual Employee Shift Assignment</h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Change or assign shifts for an individual employee without affecting their department's baseline configuration.
+              Change or assign a specific shift for an individual employee without affecting their department's baseline configuration.
             </p>
           </div>
 
           {indAssignSuccess && (
             <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2">
-              <svg className="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
+              <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
               <span>{indAssignSuccess}</span>
             </div>
           )}
           {indAssignError && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold flex items-center gap-2">
-              <svg className="w-4 h-4 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              <XMarkIcon className="w-4 h-4 text-rose-600" />
               <span>{indAssignError}</span>
             </div>
           )}
@@ -738,7 +1143,7 @@ const ShiftMaster = ({
               Search Employee by Name, ID, or Department
             </label>
             <div className="relative">
-              <svg className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+              <MagnifyingGlassIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 placeholder="Type employee name (e.g., Akansha, Rahul, TVN2007, EMP-071440)..."
@@ -802,35 +1207,36 @@ const ShiftMaster = ({
                   setSelectedIndividualEmp(null);
                   setEmpSearchQuery("");
                 }}
-                className="text-xs font-bold text-rose-600 hover:text-rose-800 transition cursor-pointer"
+                className="text-xs text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
               >
-                Change Employee
+                Change
               </button>
             </div>
           )}
 
-          {/* Form */}
+          {/* Assignment Form */}
           {selectedIndividualEmp && (
-            <form onSubmit={handleSaveIndividualAssignment} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <form onSubmit={handleSaveIndividualAssignment} className="space-y-4 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                    New Active Shift *
+                    Select Specific Shift to Assign *
                   </label>
                   <select
                     value={indShiftToAssign}
                     onChange={(e) => setIndShiftToAssign(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer"
                     required
-                    className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 cursor-pointer text-slate-900"
                   >
                     <option value="">-- Choose Shift --</option>
-                    {records.map(r => {
-                      const name = r.shiftName || r.shift_name;
-                      const st = r.startTime || r.start_time || "09:00 AM";
-                      const et = r.endTime || r.end_time || "06:00 PM";
+                    {records.map(s => {
+                      const sName = s.shiftName || s.shift_name;
+                      const sStart = s.startTime || s.start_time || "09:00 AM";
+                      const sEnd = s.endTime || s.end_time || "06:00 PM";
+                      const code = s.shiftCode || s.shift_code || "SHFT";
                       return (
-                        <option key={r.id} value={name}>
-                          {name} ({st} — {et})
+                        <option key={s.id} value={code}>
+                          [{code}] {sName} ({sStart} - {sEnd})
                         </option>
                       );
                     })}
@@ -845,27 +1251,15 @@ const ShiftMaster = ({
                     type="date"
                     value={indEffectiveFrom}
                     onChange={(e) => setIndEffectiveFrom(e.target.value)}
+                    className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold"
                     required
-                    className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                    Effective To (Optional)
-                  </label>
-                  <input
-                    type="date"
-                    value={indEffectiveTo}
-                    onChange={(e) => setIndEffectiveTo(e.target.value)}
-                    className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Remarks / Reason for Individual Shift Change
+                <label className="block text-xs font-extrabold text-slate-700 mb-1 uppercase tracking-wider">
+                  Remarks / Reason for Specific Assignment
                 </label>
                 <textarea
                   rows={2}
@@ -894,13 +1288,13 @@ const ShiftMaster = ({
         </div>
       )}
 
-      {/* ==================== TAB 4: SHIFT ROSTER & ALLOCATIONS ==================== */}
+      {/* ==================== TAB 4: SHIFT ROSTER & QUICK INLINE ASSIGNMENT ==================== */}
       {activeSubTab === "roster" && (
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h3 className="text-base font-extrabold text-slate-900 tracking-tight">🗓️ Shift Allocation Roster</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Live view of current shifts assigned across all active company personnel.</p>
+              <p className="text-xs text-slate-500 mt-0.5">Live view of current shifts assigned across all active personnel. Reassign shifts in 1 click.</p>
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -931,9 +1325,9 @@ const ShiftMaster = ({
                   <th className="py-3 px-4">Employee</th>
                   <th className="py-3 px-4">Employee ID</th>
                   <th className="py-3 px-4">Department</th>
-                  <th className="py-3 px-4">Designation</th>
-                  <th className="py-3 px-4">Assigned Shift</th>
+                  <th className="py-3 px-4">Current Shift</th>
                   <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Quick Change Shift</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -946,7 +1340,6 @@ const ShiftMaster = ({
                     const name = `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || emp.employeeName || emp.email;
                     const code = emp.employeeCode || emp.empCode || emp.employeeId || "—";
                     const dept = emp.department || "Operations";
-                    const desig = emp.designation || "Staff";
                     const shift = emp.shift || "General Shift (09:00 - 18:00)";
 
                     return (
@@ -961,7 +1354,6 @@ const ShiftMaster = ({
                         </td>
                         <td className="py-3 px-4 font-bold text-slate-600">{code}</td>
                         <td className="py-3 px-4 text-slate-800">{dept}</td>
-                        <td className="py-3 px-4 text-slate-600">{desig}</td>
                         <td className="py-3 px-4">
                           <span className="px-2.5 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200/60 inline-block text-[11px]">
                             {shift}
@@ -972,12 +1364,407 @@ const ShiftMaster = ({
                             Active
                           </span>
                         </td>
+                        <td className="py-3 px-4 text-right">
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) {
+                                handleQuickAssignToEmp(emp.id, e.target.value);
+                              }
+                            }}
+                            className="px-2.5 py-1 bg-slate-50 hover:bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer shadow-2xs"
+                          >
+                            <option value="">-- Assign Specific Shift --</option>
+                            {records.map(s => {
+                              const sName = s.shiftName || s.shift_name;
+                              const sStart = s.startTime || s.start_time || "09:00 AM";
+                              const sEnd = s.endTime || s.end_time || "06:00 PM";
+                              const sLabel = `${sName} (${sStart} - ${sEnd})`;
+                              return (
+                                <option key={s.id} value={sLabel}>
+                                  {s.shiftCode ? `[${s.shiftCode}] ` : ""}{sLabel}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </td>
                       </tr>
                     );
                   })
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 1: ADD / EDIT SHIFT MASTER ==================== */}
+      {showShiftModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b pb-3 border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">⏱️</span>
+                <h3 className="text-base font-black text-slate-900">
+                  {editingShift ? "Edit Shift Master" : "Add New Shift Master"}
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowShiftModal(false)}
+                className="h-8 w-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {shiftModalError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold">
+                {shiftModalError}
+              </div>
+            )}
+
+            {/* Standard Shift Presets Section (for 1-click filling) */}
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50/70 border border-blue-200/80 rounded-2xl p-3 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <SparklesIcon className="w-4 h-4 text-blue-600" />
+                <span className="text-[11px] font-black uppercase text-blue-900 tracking-wider">
+                  ⚡ 1-Click Standard Shift Presets
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {STANDARD_SHIFT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.code}
+                    type="button"
+                    onClick={() => {
+                      setShiftForm(prev => ({
+                        ...prev,
+                        shiftCode: preset.code,
+                        shiftName: preset.name,
+                        startTime: preset.startTime,
+                        endTime: preset.endTime,
+                        graceTime: preset.graceTime,
+                        breakDuration: preset.breakDuration,
+                        isOvernight: preset.isOvernight,
+                        department: preset.department,
+                        description: preset.desc
+                      }));
+                    }}
+                    className="px-2.5 py-1 bg-white hover:bg-blue-600 hover:text-white border border-blue-200 rounded-lg text-[11px] font-bold text-slate-700 transition cursor-pointer"
+                  >
+                    <span>{preset.emoji}</span>
+                    <span>{preset.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveShift} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Shift Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. GEN, MORN-01, OP-09..."
+                    value={shiftForm.shiftCode}
+                    onChange={(e) => setShiftForm({ ...shiftForm, shiftCode: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 uppercase"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Shift Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. General Shift, Night shift..."
+                    value={shiftForm.shiftName}
+                    onChange={(e) => setShiftForm({ ...shiftForm, shiftName: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Start Time *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 09:00 AM or 09:00:00"
+                    value={shiftForm.startTime}
+                    onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    End Time *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 06:00 PM or 18:00:00"
+                    value={shiftForm.endTime}
+                    onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Grace Period (Mins)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="60"
+                    value={shiftForm.graceTime}
+                    onChange={(e) => setShiftForm({ ...shiftForm, graceTime: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Break Duration (Mins)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="180"
+                    value={shiftForm.breakDuration}
+                    onChange={(e) => setShiftForm({ ...shiftForm, breakDuration: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Department Scope */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Department Scope
+                  </label>
+                  <select
+                    value={shiftForm.department}
+                    onChange={(e) => setShiftForm({ ...shiftForm, department: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="All Departments">All Departments (Company-wide)</option>
+                    {allDepartments.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={shiftForm.status}
+                    onChange={(e) => setShiftForm({ ...shiftForm, status: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Overnight Shift Toggle */}
+              <div className="flex items-center gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                <input
+                  type="checkbox"
+                  id="chk_overnight"
+                  checked={!!shiftForm.isOvernight}
+                  onChange={(e) => setShiftForm({ ...shiftForm, isOvernight: e.target.checked ? 1 : 0 })}
+                  className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+                />
+                <label htmlFor="chk_overnight" className="text-xs font-bold text-slate-700 cursor-pointer select-none">
+                  Overnight Shift (Timing crosses midnight into next calendar day)
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                  Description / Operational Notes
+                </label>
+                <textarea
+                  rows="2"
+                  placeholder="Optional shift notes, applicability guidelines..."
+                  value={shiftForm.description}
+                  onChange={(e) => setShiftForm({ ...shiftForm, description: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowShiftModal(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={shiftModalLoading}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-md transition active:scale-95 cursor-pointer"
+                >
+                  {shiftModalLoading ? "Saving..." : (editingShift ? "Save Changes" : "Create Shift")}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL 2: QUICK ASSIGN SPECIFIC SHIFT ==================== */}
+      {quickAssignModal.isOpen && quickAssignModal.shift && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3 border-slate-100">
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  Assign Shift: {quickAssignModal.shift.shiftName || quickAssignModal.shift.shift_name}
+                </h3>
+                <span className="text-xs font-mono font-bold text-blue-600">
+                  Timing: {quickAssignModal.shift.startTime || quickAssignModal.shift.start_time} — {quickAssignModal.shift.endTime || quickAssignModal.shift.end_time}
+                </span>
+              </div>
+              <button
+                onClick={() => setQuickAssignModal({ ...quickAssignModal, isOpen: false, shift: null })}
+                className="h-8 w-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 font-bold transition cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {quickAssignError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold">
+                {quickAssignError}
+              </div>
+            )}
+
+            <form onSubmit={handleExecuteQuickAssign} className="space-y-3.5 text-xs">
+              {/* Target Type Toggle: Specific Employee vs Department */}
+              <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setQuickAssignModal({ ...quickAssignModal, targetType: "employee" })}
+                  className={`flex-1 py-1.5 rounded-lg text-center transition cursor-pointer ${
+                    quickAssignModal.targetType === "employee" ? "bg-white text-blue-600 shadow-xs font-black" : "text-slate-600"
+                  }`}
+                >
+                  👤 Specific Employee
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuickAssignModal({ ...quickAssignModal, targetType: "department" })}
+                  className={`flex-1 py-1.5 rounded-lg text-center transition cursor-pointer ${
+                    quickAssignModal.targetType === "department" ? "bg-white text-indigo-600 shadow-xs font-black" : "text-slate-600"
+                  }`}
+                >
+                  🏢 Whole Department
+                </button>
+              </div>
+
+              {quickAssignModal.targetType === "employee" ? (
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Choose Employee *
+                  </label>
+                  <select
+                    value={quickAssignModal.selectedEmpId}
+                    onChange={(e) => setQuickAssignModal({ ...quickAssignModal, selectedEmpId: e.target.value })}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer"
+                    required
+                  >
+                    <option value="">-- Select Employee to Assign --</option>
+                    {allEmployees.map(emp => {
+                      const name = `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || emp.employeeName;
+                      return (
+                        <option key={emp.id} value={emp.id}>
+                          {name} ({emp.employeeCode || emp.empCode || "EMP"}) • {emp.department || "General"}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                    Choose Department *
+                  </label>
+                  <select
+                    value={quickAssignModal.selectedDept}
+                    onChange={(e) => setQuickAssignModal({ ...quickAssignModal, selectedDept: e.target.value })}
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer"
+                    required
+                  >
+                    <option value="">-- Select Target Department --</option>
+                    {allDepartments.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                  Effective From *
+                </label>
+                <input
+                  type="date"
+                  value={quickAssignModal.effectiveFrom}
+                  onChange={(e) => setQuickAssignModal({ ...quickAssignModal, effectiveFrom: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1">
+                  Remarks (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Optional assignment note..."
+                  value={quickAssignModal.remarks}
+                  onChange={(e) => setQuickAssignModal({ ...quickAssignModal, remarks: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setQuickAssignModal({ ...quickAssignModal, isOpen: false, shift: null })}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickAssignLoading}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black shadow-md cursor-pointer"
+                >
+                  {quickAssignLoading ? "Assigning..." : "Confirm Assignment"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

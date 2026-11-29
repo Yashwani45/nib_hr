@@ -21,18 +21,84 @@ const checkAccess = (module, action) => {
         (typeof req.user.role === 'string' ? req.user.role : '') || 
         ''
       ).trim();
+      const normRole = roleName.toLowerCase();
+      const modLower = String(module || '').toLowerCase().trim();
+      const actLower = String(action || '').toLowerCase().trim();
 
       // Org Admins / Super Admins bypass scope boundaries automatically
-      if (['Admin', 'SuperAdmin', 'Finance', 'Payroll', 'Payroll Approver'].includes(roleName)) {
+      if (['Admin', 'SuperAdmin'].includes(roleName) || ['admin', 'superadmin'].includes(normRole)) {
         req.accessScope = 'Global';
         return next();
       }
 
-      // Department HR has Department-wide access
-      if (['DepartmentHR', 'HR'].includes(roleName)) {
-        req.accessScope = 'Department';
-        req.userDeptId = req.user.departmentId || req.user.department;
-        return next();
+      // Accountant / Finance functional role checks
+      if (['Finance', 'Accountant', 'Payroll', 'Payroll Approver'].includes(roleName) || ['finance', 'accountant', 'payroll'].includes(normRole)) {
+        const financialModules = [
+          'payroll', 'payroll_process', 'payroll_records', 'payroll_reports', 'salary_structure',
+          'salary', 'payslip', 'payslips', 'loan', 'loans', 'loans_advances', 'esi', 'esi_management',
+          'professional_tax', 'statutory', 'statutory_compliance', 'expense', 'expenses', 'reimbursement',
+          'reimbursements', 'bank_disbursement', 'tds', 'bonus', 'reports'
+        ];
+        
+        // Strict boundary: Accountant cannot access confidential HR documents or ATS interview notes
+        const confidentialHrModules = ['recruitment', 'candidate', 'interview', 'offer_letter', 'onboarding_tasks'];
+        if (confidentialHrModules.includes(modLower)) {
+          return next(new ApiError(403, 'Access denied: Accountant cannot access confidential HR candidate or hiring records.'));
+        }
+
+        if (financialModules.includes(modLower)) {
+          req.accessScope = 'Company';
+          return next();
+        }
+      }
+
+      // HR / HRAdmin functional role checks
+      if (['HR', 'HRAdmin', 'DepartmentHR'].includes(roleName) || ['hr', 'hradmin', 'departmenthr'].includes(normRole)) {
+        const hrModules = [
+          'employees', 'employee_directory', 'employee', 'profile', 'onboarding', 'onboarding_joining',
+          'recruitment', 'candidate', 'interview', 'job', 'jobs', 'document', 'documents', 'document_verification',
+          'attendance', 'daily_attendance', 'leaves', 'leave', 'missing_punch', 'overtime', 'shift', 'shifts',
+          'holiday', 'holidays', 'performance', 'performance_goals', 'performance_reviews', 'training',
+          'training_lms', 'asset', 'assets', 'exit', 'exit_clearance', 'helpdesk', 'ticket', 'reports', 'hr_reports'
+        ];
+
+        // Strict boundary: HR cannot access raw bank disbursement execution
+        if (modLower === 'bank_disbursement' && ['create', 'execute', 'disburse'].includes(actLower)) {
+          return next(new ApiError(403, 'Access denied: HR cannot execute direct financial bank disbursements.'));
+        }
+
+        if (hrModules.includes(modLower)) {
+          req.accessScope = roleName === 'DepartmentHR' ? 'Department' : 'Company';
+          if (roleName === 'DepartmentHR') {
+            req.userDeptId = req.user.departmentId || req.user.department;
+          }
+          return next();
+        }
+      }
+
+      // Receptionist functional role checks
+      if (roleName === 'Receptionist' || normRole === 'receptionist') {
+        const receptionAllowedModules = [
+          'visitors', 'visitor', 'visitor_passes', 'visitor_pass', 'meeting_rooms', 'meeting_room',
+          'meetings', 'meeting', 'room_bookings', 'call_logs', 'call_log', 'enquiries', 'enquiry',
+          'courier_records', 'courier', 'directory', 'public_directory', 'employee_directory', 'employees'
+        ];
+
+        // Strict boundary: Receptionist must NEVER access salary, bank, payslip, loan, expense, confidential documents
+        const forbiddenForReceptionist = [
+          'payroll', 'payslip', 'salary', 'salary_structure', 'bank_disbursement', 'loan', 'loans',
+          'expense', 'expenses', 'reimbursement', 'statutory', 'esi', 'professional_tax', 'tds',
+          'document_verification', 'documents', 'performance', 'exit_clearance'
+        ];
+        if (forbiddenForReceptionist.includes(modLower)) {
+          return next(new ApiError(403, 'Access denied: Receptionist is not authorized to access sensitive financial or HR records.'));
+        }
+
+        if (receptionAllowedModules.includes(modLower)) {
+          req.accessScope = 'Branch';
+          req.userBranchId = req.user.branchId;
+          return next();
+        }
       }
 
       // Self-service modules allowed for standard employees

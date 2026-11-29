@@ -63,6 +63,24 @@ const TABS = [
   "Audit Information"
 ];
 
+// Helper to normalize department names for robust matching
+const normalizeDept = (dept = "") => {
+  const d = String(dept || "").toLowerCase().trim();
+  if (d.includes("it") || d.includes("information tech") || d.includes("software")) return "Information Technology";
+  if (d.includes("hr") || d.includes("human resource")) return "Human Resources";
+  if (d.includes("finan") || d.includes("account")) return "Finance";
+  if (d.includes("operat")) return "Operations";
+  if (d.includes("sales") || d.includes("market")) return "Sales";
+  if (d.includes("front") || d.includes("recept") || d.includes("admin")) return "Front Desk & Administration";
+  return dept;
+};
+
+const isSameDept = (deptA, deptB) => {
+  if (!deptA || !deptB) return false;
+  if (String(deptA).toLowerCase().trim() === String(deptB).toLowerCase().trim()) return true;
+  return normalizeDept(deptA).toLowerCase() === normalizeDept(deptB).toLowerCase();
+};
+
 // Initial structure for new / edit employee
 const getInitialFormState = () => ({
   // Tab 1
@@ -245,11 +263,60 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
     return Array.isArray(fromDb) ? fromDb : [];
   }, [liveDesignations, dbData]);
 
-  const userRole = typeof user?.role === "object" ? user?.role?.name : user?.role;
-  const isAuthorizedAdmin = userRole === "SuperAdmin" || userRole === "Admin";
-  const activeTabs = isAuthorizedAdmin
+  const userRole = typeof user?.role === "object" ? user?.role?.name : (user?.role || "Employee");
+  const roleLower = String(userRole || "").toLowerCase();
+
+  const isSuperAdmin = roleLower.includes("superadmin");
+  const isAdmin = roleLower === "admin" || (roleLower.includes("admin") && !roleLower.includes("hr") && !roleLower.includes("head"));
+  const isHR = roleLower === "hr" || roleLower === "hradmin" || (roleLower.includes("hr") && !roleLower.includes("head"));
+  const isDeptHead = roleLower.includes("head") || roleLower === "hod" || roleLower === "departmenthead" || (roleLower.includes("manager") && !roleLower.includes("admin") && !roleLower.includes("hr")) || roleLower === "departmenthr";
+
+  const isFullAdmin = isSuperAdmin || isAdmin || isHR;
+  const isAuthorizedAdmin = isFullAdmin || isDeptHead;
+  const activeTabs = isFullAdmin
     ? ["Basic Information", "Official Information", "System Login"]
     : TABS;
+
+  // Resolve logged-in employee record to determine their exact department
+  const loggedInEmp = useMemo(() => {
+    return (records || []).find(e => {
+      const eMail = String(e.email || e.companyEmail || e.company_email || e.personalEmail || "").toLowerCase().trim();
+      const uMail = String(user?.email || "").toLowerCase().trim();
+      return uMail && eMail === uMail;
+    });
+  }, [records, user?.email]);
+
+  const userDepartment = useMemo(() => {
+    return (
+      user?.departmentName ||
+      user?.department ||
+      user?.deptName ||
+      user?.dept_name ||
+      loggedInEmp?.department ||
+      localStorage.getItem("user_department") ||
+      (isDeptHead ? "Information Technology" : "")
+    ).trim();
+  }, [user, loggedInEmp, isDeptHead]);
+
+  // All unique department names for the direct filter dropdown
+  const allDepartmentNames = useMemo(() => {
+    const set = new Set([
+      "Information Technology",
+      "Human Resources",
+      "Finance",
+      "Operations",
+      "Sales",
+      "Front Desk & Administration"
+    ]);
+    departmentsList.forEach(d => {
+      const name = d.deptName || d.dept_name || d.name || d.department;
+      if (name) set.add(name);
+    });
+    (records || []).forEach(r => {
+      if (r.department) set.add(r.department);
+    });
+    return Array.from(set);
+  }, [departmentsList, records]);
 
   const [selectedEmp, setSelectedEmp] = useState(null);
   const [empLeaves, setEmpLeaves] = useState([]);
@@ -408,11 +475,16 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
     return (records || [])
       .filter(e => e && e.id && !deletedIds.includes(e.id))
       .filter(e => {
-        if (isAuthorizedAdmin) return true;
+        if (isFullAdmin) return true;
+        if (isDeptHead) {
+          const empDept = String(e.department || e.department_name || e.deptName || "").trim();
+          if (!userDepartment) return true;
+          return isSameDept(empDept, userDepartment);
+        }
         const emailVal = e.email || e.companyEmail || e.company_email || e.personalEmail || e.personal_email;
-        return emailVal && emailVal.toLowerCase() === user.email.toLowerCase();
+        return emailVal && emailVal.toLowerCase() === String(user?.email || "").toLowerCase();
       });
-  }, [records, deletedIds, isAuthorizedAdmin, user?.email]);
+  }, [records, deletedIds, isFullAdmin, isDeptHead, userDepartment, user?.email]);
 
   // Deserialize dynamic profile_data for full view
   const deserializedRecords = useMemo(() => {
@@ -478,10 +550,15 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
         }
       }
 
+      // Department Head strict department isolation
+      if (isDeptHead && userDepartment) {
+        if (!isSameDept(e.department, userDepartment)) return false;
+      }
+
       // 2. Dropdown filters check
       if (filters.company && (e.company || "").toLowerCase() !== filters.company.toLowerCase()) return false;
       if (filters.branch && (e.branch || "").toLowerCase() !== filters.branch.toLowerCase()) return false;
-      if (filters.department && (e.department || "").toLowerCase() !== filters.department.toLowerCase()) return false;
+      if (filters.department && filters.department !== "ALL" && !isSameDept(e.department, filters.department)) return false;
       if (filters.designation && (e.designation || "").toLowerCase() !== filters.designation.toLowerCase()) return false;
       if (filters.employeeType && (e.employeeType || "").toLowerCase() !== filters.employeeType.toLowerCase()) return false;
       if (filters.status && (e.employmentStatus || "").toLowerCase() !== filters.status.toLowerCase()) return false;
@@ -491,7 +568,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
 
       return true;
     });
-  }, [deserializedRecords, searchText, filters]);
+  }, [deserializedRecords, searchText, filters, isDeptHead, userDepartment]);
 
   // Unique options for dropdown filters
   const filterOptions = useMemo(() => {
@@ -604,7 +681,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
     // Auto-generate employee ID
     freshState.employeeId = `EMP-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    const urlDept = searchParams.get("dept") || searchParams.get("department");
+    const urlDept = searchParams.get("dept") || searchParams.get("department") || (isDeptHead ? userDepartment : "");
     if (urlDept && departmentsList.length > 0) {
       const matched = departmentsList.find(d => 
         (d.deptName || d.dept_name || d.name || "").toLowerCase() === urlDept.toLowerCase() ||
@@ -614,7 +691,11 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
         freshState.departmentId = matched.id;
         freshState.department_id = matched.id;
         freshState.department = matched.deptName || matched.dept_name || matched.name;
+      } else if (isDeptHead && userDepartment) {
+        freshState.department = userDepartment;
       }
+    } else if (isDeptHead && userDepartment) {
+      freshState.department = userDepartment;
     }
 
     setFormFields(freshState);
@@ -626,7 +707,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
   };
 
   React.useEffect(() => {
-    if (openCreateTrigger) {
+    if (typeof openCreateTrigger === "number" && openCreateTrigger > 0) {
       handleOpenAddForm();
     }
   }, [openCreateTrigger]);
@@ -849,7 +930,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
             <div>
               <h3 className="text-sm font-black text-slate-950 flex items-center gap-2">
                 <UserGroupIcon className="w-4 h-4 text-indigo-600" />
-                {isEditing ? "Edit Employee Record" : "Create New Add Employee Record"}
+                {isEditing ? "Edit Employee Record" : "Create New Employee Record"}
               </h3>
               <p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5 tracking-wider">
                 Please write directly to the database table.
@@ -1022,7 +1103,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
           <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2 flex-1">
               {/* Search */}
-              <div className="relative flex-1 max-w-xs">
+              <div className="relative flex-1 max-w-sm min-w-[200px]">
                 <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
@@ -1033,26 +1114,13 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                 />
               </div>
 
-              {/* Advanced Filters Trigger */}
-              <button
-                onClick={() => setShowFilters(!showFilters)}
-                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl border transition ${
-                  showFilters
-                    ? "bg-indigo-50 text-indigo-700 border-indigo-300"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                <FunnelIcon className="w-4 h-4" />
-                <span>Advanced Filters</span>
-              </button>
-
               {/* Refresh Button */}
               <button
                 onClick={() => {
                   if (onRefreshData) onRefreshData();
                   showToast("Employee list refreshed successfully!", "success");
                 }}
-                className="p-2 border border-slate-200 rounded-xl text-slate-600 bg-white hover:bg-slate-50 transition"
+                className="p-2 border border-slate-200 rounded-xl text-slate-600 bg-white hover:bg-slate-50 transition cursor-pointer"
                 title="Refresh"
               >
                 <ArrowPathIcon className="w-4 h-4" />
@@ -1064,7 +1132,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                   <span className="text-xs font-bold text-slate-400">{selectedRows.length} Selected</span>
                   <button
                     onClick={handleBulkDelete}
-                    className="flex items-center gap-1 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition border border-rose-200"
+                    className="flex items-center gap-1 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold transition border border-rose-200 cursor-pointer"
                   >
                     <TrashIcon className="w-3.5 h-3.5" />
                     <span>Bulk Actions (Delete)</span>
@@ -1085,140 +1153,163 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
             </div>
           </div>
 
-          {/* Advanced Filters Drawer Panel */}
-          {showFilters && (
-            <div className="bg-slate-50 border border-slate-200/60 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 shadow-inner animate-in slide-in-from-top duration-250">
-              {/* Company */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Company</label>
-                <select
-                  value={filters.company}
-                  onChange={(e) => setFilters({ ...filters, company: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Companies</option>
-                  {filterOptions.companies.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
+          {/* Direct Always-Visible Filters Panel (Direct Dikhe, Click par Open na ho) */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 shadow-2xs">
+            {/* Company */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Company</label>
+              <select
+                value={filters.company}
+                onChange={(e) => setFilters({ ...filters, company: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Companies</option>
+                {filterOptions.companies.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
 
-              {/* Branch */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Branch</label>
-                <select
-                  value={filters.branch}
-                  onChange={(e) => setFilters({ ...filters, branch: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Branches</option>
-                  {filterOptions.branches.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
+            {/* Branch */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Branch</label>
+              <select
+                value={filters.branch}
+                onChange={(e) => setFilters({ ...filters, branch: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Branches</option>
+                {filterOptions.branches.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
 
-              {/* Department */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Department</label>
+            {/* Department */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Department</label>
+              {isDeptHead ? (
+                <div className="w-full text-xs bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5 font-bold text-indigo-800 truncate" title={userDepartment}>
+                  🏢 {userDepartment} (Head Scope)
+                </div>
+              ) : (
                 <select
-                  value={filters.department}
+                  value={filters.department || ""}
                   onChange={(e) => setFilters({ ...filters, department: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
+                  className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
                 >
                   <option value="">All Departments</option>
-                  {filterOptions.departments.map(o => <option key={o} value={o}>{o}</option>)}
+                  {allDepartmentNames.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
-              </div>
-
-              {/* Designation */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Designation</label>
-                <select
-                  value={filters.designation}
-                  onChange={(e) => setFilters({ ...filters, designation: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Designations</option>
-                  {filterOptions.designations.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* Employment Type */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Employment Type</label>
-                <select
-                  value={filters.employeeType}
-                  onChange={(e) => setFilters({ ...filters, employeeType: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Types</option>
-                  {filterOptions.types.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* Status */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Status</label>
-                <select
-                  value={filters.status}
-                  onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Statuses</option>
-                  {filterOptions.statuses.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* Reporting Manager */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Reporting Manager</label>
-                <select
-                  value={filters.reportingManager}
-                  onChange={(e) => setFilters({ ...filters, reportingManager: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Managers</option>
-                  {filterOptions.managers.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* DOJ */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Date of Joining</label>
-                <input
-                  type="date"
-                  value={filters.dateOfJoining}
-                  onChange={(e) => setFilters({ ...filters, dateOfJoining: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                />
-              </div>
-
-              {/* Shift */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Shift</label>
-                <select
-                  value={filters.shift}
-                  onChange={(e) => setFilters({ ...filters, shift: e.target.value })}
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold"
-                >
-                  <option value="">All Shifts</option>
-                  {filterOptions.shifts.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-
-              {/* Reset Filters */}
-              <div className="flex items-end">
-                <button
-                  onClick={() => setFilters({
-                    company: "", branch: "", department: "", designation: "", employeeType: "", status: "", reportingManager: "", dateOfJoining: "", shift: ""
-                  })}
-                  className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition w-full shadow-2xs"
-                >
-                  Clear Filters
-                </button>
-              </div>
+              )}
             </div>
-          )}
+
+            {/* Designation */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Designation</label>
+              <select
+                value={filters.designation}
+                onChange={(e) => setFilters({ ...filters, designation: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Designations</option>
+                {filterOptions.designations.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
+            {/* Employment Type */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Employment Type</label>
+              <select
+                value={filters.employeeType}
+                onChange={(e) => setFilters({ ...filters, employeeType: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Types</option>
+                {filterOptions.types.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
+            {/* Status */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Status</label>
+              <select
+                value={filters.status}
+                onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Statuses</option>
+                {filterOptions.statuses.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
+            {/* Reporting Manager */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Reporting Manager</label>
+              <select
+                value={filters.reportingManager}
+                onChange={(e) => setFilters({ ...filters, reportingManager: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Managers</option>
+                {filterOptions.managers.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
+            {/* DOJ */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Date of Joining</label>
+              <input
+                type="date"
+                value={filters.dateOfJoining}
+                onChange={(e) => setFilters({ ...filters, dateOfJoining: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+
+            {/* Shift */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Shift</label>
+              <select
+                value={filters.shift}
+                onChange={(e) => setFilters({ ...filters, shift: e.target.value })}
+                className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-semibold cursor-pointer"
+              >
+                <option value="">All Shifts</option>
+                {filterOptions.shifts.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
+            {/* Reset Filters */}
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={() => setFilters({
+                  company: "", branch: "", department: isDeptHead ? userDepartment : "", designation: "", employeeType: "", status: "", reportingManager: "", dateOfJoining: "", shift: ""
+                })}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition w-full shadow-2xs cursor-pointer border border-slate-200"
+              >
+                Clear Filters
+              </button>
+            </div>
+          </div>
 
           {/* Modern Database Table */}
           <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between text-xs bg-slate-50/50">
+              <div className="flex items-center gap-2 font-bold text-slate-700">
+                <UserGroupIcon className="w-4 h-4 text-indigo-600" />
+                <span>
+                  {isDeptHead ? `${userDepartment} Team Members` : "All Employees Directory"}
+                </span>
+                <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                  {filteredRecords.length}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400 font-medium">
+                {isDeptHead ? (
+                  <span>🔒 Department Head View: Scoped strictly to {userDepartment}</span>
+                ) : (
+                  <span>Showing {filteredRecords.length} employee records</span>
+                )}
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>

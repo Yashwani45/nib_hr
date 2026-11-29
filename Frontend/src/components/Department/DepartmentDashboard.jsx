@@ -399,22 +399,32 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
   // 1-Click Action Handlers (Approve / Reject)
   // -------------------------------------------------------------
 
-  // Approve Leave Request
+  // Approve Leave Request (Level 1: Department Head Approval -> Forwards to HR)
   const handleApproveLeave = async (leaveId) => {
-    if (!window.confirm("Are you sure you want to approve this leave request?")) return;
+    if (!window.confirm("Approve Level 1 (Dept Head) and forward this request to HR for Final Approval?")) return;
     setActionLoading(true);
     try {
+      const approver = user?.name || user?.employeeName || "Department Head";
+      const appDate = new Date().toISOString().split("T")[0];
       await apiFetch(`/api/table/leave_requests/${leaveId}`, {
         method: "PUT",
         body: JSON.stringify({
-          status: "Approved",
-          approved_by: user?.name || user?.employeeName || "Department HR",
-          approval_date: new Date().toISOString().split("T")[0]
+          status: "Approved by Dept Head (Pending HR Approval)",
+          approvalStage: "HR",
+          deptHeadStatus: "Approved",
+          deptHeadApprovedBy: approver,
+          deptHeadApprovalDate: appDate
         })
       });
       // Optimistic update
-      setLiveLeaves(prev => prev.map(l => l.id === leaveId ? { ...l, status: "Approved" } : l));
-      alert("✅ Leave request approved successfully!");
+      setLiveLeaves(prev => prev.map(l => l.id === leaveId ? { 
+        ...l, 
+        status: "Approved by Dept Head (Pending HR Approval)",
+        deptHeadStatus: "Approved",
+        deptHeadApprovedBy: approver,
+        deptHeadApprovalDate: appDate
+      } : l));
+      alert("✅ Level 1 Approved! The leave request has been forwarded to HR for Final Approval.");
     } catch (err) {
       alert("Leave approval failed: " + err.message);
     } finally {
@@ -429,13 +439,15 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
       await apiFetch(`/api/table/leave_requests/${leaveId}`, {
         method: "PUT",
         body: JSON.stringify({
-          status: "Rejected",
-          rejectionReason: reason || "Rejected by Department HR",
-          approved_by: user?.name || user?.employeeName || "Department HR"
+          status: "Rejected by Dept Head",
+          approvalStage: "Rejected",
+          deptHeadStatus: "Rejected",
+          rejectionReason: reason || "Rejected by Department Head",
+          approved_by: user?.name || user?.employeeName || "Department Head"
         })
       });
-      setLiveLeaves(prev => prev.map(l => l.id === leaveId ? { ...l, status: "Rejected", rejectionReason: reason } : l));
-      alert("Leave request rejected.");
+      setLiveLeaves(prev => prev.map(l => l.id === leaveId ? { ...l, status: "Rejected by Dept Head", rejectionReason: reason } : l));
+      alert("Leave request rejected by Department Head.");
     } catch (err) {
       alert("Leave rejection failed: " + err.message);
     } finally {

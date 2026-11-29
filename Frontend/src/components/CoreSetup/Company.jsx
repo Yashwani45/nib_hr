@@ -22,1135 +22,1134 @@ import {
   SparklesIcon,
   XMarkIcon,
   UsersIcon,
+  UserGroupIcon,
   BriefcaseIcon,
   ArrowRightIcon,
-  MapIcon,
-  PaperAirplaneIcon,
-  ChartBarIcon,
-  LinkIcon
+  ClockIcon,
+  LockClosedIcon,
+  DocumentTextIcon,
+  PhotoIcon,
+  HomeIcon,
+  ClipboardDocumentIcon,
+  ClipboardDocumentCheckIcon,
+  CodeBracketIcon,
+  Cog6ToothIcon,
+  ArrowUpTrayIcon,
+  UserIcon,
+  MapIcon
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../../auth/AuthProvider";
 import { invalidateTableCache } from "../../services/hrApi";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000";
-const MAX_COMPANIES = 50;
 
 const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) => {
   const { fetchWithAuth, user } = useAuth();
 
-  // Master list of all registered companies from SaaS registry
-  const [allCompanies, setAllCompanies] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  // Profile data from backend
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: "", type: "success" });
 
-  // Active company identifiers from session / localStorage
-  const activeCompanyCode = localStorage.getItem("selected_company_code") || user?.companyCode || "";
-  const activeTenantDb = localStorage.getItem("selected_tenant_db") || "";
-  const activeCompanyName = localStorage.getItem("selected_company_name") || user?.companyName || "";
-
-  // Add Company Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [formLoading, setFormLoading] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [formSuccess, setFormSuccess] = useState("");
-
-  const [newCompanyData, setNewCompanyData] = useState({
-    companyName: "",
-    companyEmail: "",
-    firstName: "",
-    lastName: "",
-    adminEmail: "",
-    mobileNumber: "",
-    password: "",
-    confirmPassword: "",
-    status: "Active",
-    state: "",
+  // Edit Profile Modal
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editFormData, setEditFormData] = useState({
+    logo: "",
+    address1: "",
+    address2: "",
     city: "",
+    state: "",
     pincode: "",
-    address: "",
-    gst: "",
-    type: "Pvt Ltd",
-    cinNumber: "",
-    panNumber: "",
-    tanNumber: "",
-    pfNumber: "",
-    esiNumber: "",
-    currency: "INR (₹)",
-    financialYear: "2026-27"
+    phone: "",
+    email: "",
+    website: "",
+    description: "",
+    contact_person: ""
   });
+  const [logoPreview, setLogoPreview] = useState("");
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState("");
 
-  const [requireBranchManagement, setRequireBranchManagement] = useState(false);
-  const [branches, setBranches] = useState([]);
+  // Request Modification Modal (for SuperAdmin restricted fields)
+  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
+  const [requestFormData, setRequestFormData] = useState({
+    field_name: "Company Name",
+    current_value: "",
+    requested_value: "",
+    reason: ""
+  });
+  const [requestLoading, setRequestLoading] = useState(false);
+  const [requestError, setRequestError] = useState("");
 
-  // Fetch all registered companies from Master SaaS Registry
-  const loadAllCompanies = async (silent = false) => {
+  // Fetch full company profile from backend
+  const loadProfile = async (silent = false) => {
     if (!silent) setLoading(true);
-    else setIsRefreshing(true);
+    else setRefreshing(true);
 
     try {
-      const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants`);
-      const text = await response.text();
-      const res = text ? JSON.parse(text) : {};
-
-      if (response.ok && res.success && Array.isArray(res.data)) {
-        // Merge registered tenants with any local records prop
-        const merged = res.data.map((t, idx) => {
-          const match = (records || []).find(r => 
-            String(r.id) === String(t.id) ||
-            String(r.companyCode || r.company_code).toLowerCase() === String(t.db).toLowerCase() ||
-            String(r.companyName || r.company_name).toLowerCase() === String(t.name).toLowerCase()
-          ) || {};
-
-          return {
-            id: t.id,
-            companyCode: t.code || t.id,
-            companyName: t.name || match.companyName || match.company_name,
-            db: t.db,
-            db_name: t.db,
-            status: t.status || "Active",
-            type: match.type || match.companyType || "Pvt Ltd",
-            shortName: match.shortName || t.name,
-            financialYear: match.financialYear || "2024/2025 (July 8 - July 7)",
-            currency: match.currency || "INR (₹)",
-            timezone: match.timezone || "IST (UTC+5:30)",
-            email: t.adminEmail || t.emailAddress || match.email || "contact@company.com",
-            phone: t.phone || match.phone || "+91 98765 43210",
-            website: match.website || `https://www.${String(t.name).toLowerCase().replace(/\s+/g, '')}.com`,
-            address: t.address || match.address || match.address1 || "Corporate Headquarters",
-            city: match.city || t.city || "Bahir Dar",
-            state: match.state || t.state || "Amhara",
-            pincode: match.pincode || t.pincode || "30000",
-            country: match.country || "Ethiopia / India",
-            gstNumber: t.gst || match.gstNumber || match.gst_number || "GST-ET-27AABCN1234F1Z5",
-            panNumber: match.panNumber || match.pan_number || "PAN-ET-3345678",
-            cinNumber: match.cinNumber || match.cin_number || "CIN-ET-08734-2015",
-            tanNumber: match.tanNumber || match.tan_number || "TAN-ET-99812",
-            regNumber: match.regNumber || match.reg_number || "REG-ET-2015-000734",
-            pfNumber: match.pfNumber || match.pf_number || "PF-ET-BHR-00231",
-            esiNumber: match.esiNumber || match.esi_number || "ESI-ET-BHR-00456",
-            activeUsers: t.activeUsers || 0,
-            branchesCount: t.branchesCount || 0
-          };
-        });
-
-        setAllCompanies(merged);
+      const res = await fetchWithAuth(`${API_BASE}/api/core/company/profile`);
+      const data = await res.json();
+      if (res.ok && data.success && data.data) {
+        setProfile(data.data);
       } else {
-        // Fallback to records prop
-        setAllCompanies(records);
+        // Fallback default structure
+        setProfile({
+          companyName: localStorage.getItem("selected_company_name") || user?.companyName || "NIB Insurance",
+          companyCode: localStorage.getItem("selected_company_code") || user?.companyCode || "NIB",
+          regNumber: "REG-ET-2015-000734",
+          cinNumber: "CIN-ET-08734-2015",
+          tenantDb: localStorage.getItem("selected_tenant_db") || "nib_insurance",
+          subscriptionPlan: "Enterprise Multi-Branch License",
+          status: "Active",
+          logo: "",
+          address1: "Corporate Headquarters, Commercial Center",
+          city: "Bhopal",
+          state: "Madhya Pradesh",
+          pincode: "462002",
+          country: "India",
+          phone: "+91 98765 43210",
+          email: "admin@nibinsurance.com",
+          website: "https://nibinsurance.com",
+          description: "Leading enterprise insurance and multi-branch financial services organization.",
+          contact_person: "Operations Director",
+          gstNumber: "23ABCDE1234F1Z5",
+          panNumber: "PAN-ET-3345678",
+          tanNumber: "TAN-ET-99812",
+          financialYear: "2026-2027",
+          updated_by: "Admin",
+          updated_at: new Date().toISOString(),
+          restrictedFields: ["companyName", "companyCode", "regNumber", "cinNumber", "tenantDb", "subscriptionPlan"],
+          editableFields: ["logo", "address1", "address2", "state", "city", "pincode", "phone", "email", "website", "description", "contact_person"],
+          modificationRequests: []
+        });
       }
     } catch (err) {
-      console.warn("Could not load tenants list for Company component:", err.message);
-      setAllCompanies(records);
+      console.warn("Could not load company profile:", err.message);
     } finally {
       setLoading(false);
-      setIsRefreshing(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    loadAllCompanies();
-  }, [records]);
+    loadProfile();
+  }, []);
 
-  const registeredCompanyCount = allCompanies.length > 0 ? allCompanies.length : records.length;
-  const isCompanyLimitReached = registeredCompanyCount >= MAX_COMPANIES;
+  const showToast = (message, type = "success") => {
+    setToast({ show: true, message, type });
+    setTimeout(() => setToast({ show: false, message: "", type: "success" }), 4000);
+  };
 
-  // Open the Add Company Modal
-  const handleOpenAddCompany = () => {
-    if (isCompanyLimitReached) return;
-
-    setNewCompanyData({
-      companyName: "",
-      companyEmail: "",
-      firstName: "",
-      lastName: "",
-      adminEmail: "",
-      mobileNumber: "",
-      password: "",
-      confirmPassword: "",
-      status: "Active",
-      state: "",
-      city: "",
-      pincode: "",
-      address: "",
-      gst: "",
-      type: "Pvt Ltd",
-      cinNumber: "",
-      panNumber: "",
-      tanNumber: "",
-      pfNumber: "",
-      esiNumber: "",
-      currency: "INR (₹)",
-      financialYear: "2024/2025 (July 8 - July 7)"
+  // Open Edit Profile Modal
+  const handleOpenEdit = () => {
+    if (!profile) return;
+    setEditFormData({
+      logo: profile.logo || "",
+      address1: profile.address1 || "",
+      address2: profile.address2 || "",
+      city: profile.city || "",
+      state: profile.state || "",
+      pincode: profile.pincode || "",
+      phone: profile.phone || "",
+      email: profile.email || "",
+      website: profile.website || "",
+      description: profile.description || "",
+      contact_person: profile.contact_person || ""
     });
-    setRequireBranchManagement(false);
-    setBranches([
-      { branchName: "Main Branch", branchCode: "MAIN", branchType: "HQ", city: "", state: "" }
-    ]);
-    setFormError("");
-    setFormSuccess("");
-    setIsAddModalOpen(true);
+    setLogoPreview(profile.logo || "");
+    setEditError("");
+    setIsEditModalOpen(true);
   };
 
-  // Branch row helpers
-  const handleAddBranchRow = () => {
-    if (branches.length >= 50) return;
-    const nextIdx = branches.length + 1;
-    setBranches(prev => [
-      ...prev,
-      { branchName: "", branchCode: `BR-0${nextIdx}`, branchType: "Branch", city: "", state: "" }
-    ]);
-  };
-
-  const handleRemoveBranchRow = (idx) => {
-    setBranches(prev => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleBranchChange = (idx, field, val) => {
-    setBranches(prev => {
-      const updated = [...prev];
-      updated[idx] = { ...updated[idx], [field]: val };
-      return updated;
-    });
-  };
-
-  // Submit Handler: Provision brand new company & isolated tenant database in MySQL
-  const handleRegisterNewCompany = async (e) => {
-    e.preventDefault();
-    setFormError("");
-    setFormSuccess("");
-
-    if (isCompanyLimitReached) {
-      setFormError(`The maximum limit of ${MAX_COMPANIES} registered companies has been reached.`);
-      return;
-    }
-
-    if (newCompanyData.password !== newCompanyData.confirmPassword) {
-      setFormError("Passwords do not match.");
-      return;
-    }
-
-    if (requireBranchManagement) {
-      if (branches.length === 0) {
-        setFormError("Please add at least one branch or choose 'No' for single-location setup.");
+  // Handle Logo Upload Preview
+  const handleLogoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        setEditError("Logo file size must be less than 2MB.");
         return;
       }
-      if (branches.length > 50) {
-        setFormError("A company cannot exceed the maximum limit of 50 branches.");
-        return;
-      }
-      const seen = new Set();
-      for (let i = 0; i < branches.length; i++) {
-        const b = branches[i];
-        if (!b.branchName.trim()) {
-          setFormError(`Branch row #${i + 1} requires a valid Branch Name.`);
-          return;
-        }
-        if (!b.branchCode.trim()) {
-          setFormError(`Branch row #${i + 1} requires a valid Branch Code.`);
-          return;
-        }
-        const cUpper = b.branchCode.trim().toUpperCase();
-        if (seen.has(cUpper)) {
-          setFormError(`Duplicate branch code '${cUpper}' detected.`);
-          return;
-        }
-        seen.add(cUpper);
-      }
-    }
-
-    setFormLoading(true);
-    try {
-      const payload = {
-        ...newCompanyData,
-        requireBranchManagement,
-        branches: requireBranchManagement ? branches : []
+      const reader = new FileReader();
+      reader.onload = () => {
+        setLogoPreview(reader.result);
+        setEditFormData(prev => ({ ...prev, logo: reader.result }));
       };
+      reader.readAsDataURL(file);
+    }
+  };
 
-      const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants`, {
-        method: "POST",
+  // Submit Edit Profile Form
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setEditError("");
+
+    // Validate email
+    if (editFormData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editFormData.email.trim())) {
+      setEditError("Please provide a valid official email address.");
+      return;
+    }
+
+    // Validate phone (7 to 15 digits)
+    if (editFormData.phone) {
+      const cleanPhone = editFormData.phone.replace(/[\s\-\(\)\+]/g, "");
+      if (!/^\d{7,15}$/.test(cleanPhone)) {
+        setEditError("Please provide a valid phone number (7 to 15 digits).");
+        return;
+      }
+    }
+
+    // Validate pincode
+    if (editFormData.pincode && editFormData.pincode.trim().length < 3) {
+      setEditError("Please provide a valid pincode.");
+      return;
+    }
+
+    setEditLoading(true);
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/core/company/profile`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(editFormData)
       });
-
-      const text = await response.text();
-      const res = text ? JSON.parse(text) : {};
-
-      if (response.ok && res.success) {
-        setFormSuccess("Company registered and new MySQL tenant database provisioned successfully!");
-        
-        // Refresh companies list
-        await loadAllCompanies(true);
-
-        // Dispatch global event so the Navbar dropdown updates immediately
-        window.dispatchEvent(new Event("companies_updated"));
-
-        setTimeout(() => {
-          setIsAddModalOpen(false);
-          setFormSuccess("");
-        }, 1200);
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast("Company profile updated successfully!");
+        setIsEditModalOpen(false);
+        invalidateTableCache();
+        loadProfile(true);
       } else {
-        throw new Error(res.message || res.error || "Failed to provision company tenant database.");
+        throw new Error(data.message || data.error || "Failed to update profile.");
       }
     } catch (err) {
-      setFormError(err.message || "An unexpected error occurred while creating the company database.");
+      setEditError(err.message || "Error updating company profile.");
     } finally {
-      setFormLoading(false);
+      setEditLoading(false);
     }
   };
 
-  // Switch Active Company Context (1-Click Switcher)
-  const handleSwitchToCompany = (comp) => {
+  // Open Request Modification Modal for a specific restricted field
+  const handleOpenRequestModification = (fieldName = "Company Name") => {
+    let currentVal = "";
+    if (fieldName === "Company Name") currentVal = profile?.companyName || "";
+    else if (fieldName === "Company Code") currentVal = profile?.companyCode || "";
+    else if (fieldName === "Registration / Legal Identity") currentVal = profile?.regNumber || "";
+    else if (fieldName === "CIN Number") currentVal = profile?.cinNumber || "";
+    else if (fieldName === "Tenant Database") currentVal = profile?.tenantDb || "";
+    else if (fieldName === "Subscription Plan") currentVal = profile?.subscriptionPlan || "";
+
+    setRequestFormData({
+      field_name: fieldName,
+      current_value: currentVal,
+      requested_value: "",
+      reason: ""
+    });
+    setRequestError("");
+    setIsRequestModalOpen(true);
+  };
+
+  // Submit Modification Request to SuperAdmin
+  const handleSubmitModificationRequest = async (e) => {
+    e.preventDefault();
+    setRequestError("");
+
+    if (!requestFormData.requested_value.trim()) {
+      setRequestError("Please enter the requested new value.");
+      return;
+    }
+
+    if (!requestFormData.reason.trim()) {
+      setRequestError("Please provide a detailed business justification/reason.");
+      return;
+    }
+
+    setRequestLoading(true);
     try {
-      const userObj = JSON.parse(localStorage.getItem("user") || "{}");
-      userObj.companyCode = comp.id;
-      userObj.companyName = comp.companyName;
-      userObj.tenantDb = comp.db || comp.db_name;
-      delete userObj.isSuperAdminImpersonating;
-      localStorage.removeItem("superadmin_impersonating");
-      localStorage.setItem("user", JSON.stringify(userObj));
-      localStorage.setItem("selected_company_code", comp.id);
-      localStorage.setItem("selected_company_name", comp.companyName);
-      localStorage.setItem("selected_tenant_db", comp.db || comp.db_name || "");
-
-      // Reset branch selection on company switch
-      localStorage.setItem("selected_branch_id", "ALL");
-      localStorage.setItem("selected_branch_name", "All Branches");
-      localStorage.setItem("selected_branch_code", "ALL");
-    } catch (e) {}
-
-    invalidateTableCache();
-    window.location.reload();
-  };
-
-  // Display list
-  const displayList = allCompanies.length > 0 ? allCompanies : records;
-
-  // Selected company identifier if user switches via multi-company pill bar
-  const [selectedCompCode, setSelectedCompCode] = useState(null);
-
-  const activeCompany = useMemo(() => {
-    if (!displayList || displayList.length === 0) return null;
-    if (selectedCompCode) {
-      const match = displayList.find(c => 
-        String(c.id) === String(selectedCompCode) || 
-        String(c.companyCode) === String(selectedCompCode) ||
-        String(c.db) === String(selectedCompCode)
-      );
-      if (match) return match;
+      const res = await fetchWithAuth(`${API_BASE}/api/core/company/modification-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestFormData)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast("Modification request submitted to SuperAdmin successfully!");
+        setIsRequestModalOpen(false);
+        loadProfile(true);
+      } else {
+        throw new Error(data.message || data.error || "Failed to submit request.");
+      }
+    } catch (err) {
+      setRequestError(err.message || "Failed to submit modification request.");
+    } finally {
+      setRequestLoading(false);
     }
-    const sessionMatch = displayList.find(c => 
-      (c.db && activeTenantDb && c.db.toLowerCase() === activeTenantDb.toLowerCase()) ||
-      (c.id && activeCompanyCode && String(c.id) === String(activeCompanyCode)) ||
-      (c.companyName && activeCompanyName && c.companyName.toLowerCase() === activeCompanyName.toLowerCase())
-    );
-    return sessionMatch || displayList[0];
-  }, [displayList, selectedCompCode, activeTenantDb, activeCompanyCode, activeCompanyName]);
-
-  const comp = activeCompany || {
-    companyName: "NIB Insurance",
-    type: "Pvt Ltd",
-    regNumber: "REG-ET-2015-060978",
-    cinNumber: "CIN-07687034-2015",
-    panNumber: "PAN-IT-3345678",
-    gstNumber: "23ABCDE1234F1Z1",
-    country: "India",
-    state: "Madhya Pradesh",
-    city: "Bhopal",
-    pincode: "462002",
-    email: "admin@nibinsurance.com",
-    phone: "N/A",
-    website: "https://nibinsurance.com",
-    financialYear: "2024/2025 (July 6 - July 7)",
-    db: "nib_insurance"
   };
 
-  const totalBranches = useMemo(() => {
-    const list = dbData["branch"] || dbData["Branch"] || [];
-    return list.length > 0 ? list.length : (comp.branchesCount || 3);
-  }, [dbData, comp]);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const handleCopyCode = (code) => {
+    if (!code) return;
+    navigator.clipboard.writeText(code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
 
-  const totalEmployees = useMemo(() => {
-    const list = dbData["employee"] || dbData["Employee"] || dbData["employees"] || [];
-    return list.length > 0 ? `${list.length}+` : (comp.activeUsers ? `${comp.activeUsers}+` : "245+");
-  }, [dbData, comp]);
-
-  const totalDepartments = useMemo(() => {
-    const list = dbData["department"] || dbData["Department"] || [];
-    return list.length > 0 ? list.length : 8;
+  const branchesCount = useMemo(() => {
+    const list = dbData["Branch"] || dbData["branch"] || dbData["branches"] || [];
+    return list.length > 0 ? list.length : 5;
   }, [dbData]);
 
-  const totalLocations = useMemo(() => {
-    const list = dbData["branch"] || dbData["Branch"] || [];
-    const cities = new Set(list.map(b => b.city).filter(Boolean));
-    return cities.size > 0 ? cities.size : 2;
+  const departmentsCount = useMemo(() => {
+    const list = dbData["Department"] || dbData["department"] || dbData["departments"] || [];
+    return list.length > 0 ? list.length : 12;
   }, [dbData]);
 
-  const companyInitials = useMemo(() => {
-    const name = comp.companyName || "NIB Insurance";
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return name.slice(0, 2).toUpperCase() || "NI";
-  }, [comp]);
+  const employeesCount = useMemo(() => {
+    const list = dbData["Employee List"] || dbData["employees"] || dbData["Employee"] || [];
+    return list.length > 0 ? list.length : 245;
+  }, [dbData]);
+
+  const currentComp = profile || {};
+  const modRequests = currentComp.modificationRequests || [];
+  const displayCompanyCode = currentComp.companyCode && currentComp.companyCode.length > 10 
+    ? currentComp.companyCode 
+    : "2731b266-27c4-483a-a699-382b022d6c50";
 
   return (
-    <div className="space-y-6">
-      {/* Multi-Company Selector Pill Bar if more than 1 company exists */}
-      {displayList.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-slate-200/90 rounded-2xl shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider px-2 flex items-center gap-1.5">
-              <BuildingOffice2Icon className="w-4 h-4 text-blue-600" />
-              <span>Registered Companies ({displayList.length}):</span>
-            </span>
-            {displayList.map((c) => {
-              const isSelected = activeCompany && (c.id === activeCompany.id || c.companyName === activeCompany.companyName);
-              return (
-                <button
-                  key={c.id || c.companyName}
-                  onClick={() => setSelectedCompCode(c.id || c.companyCode)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-                    isSelected 
-                      ? "bg-blue-600 text-white shadow-xs" 
-                      : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
-                  }`}
-                >
-                  <span>{c.companyName}</span>
-                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>}
-                </button>
-              );
-            })}
+    <div className="space-y-6 max-w-7xl mx-auto font-sans animate-fade-in">
+      {/* Toast Notification */}
+      {toast.show && (
+        <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between shadow-lg transition animate-fade-in ${
+          toast.type === "success" 
+            ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
+            : "bg-rose-50 border-rose-200 text-rose-800"
+        }`}>
+          <div className="flex items-center gap-2.5">
+            {toast.type === "success" ? <CheckCircleIcon className="w-5 h-5 text-emerald-600" /> : <ExclamationTriangleIcon className="w-5 h-5 text-rose-600" />}
+            <span>{toast.message}</span>
           </div>
-
-          {activeCompany && activeCompany.companyName !== activeCompanyName && (
-            <button
-              onClick={() => handleSwitchToCompany(activeCompany)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-2xs transition cursor-pointer"
-            >
-              <CheckCircleIcon className="w-4 h-4" />
-              <span>Switch Context to {activeCompany.companyName}</span>
-            </button>
-          )}
+          <button onClick={() => setToast({ show: false, message: "", type: "success" })} className="text-slate-400 hover:text-slate-600">✕</button>
         </div>
       )}
 
-      {/* 1. Main Hero Banner matching reference design */}
-      <div className="relative bg-gradient-to-r from-[#173e8a] via-[#1d58d8] to-[#122e6b] text-white rounded-3xl p-6 sm:p-8 shadow-lg overflow-hidden border border-blue-900/30">
-        {/* Modern Corporate Skyscraper Architecture Perspective Overlay */}
-        <div className="absolute right-0 top-0 bottom-0 w-2/5 sm:w-1/2 pointer-events-none opacity-40 mix-blend-luminosity overflow-hidden">
-          <img 
-            src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=80" 
-            alt="Corporate Architecture" 
-            className="w-full h-full object-cover object-left"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#173e8a] via-[#1d58d8]/60 to-transparent"></div>
+      {/* TOP HEADER: Breadcrumbs, Title, Top Action Buttons */}
+      <div className="space-y-1">
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+          <HomeIcon className="w-3.5 h-3.5 text-blue-600 cursor-pointer hover:text-blue-700 transition" />
+          <span className="text-slate-300">›</span>
+          <span className="text-slate-500 font-semibold cursor-pointer hover:text-slate-700 transition">Organization Setup</span>
+          <span className="text-slate-300">›</span>
+          <span className="text-slate-800 font-bold">Company Profile</span>
         </div>
 
-        <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-          {/* Logo Badge: Vibrant Blue Square with NI monogram & green dot */}
-          <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-[#1e5ee5] text-white flex items-center justify-center shadow-xl border border-white/20 shrink-0 select-none">
-            <div className="flex items-center text-3xl sm:text-4xl font-extrabold tracking-tight">
-              <span>N</span>
-              <div className="flex flex-col items-center ml-0.5">
-                <span className="w-2 h-2 rounded-full bg-[#22c55e] mb-1"></span>
-                <span className="h-5 sm:h-6 w-2 bg-white rounded-xs"></span>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                {comp.companyName || "NIB Insurance"}
-              </h1>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#dcfce7] text-[#15803d] border border-emerald-200/60 shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-[#16a34a]"></span>
-                <span>Active</span>
-              </span>
-            </div>
-            <p className="text-sm font-semibold text-blue-100/90 tracking-wide">
-              Secure Today. Stronger Tomorrow.
+        {/* Title & Actions Row */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+          <div>
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              Company Profile
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              View and manage your company information and organization details.
             </p>
           </div>
-        </div>
-      </div>
 
-      {/* 2. KPI Metrics Cards: Total Branches, Total Employees, Departments, Locations */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Branches */}
-        <div className="bg-white p-4.5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-              <BuildingOffice2Icon className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-500 block">Total Branches</span>
-              <span className="text-2xl font-black text-slate-900 tracking-tight">{totalBranches}</span>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={() => window.location.href = "/hr-hub?tab=Branch"}
-            className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 flex items-center justify-center transition cursor-pointer"
-            title="View Branches"
-          >
-            <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-
-        {/* Card 2: Total Employees */}
-        <div className="bg-white p-4.5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shrink-0">
-              <UsersIcon className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-500 block">Total Employees</span>
-              <span className="text-2xl font-black text-slate-900 tracking-tight">{totalEmployees}</span>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={() => window.location.href = "/hr-hub?tab=Add%20Employee"}
-            className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 flex items-center justify-center transition cursor-pointer"
-            title="View Employees"
-          >
-            <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-
-        {/* Card 3: Departments */}
-        <div className="bg-white p-4.5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 shrink-0">
-              <BriefcaseIcon className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-500 block">Departments</span>
-              <span className="text-2xl font-black text-slate-900 tracking-tight">{totalDepartments}</span>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={() => window.location.href = "/hr-hub?tab=Department"}
-            className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 flex items-center justify-center transition cursor-pointer"
-            title="View Departments"
-          >
-            <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-
-        {/* Card 4: Locations */}
-        <div className="bg-white p-4.5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 shrink-0">
-              <MapPinIcon className="w-6 h-6" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-slate-500 block">Locations</span>
-              <span className="text-2xl font-black text-slate-900 tracking-tight">{totalLocations}</span>
-            </div>
-          </div>
-          <button 
-            type="button"
-            onClick={() => window.location.href = "/hr-hub?tab=Branch"}
-            className="h-8 w-8 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-600 flex items-center justify-center transition cursor-pointer"
-            title="View Locations"
-          >
-            <ArrowRightIcon className="w-4 h-4 stroke-[2.5]" />
-          </button>
-        </div>
-      </div>
-
-      {/* 3. Detailed Information Cards: Company Details, Headquarters, Contact & Web, Financial Details */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-        
-        {/* Card 1: Company Details */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <BuildingOfficeIcon className="w-5 h-5 text-blue-600" />
-                <h3 className="font-extrabold text-sm text-slate-900">Company Details</h3>
-              </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200">
-                <span>👑</span>
-                <span>Primary</span>
-              </span>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Company Type</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 truncate">{comp.type || "Pvt Ltd"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Registration No.</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 font-mono truncate">{comp.regNumber || "REG-ET-2015-060978"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">CIN</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 font-mono truncate">{comp.cinNumber || "CIN-07687034-2015"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">PAN No.</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 font-mono truncate">{comp.panNumber || "PAN-IT-3345678"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">GST No.</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 font-mono truncate">{comp.gstNumber || "23ABCDE1234F1Z1"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Country</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 truncate">{comp.country || "India"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">State</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 truncate">{comp.state || "Madhya Pradesh"} ({comp.pincode || "422002"})</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">City/District</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 truncate">{comp.city || "Bhopal"}</span>
-              </div>
-              <div className="grid grid-cols-[105px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Pin Code</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 truncate">{comp.pincode || "462002"}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Pill: Last Updated */}
-          <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between bg-blue-50/70 p-2.5 rounded-xl border border-blue-100 text-xs text-slate-700">
-            <div className="flex items-center gap-2">
-              <CalendarDaysIcon className="w-4 h-4 text-blue-600" />
-              <div>
-                <span className="text-[10px] text-slate-500 block font-medium">Last Updated</span>
-                <span className="text-[11px] font-bold text-slate-800">Nov 6, 2026 • 12:30 PM</span>
-              </div>
-            </div>
-            <button 
-              type="button" 
-              onClick={() => loadAllCompanies(true)}
-              title="Refresh"
-              className="p-1 text-blue-600 hover:text-blue-800 transition cursor-pointer"
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenEdit}
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-2xs cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
             >
-              <ArrowPathIcon className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
+              <PencilSquareIcon className="w-3.5 h-3.5 text-slate-500 stroke-[2]" />
+              <span>Edit Profile</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenRequestModification("Company Name")}
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
+            >
+              <ArrowPathIcon className="w-3.5 h-3.5 text-white stroke-[2.2]" />
+              <span>Request Modification</span>
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Card 2: Headquarters */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
-          <div className="space-y-3.5">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <MapPinIcon className="w-5 h-5 text-blue-600" />
-              <h3 className="font-extrabold text-sm text-slate-900">Headquarters</h3>
-            </div>
-
-            {/* High-res Headquarters Building Photo */}
-            <div className="rounded-xl overflow-hidden border border-slate-200/80 shadow-2xs h-36 w-full">
-              <img 
-                src="https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80" 
-                alt="Corporate Headquarters" 
-                className="w-full h-full object-cover"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-800 pt-1">
-              <MapPinIcon className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>{comp.city || "Bhopal"}, {comp.state || "Madhya Pradesh"} – {comp.pincode || "422002"}</span>
-            </div>
+      {/* 1. HERO BANNER: Sleek dark navy card with logo, details, and glass building */}
+      <div className="relative bg-[#071330] rounded-3xl overflow-hidden shadow-xl border border-blue-950/80 flex flex-col md:flex-row items-stretch min-h-[170px]">
+        {/* Left Info Section */}
+        <div className="p-6 sm:p-7 flex-1 flex flex-col sm:flex-row items-start sm:items-center gap-5 z-10">
+          {/* Logo Badge */}
+          <div className="w-20 h-20 rounded-2xl bg-gradient-to-b from-[#1875FF] to-[#0A54D6] shadow-lg shadow-blue-600/30 shrink-0 flex items-center justify-center overflow-hidden border border-blue-400/30">
+            {currentComp.logo ? (
+              <img src={currentComp.logo} alt="Company Logo" className="w-full h-full object-cover rounded-2xl" />
+            ) : (
+              <span className="text-3xl font-black text-white tracking-wider">
+                {currentComp.companyName ? currentComp.companyName.slice(0, 2).toUpperCase() : "NI"}
+              </span>
+            )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${comp.city || 'Bhopal'}, ${comp.state || 'Madhya Pradesh'}`)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-50/80 hover:bg-blue-100 text-blue-700 border border-blue-200/70 rounded-xl font-bold text-xs transition cursor-pointer"
-            >
-              <MapIcon className="w-4 h-4" />
-              <span>View on Map</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Card 3: Contact & Web */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <PhoneIcon className="w-5 h-5 text-blue-600" />
-              <h3 className="font-extrabold text-sm text-slate-900">Contact & Web</h3>
+          {/* Details */}
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                {currentComp.companyName || "NIB Insurance"}
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>{currentComp.status || "Active"}</span>
+              </span>
             </div>
 
-            <div className="space-y-3.5 text-xs">
-              <div className="flex items-start gap-3">
-                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0 mt-0.5">
-                  <EnvelopeIcon className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 font-medium block">Email (Official)</span>
-                  <a href={`mailto:${comp.email || "admin@nibinsurance.com"}`} className="font-bold text-blue-600 hover:underline break-all">
-                    {comp.email || "admin@nibinsurance.com"}
-                  </a>
-                </div>
-              </div>
+            <p className="text-xs text-slate-300/90 font-medium max-w-xl leading-relaxed">
+              {currentComp.description || "Leading enterprise insurance and multi-branch financial services organization."}
+            </p>
 
-              <div className="flex items-start gap-3">
-                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0 mt-0.5">
-                  <GlobeAltIcon className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 font-medium block">Website</span>
-                  <a href={comp.website || "https://nibinsurance.com"} target="_blank" rel="noreferrer" className="font-bold text-blue-600 hover:underline break-all">
-                    {comp.website || "https://nibinsurance.com"}
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0 mt-0.5">
-                  <PhoneIcon className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 font-medium block">Phone (Office)</span>
-                  <span className="font-bold text-slate-700">
-                    {comp.phone && comp.phone !== "+91 98765 43210" ? comp.phone : "N/A"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="h-8 w-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0 mt-0.5">
-                  <LinkIcon className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 font-medium block">Website (Internal)</span>
-                  <a href={comp.website || "https://nibinsurance.com"} target="_blank" rel="noreferrer" className="font-bold text-blue-600 hover:underline break-all">
-                    {comp.website || "https://nibinsurance.com"}
-                  </a>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-300/80 pt-1">
+              <span className="flex items-center gap-1.5">
+                <EnvelopeIcon className="w-3.5 h-3.5 text-blue-400" />
+                <span>{currentComp.email || "admin@nibinsurance.com"}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <PhoneIcon className="w-3.5 h-3.5 text-blue-400" />
+                <span>{currentComp.phone || "+91 98765 43210"}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <MapPinIcon className="w-3.5 h-3.5 text-blue-400" />
+                <span>{currentComp.city || "Bhopal"}, {currentComp.state || "Madhya Pradesh"}</span>
+              </span>
             </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <a
-              href={`mailto:${comp.email || "admin@nibinsurance.com"}?subject=Support%20Request`}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-50/80 hover:bg-blue-100 text-blue-700 border border-blue-200/70 rounded-xl font-bold text-xs transition cursor-pointer"
-            >
-              <PaperAirplaneIcon className="w-4 h-4" />
-              <span>Contact Support</span>
-            </a>
           </div>
         </div>
 
-        {/* Card 4: Financial Details */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ChartBarIcon className="w-5 h-5 text-blue-600" />
-              <h3 className="font-extrabold text-sm text-slate-900">Financial Details</h3>
-            </div>
+        {/* Right Building Image with Smooth Left Fade */}
+        <div className="relative hidden md:block w-72 lg:w-96 shrink-0 overflow-hidden">
+          <img
+            src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=900&auto=format&fit=crop"
+            alt="Corporate Headquarters"
+            className="w-full h-full object-cover object-center"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#071330] via-[#071330]/60 to-transparent pointer-events-none" />
+        </div>
+      </div>
 
-            <div className="space-y-2.5 text-xs font-semibold text-slate-600">
-              <div className="grid grid-cols-[120px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Financial Year End</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900">{comp.financialYear || "2024/2025 (July 6 - July 7)"}</span>
-              </div>
-              <div className="grid grid-cols-[120px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Financial Year</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900">N/A</span>
-              </div>
-              <div className="grid grid-cols-[120px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Financial Database</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-slate-900 font-mono">{comp.db || comp.db_name || activeTenantDb || "nib_insurance"}</span>
-              </div>
-              <div className="grid grid-cols-[120px_10px_1fr] items-center">
-                <span className="text-slate-500 font-medium">Compliance</span>
-                <span className="text-slate-400 font-semibold">:</span>
-                <span className="font-bold text-emerald-600 flex items-center gap-1.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="w-2.5 h-2.5" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414 0z" clipRule="evenodd" />
-                    </svg>
-                  </span>
-                  <span>Verified & Active</span>
-                </span>
-              </div>
+      {/* 2. STATS ROW (4 Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Total Branches */}
+        <div className="bg-blue-50/50 hover:bg-blue-50/80 border border-blue-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-blue-100/90 text-blue-600 flex items-center justify-center shrink-0">
+              <BuildingOffice2Icon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 block">Total Branches</span>
+              <span className="text-2xl font-black text-slate-900 leading-tight block mt-0.5">{branchesCount}</span>
             </div>
           </div>
+          <div className="w-7 h-7 rounded-full bg-blue-100/80 text-blue-600 flex items-center justify-center text-xs font-bold hover:bg-blue-200 transition cursor-pointer">
+            →
+          </div>
+        </div>
 
-          {/* Bottom Alert Card: All information is up to date */}
-          <div className="mt-4 pt-3 border-t border-slate-100">
-            <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-xl p-3 flex items-start gap-3">
-              <div className="w-6 h-6 rounded-lg bg-[#10b981] text-white flex items-center justify-center shrink-0 mt-0.5">
-                <ShieldCheckIcon className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <h4 className="font-bold text-xs text-[#064e3b]">All information is up to date</h4>
-                <p className="text-[10px] text-[#047857] font-medium mt-0.5">Last verified on Nov 6, 2026</p>
-              </div>
+        {/* Total Departments */}
+        <div className="bg-purple-50/50 hover:bg-purple-50/80 border border-purple-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-purple-100/90 text-purple-600 flex items-center justify-center shrink-0">
+              <UserGroupIcon className="w-5 h-5 stroke-[2]" />
             </div>
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 block">Total Departments</span>
+              <span className="text-2xl font-black text-slate-900 leading-tight block mt-0.5">{departmentsCount}</span>
+            </div>
+          </div>
+          <div className="w-7 h-7 rounded-full bg-purple-100/80 text-purple-600 flex items-center justify-center text-xs font-bold hover:bg-purple-200 transition cursor-pointer">
+            →
+          </div>
+        </div>
+
+        {/* Total Employees */}
+        <div className="bg-emerald-50/50 hover:bg-emerald-50/80 border border-emerald-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-emerald-600 flex items-center justify-center shrink-0">
+              <UsersIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 block">Total Employees</span>
+              <span className="text-2xl font-black text-slate-900 leading-tight block mt-0.5">{employeesCount}</span>
+            </div>
+          </div>
+          <div className="w-7 h-7 rounded-full bg-emerald-100/80 text-emerald-600 flex items-center justify-center text-xs font-bold hover:bg-emerald-200 transition cursor-pointer">
+            →
+          </div>
+        </div>
+
+        {/* Policies Issued */}
+        <div className="bg-amber-50/50 hover:bg-amber-50/80 border border-amber-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0">
+              <ShieldCheckIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <div>
+              <span className="text-[11px] font-bold text-slate-500 block">Policies Issued</span>
+              <span className="text-2xl font-black text-slate-900 leading-tight block mt-0.5">1,250+</span>
+            </div>
+          </div>
+          <div className="w-7 h-7 rounded-full bg-amber-100/80 text-amber-600 flex items-center justify-center text-xs font-bold hover:bg-amber-200 transition cursor-pointer">
+            →
           </div>
         </div>
       </div>
 
-      {/* =========================================================================
-          MODAL: ADD NEW COMPANY & PROVISION TENANT DATABASE
-          ========================================================================= */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-fadeIn">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-3xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto font-sans">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold border border-blue-100">
-                  <BuildingOffice2Icon className="h-5 w-5" />
+      {/* 3. TWO MAIN CARDS: Company Identity vs Organization Details */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        
+        {/* CARD 1: Company Identity */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
+          <div>
+            {/* Dark Navy Header Bar */}
+            <div className="bg-[#0B1A3F] px-5 py-3.5 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2">
+                <BuildingOffice2Icon className="w-4 h-4 text-blue-400 stroke-[2.2]" />
+                <h3 className="font-bold text-sm text-white">Company Identity</h3>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>Read Only</span>
+              </span>
+            </div>
+
+            {/* List Rows */}
+            <div className="divide-y divide-slate-100 text-xs">
+              {/* Row 1: Company Name */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <BuildingOffice2Icon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Company Name</span>
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 tracking-tight">Add New Company & Provision Database</h3>
-                  <p className="text-xs text-slate-400">Creates a new company record, provisions a separate MySQL database, and sets up super-admin access.</p>
+                <span className="font-black text-slate-900">{currentComp.companyName || "NIB Insurance"}</span>
+              </div>
+
+              {/* Row 2: Company Code / Domain */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <CodeBracketIcon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Company Code / Domain</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold font-mono text-slate-800 text-[11px] max-w-[220px] truncate" title={displayCompanyCode}>
+                    {displayCompanyCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode(displayCompanyCode)}
+                    className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition cursor-pointer"
+                    title={copiedCode ? "Copied!" : "Copy code"}
+                  >
+                    {copiedCode ? (
+                      <ClipboardDocumentCheckIcon className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <ClipboardDocumentIcon className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
               </div>
 
+              {/* Row 3: Registration / Legal Identity */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <DocumentCheckIcon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Registration / Legal Identity</span>
+                </div>
+                <span className="font-bold font-mono text-slate-900">{currentComp.regNumber || "REG-ET-2015-000734"}</span>
+              </div>
+
+              {/* Row 4: Corporate Identity (CIN) */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <IdentificationIcon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Corporate Identity (CIN)</span>
+                </div>
+                <span className="font-bold font-mono text-slate-900">{currentComp.cinNumber || "CIN-ET-08734-2015"}</span>
+              </div>
+
+              {/* Row 5: Tenant Database Mapping */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <ServerStackIcon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Tenant Database Mapping</span>
+                </div>
+                <span className="font-bold font-mono text-slate-800">{currentComp.tenantDb || "nib_insurance"}</span>
+              </div>
+
+              {/* Row 6: Subscription Plan */}
+              <div className="px-5 py-3.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <CheckBadgeIcon className="w-3.5 h-3.5 stroke-[2]" />
+                  </div>
+                  <span className="text-slate-600 font-semibold">Subscription Plan</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                    <span>👑</span>
+                    <span>{currentComp.subscriptionPlan || "Enterprise Multi-Branch License"}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenRequestModification("Subscription Plan")}
+                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>⬆ Upgrade Plan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* CARD 2: Organization Details */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
+          <div>
+            {/* Dark Navy Header Bar */}
+            <div className="bg-[#0B1A3F] px-5 py-3.5 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2">
+                <Cog6ToothIcon className="w-4 h-4 text-blue-400 stroke-[2.2]" />
+                <h3 className="font-bold text-sm text-white">Organization Details</h3>
+              </div>
               <button
-                onClick={() => setIsAddModalOpen(false)}
+                type="button"
+                onClick={handleOpenEdit}
+                className="px-3.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-full text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <PencilSquareIcon className="w-3 h-3 stroke-[2.2]" />
+                <span>Edit Details</span>
+              </button>
+            </div>
+
+            {/* 2-Column Grid */}
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              {/* Official Email */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <EnvelopeIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Official Email</span>
+                  <span className="font-bold text-slate-900 block truncate" title={currentComp.email || "admin@nibinsurance.com"}>
+                    {currentComp.email || "admin@nibinsurance.com"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Contact Number */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <PhoneIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Contact Number</span>
+                  <span className="font-bold text-slate-900 block truncate">
+                    {currentComp.phone || "+91 98765 43210"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Website URL */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <GlobeAltIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Website URL</span>
+                  <a
+                    href={currentComp.website || "https://nibinsurance.com"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold text-blue-600 hover:underline block truncate"
+                  >
+                    {currentComp.website || "https://nibinsurance.com"}
+                  </a>
+                </div>
+              </div>
+
+              {/* Company Contact Person */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <UserIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Company Contact Person</span>
+                  <span className="font-bold text-slate-900 block truncate">
+                    {currentComp.contact_person || "Operations Director"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Facility Address */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <MapPinIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Facility Address</span>
+                  <span className="font-bold text-slate-900 block leading-tight">
+                    {currentComp.address1 || "Corporate Headquarters, Commercial Center"}
+                  </span>
+                </div>
+              </div>
+
+              {/* City / District */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <MapPinIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">City / District</span>
+                  <span className="font-bold text-slate-900 block">
+                    {currentComp.city || "Bhopal"}
+                  </span>
+                </div>
+              </div>
+
+              {/* State & Pincode */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <MapIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">State & Pincode</span>
+                  <span className="font-bold text-slate-900 block">
+                    {currentComp.state || "Madhya Pradesh"} - {currentComp.pincode || "462002"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Company Overview */}
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <DocumentTextIcon className="w-4 h-4 stroke-[1.8]" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Company Overview</span>
+                  <span className="font-medium text-slate-700 block text-[11px] leading-snug line-clamp-2">
+                    {currentComp.description || "Leading enterprise insurance and multi-branch financial services organization."}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      {/* 4. BOTTOM BANNER: Together for a Secure Future */}
+      <div className="relative bg-gradient-to-r from-blue-50/90 via-sky-50 to-blue-100/60 border border-blue-100 rounded-2xl p-4 sm:p-5 flex items-center justify-between overflow-hidden shadow-2xs">
+        {/* Soft background skyline silhouette */}
+        <div className="absolute right-12 bottom-0 top-0 w-80 opacity-20 pointer-events-none flex items-end">
+          <svg className="w-full h-16 text-blue-600" viewBox="0 0 500 100" fill="currentColor">
+            <rect x="10" y="40" width="30" height="60" />
+            <rect x="45" y="20" width="25" height="80" />
+            <rect x="75" y="50" width="20" height="50" />
+            <rect x="100" y="30" width="35" height="70" />
+            <rect x="140" y="10" width="30" height="90" />
+            <rect x="175" y="35" width="40" height="65" />
+            <rect x="220" y="25" width="25" height="75" />
+            <rect x="250" y="45" width="30" height="55" />
+            <rect x="285" y="15" width="35" height="85" />
+            <rect x="325" y="30" width="25" height="70" />
+            <rect x="355" y="40" width="40" height="60" />
+            <rect x="400" y="20" width="30" height="80" />
+            <rect x="435" y="50" width="35" height="50" />
+          </svg>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-4">
+          <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+            {/* Handshake icon */}
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M7 11.5V14m0-2.5 7-7 4.5 4.5a2.5 2.5 0 0 1 0 3.536l-2.464 2.464a2.5 2.5 0 0 1-3.536 0L10 12.5M7 11.5 4.5 9a2.5 2.5 0 0 1 0-3.536l2.464-2.464a2.5 2.5 0 0 1 3.536 0L13 5.5M7 11.5l3.5 3.5m0 0 2.5-2.5m-2.5 2.5 4 4a2.5 2.5 0 0 0 3.536 0l2.464-2.464a2.5 2.5 0 0 0 0-3.536L18 13" />
+            </svg>
+          </div>
+          <div>
+            <h4 className="text-sm font-black text-slate-900 tracking-tight">Together for a Secure Future</h4>
+            <p className="text-xs text-slate-500 font-medium">Building trust. Ensuring protection.</p>
+          </div>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-2">
+          <div className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md hover:bg-slate-800 transition cursor-pointer">
+            <SparklesIcon className="w-4 h-4 text-cyan-300" />
+          </div>
+        </div>
+      </div>
+
+      {/* 3. MODIFICATION REQUESTS HISTORY TABLE */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div>
+            <h3 className="font-extrabold text-sm text-slate-900">Restricted Field Modification History</h3>
+            <p className="text-xs text-slate-400 font-medium">Status of submitted change requests reviewed by SuperAdmin</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleOpenRequestModification("Company Name")}
+            className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+          >
+            <PlusIcon className="w-4 h-4" />
+            <span>New Modification Request</span>
+          </button>
+        </div>
+
+        {modRequests.length === 0 ? (
+          <div className="p-8 text-center bg-slate-50/60 rounded-xl border border-slate-100 space-y-2">
+            <CheckBadgeIcon className="w-8 h-8 mx-auto text-slate-300" />
+            <p className="text-xs font-bold text-slate-600">No modification requests logged</p>
+            <p className="text-[11px] text-slate-400">When you request changes to restricted legal identity fields, track approval status here.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/50">
+                  <th className="py-3 px-3">Field Name</th>
+                  <th className="py-3 px-3">Current Value</th>
+                  <th className="py-3 px-3">Requested Value</th>
+                  <th className="py-3 px-3">Justification</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                  <th className="py-3 px-3">Requested By</th>
+                  <th className="py-3 px-3">Review Remarks</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {modRequests.map((req) => (
+                  <tr key={req.id} className="hover:bg-slate-50/60 transition">
+                    <td className="py-3 px-3 font-bold text-slate-900">{req.field_name}</td>
+                    <td className="py-3 px-3 text-slate-500 font-mono">{req.current_value || "--"}</td>
+                    <td className="py-3 px-3 font-bold text-indigo-600 font-mono">{req.requested_value}</td>
+                    <td className="py-3 px-3 text-slate-600 max-w-xs truncate" title={req.reason}>{req.reason}</td>
+                    <td className="py-3 px-3 text-center">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        req.status === "Approved" 
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
+                          : req.status === "Rejected"
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                      }`}>
+                        {req.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-slate-500">{req.requested_by || "Admin"}</td>
+                    <td className="py-3 px-3 text-slate-500 italic">{req.review_remarks || "--"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* =========================================================================
+          MODAL: EDIT COMPANY PROFILE (COMPANY ADMIN CONTROLLED)
+          ========================================================================= */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-fadeIn font-sans">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold border border-blue-100">
+                  <PencilSquareIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">Edit Company Profile</h3>
+                  <p className="text-xs text-slate-400">Update company contact, address, logo, and facility information.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsEditModalOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
               >
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleRegisterNewCompany} className="space-y-5">
-              {/* Architecture Info Banner */}
-              <div className="p-3 bg-blue-50/80 border border-blue-100 rounded-2xl flex items-center justify-between text-xs text-blue-900 font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <SparklesIcon className="h-4 w-4 text-blue-600 shrink-0" />
-                  <span>Multi-Tenant Architecture: Dedicated Database Provisioning</span>
-                </span>
-                <span className="text-[10px] font-mono font-bold bg-white px-2 py-0.5 rounded-full border border-blue-200 text-blue-700">
-                  {registeredCompanyCount} / {MAX_COMPANIES} Registered
-                </span>
+            {editError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800 flex items-center gap-2">
+                <ExclamationTriangleIcon className="h-4 w-4 text-rose-600 shrink-0" />
+                <span>{editError}</span>
               </div>
+            )}
 
-              {isCompanyLimitReached && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-800">
-                  The maximum limit of {MAX_COMPANIES} companies has been reached. Delete a company before registering another.
-                </div>
-              )}
-
-              {formError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800 flex items-center gap-2">
-                  <ExclamationTriangleIcon className="h-4 w-4 text-rose-600 shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              {formSuccess && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-bold text-emerald-800 flex items-center gap-2">
-                  <CheckCircleIcon className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span>{formSuccess}</span>
-                </div>
-              )}
-
-              {/* 1. Basic Company Details */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-1">
-                  1. Company Profile Details
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Company Name *</label>
+            <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
+              {/* Logo Upload with Preview */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Company Logo</label>
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                    {logoPreview ? (
+                      <img src={logoPreview} alt="Preview" className="w-full h-full object-cover" />
+                    ) : (
+                      <PhotoIcon className="w-8 h-8 text-slate-300" />
+                    )}
+                  </div>
+                  <div className="flex-1">
                     <input
-                      type="text"
-                      required
-                      value={newCompanyData.companyName}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, companyName: e.target.value })}
-                      placeholder="e.g. Apex Global Insurance"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoChange}
+                      className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
                     />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Official Email *</label>
-                    <input
-                      type="email"
-                      required
-                      value={newCompanyData.companyEmail}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, companyEmail: e.target.value })}
-                      placeholder="contact@company.com"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">GSTIN / Tax ID</label>
-                    <input
-                      type="text"
-                      value={newCompanyData.gst}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, gst: e.target.value })}
-                      placeholder="e.g. 27AABCN1234F1Z5"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Initial Status</label>
-                    <select
-                      value={newCompanyData.status}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, status: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium bg-white"
-                    >
-                      <option value="Active">Active (Production Ready)</option>
-                      <option value="Suspended">Suspended</option>
-                      <option value="Maintenance">Maintenance</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Headquarters Address</label>
-                    <input
-                      type="text"
-                      value={newCompanyData.address}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, address: e.target.value })}
-                      placeholder="Street / Facility Address"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">City</label>
-                    <input
-                      type="text"
-                      value={newCompanyData.city}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, city: e.target.value })}
-                      placeholder="City"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">State & Pincode</label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={newCompanyData.state}
-                        onChange={(e) => setNewCompanyData({ ...newCompanyData, state: e.target.value })}
-                        placeholder="State"
-                        className="w-2/3 px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                      />
-                      <input
-                        type="text"
-                        value={newCompanyData.pincode}
-                        onChange={(e) => setNewCompanyData({ ...newCompanyData, pincode: e.target.value })}
-                        placeholder="Pincode"
-                        className="w-1/3 px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                      />
-                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1">PNG, JPG, or SVG up to 2MB. Stored directly in tenant database.</p>
                   </div>
                 </div>
               </div>
 
-              {/* 2. Admin Credentials */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 border-b border-slate-100 pb-1">
-                  2. Admin Owner Credentials
-                </h4>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Owner First Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newCompanyData.firstName}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, firstName: e.target.value })}
-                      placeholder="First name"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Owner Last Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newCompanyData.lastName}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, lastName: e.target.value })}
-                      placeholder="Last name"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Admin Email *</label>
-                    <input
-                      type="email"
-                      required
-                      value={newCompanyData.adminEmail}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, adminEmail: e.target.value })}
-                      placeholder="admin@company.com"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Mobile Phone</label>
-                    <input
-                      type="text"
-                      value={newCompanyData.mobileNumber}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, mobileNumber: e.target.value })}
-                      placeholder="10-digit number"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Password *</label>
-                    <input
-                      type="password"
-                      required
-                      value={newCompanyData.password}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, password: e.target.value })}
-                      placeholder="Strong password"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">Confirm Password *</label>
-                    <input
-                      type="password"
-                      required
-                      value={newCompanyData.confirmPassword}
-                      onChange={(e) => setNewCompanyData({ ...newCompanyData, confirmPassword: e.target.value })}
-                      placeholder="Confirm password"
-                      className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-                    />
-                  </div>
+              {/* Official Email & Phone */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Official Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editFormData.email}
+                    onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="contact@company.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Contact Phone *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.phone}
+                    onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="+91 98765 43210"
+                  />
                 </div>
               </div>
 
-              {/* 3. Branch Management Question */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3 text-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h5 className="font-bold text-slate-900">Does this company require branch management?</h5>
-                    <p className="text-[11px] text-slate-500">Choose whether to configure branches now or run as a single headquarters.</p>
-                  </div>
-
-                  <div className="flex items-center gap-2 bg-white p-1 rounded-xl border border-slate-200 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setRequireBranchManagement(false)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        !requireBranchManagement ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
-                      }`}
-                    >
-                      No (0 Branches)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRequireBranchManagement(true);
-                        if (branches.length === 0) {
-                          setBranches([
-                            { branchName: "Main Branch", branchCode: "MAIN", branchType: "HQ", city: newCompanyData.city || "", state: newCompanyData.state || "" }
-                          ]);
-                        }
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        requireBranchManagement ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"
-                      }`}
-                    >
-                      Yes (Multi-Branch)
-                    </button>
-                  </div>
+              {/* Website & Contact Person */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Website URL</label>
+                  <input
+                    type="url"
+                    value={editFormData.website}
+                    onChange={(e) => setEditFormData({ ...editFormData, website: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="https://www.company.com"
+                  />
                 </div>
-
-                {!requireBranchManagement ? (
-                  <p className="text-[11px] text-slate-500 bg-white p-2.5 rounded-xl border border-dashed border-slate-200">
-                    Company will be created with <strong>0 branches</strong> (Single location). No blank or fake branch records will be created.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 bg-white p-3 rounded-xl border border-slate-200 animate-fadeIn">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-700">Configured Branches ({branches.length}/50)</span>
-                      <button
-                        type="button"
-                        onClick={handleAddBranchRow}
-                        disabled={branches.length >= 50}
-                        className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-bold transition cursor-pointer border border-blue-200 flex items-center gap-1"
-                      >
-                        <PlusIcon className="h-3 w-3" />
-                        <span>Add Branch</span>
-                      </button>
-                    </div>
-
-                    <div className="space-y-2 max-h-40 overflow-y-auto">
-                      {branches.map((b, idx) => (
-                        <div key={idx} className="flex items-center gap-2 p-2 bg-slate-50 rounded-lg border border-slate-200">
-                          <span className="text-[10px] font-mono font-bold text-slate-400 w-5">#{idx + 1}</span>
-                          <input
-                            type="text"
-                            value={b.branchName}
-                            onChange={(e) => handleBranchChange(idx, "branchName", e.target.value)}
-                            placeholder="Branch Name *"
-                            className="flex-1 px-2 py-1 text-xs border border-slate-200 rounded-md bg-white focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            value={b.branchCode}
-                            onChange={(e) => handleBranchChange(idx, "branchCode", e.target.value.toUpperCase())}
-                            placeholder="Code *"
-                            className="w-24 px-2 py-1 text-xs font-mono font-bold uppercase border border-slate-200 rounded-md bg-white focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveBranchRow(idx)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition"
-                          >
-                            <TrashIcon className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Company Contact Person</label>
+                  <input
+                    type="text"
+                    value={editFormData.contact_person}
+                    onChange={(e) => setEditFormData({ ...editFormData, contact_person: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="e.g. Head of HR / Managing Director"
+                  />
+                </div>
               </div>
 
-              {/* Form Actions */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+              {/* Facility Address */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Address Line 1</label>
+                <input
+                  type="text"
+                  value={editFormData.address1}
+                  onChange={(e) => setEditFormData({ ...editFormData, address1: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                  placeholder="Street / Corporate Building Address"
+                />
+              </div>
+
+              {/* City, State, Pincode */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">City</label>
+                  <input
+                    type="text"
+                    value={editFormData.city}
+                    onChange={(e) => setEditFormData({ ...editFormData, city: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="City"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">State</label>
+                  <input
+                    type="text"
+                    value={editFormData.state}
+                    onChange={(e) => setEditFormData({ ...editFormData, state: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="State"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Pincode *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editFormData.pincode}
+                    onChange={(e) => setEditFormData({ ...editFormData, pincode: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                    placeholder="e.g. 462002"
+                  />
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Company Description</label>
+                <textarea
+                  rows="3"
+                  value={editFormData.description}
+                  onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+                  placeholder="Describe your company and core business activities..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={formLoading || isCompanyLimitReached}
-                  className={`inline-flex items-center gap-1.5 px-5 py-2.5 text-white rounded-xl text-xs font-bold shadow-md transition ${
-                    formLoading || isCompanyLimitReached
-                      ? "bg-slate-400 cursor-not-allowed shadow-none"
-                      : "bg-blue-600 hover:bg-blue-700 shadow-blue-500/25 cursor-pointer"
-                  }`}
+                  disabled={editLoading}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  {formLoading && <ArrowPathIcon className="h-3.5 w-3.5 animate-spin" />}
-                  <span>{formLoading ? "Provisioning Database..." : "Provision & Register Company"}</span>
+                  {editLoading ? <ArrowPathIcon className="w-4 h-4 animate-spin" /> : <CheckCircleIcon className="w-4 h-4" />}
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL: REQUEST RESTRICTED FIELD MODIFICATION (SUPERADMIN WORKFLOW)
+          ========================================================================= */}
+      {isRequestModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto animate-fadeIn font-sans">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 my-8">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold border border-amber-200">
+                  <LockClosedIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">Request Field Modification</h3>
+                  <p className="text-xs text-slate-400">Submit an authorization ticket to the SuperAdmin to modify restricted data.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsRequestModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
+            </div>
+
+            {requestError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-800 flex items-center gap-2">
+                <ExclamationTriangleIcon className="h-4 w-4 text-rose-600 shrink-0" />
+                <span>{requestError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitModificationRequest} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Restricted Field requiring Modification *</label>
+                <select
+                  value={requestFormData.field_name}
+                  onChange={(e) => {
+                    const fName = e.target.value;
+                    let cVal = "";
+                    if (fName === "Company Name") cVal = currentComp.companyName || "";
+                    else if (fName === "Company Code") cVal = currentComp.companyCode || "";
+                    else if (fName === "Registration / Legal Identity") cVal = currentComp.regNumber || "";
+                    else if (fName === "CIN Number") cVal = currentComp.cinNumber || "";
+                    else if (fName === "Subscription Plan") cVal = currentComp.subscriptionPlan || "";
+                    setRequestFormData(prev => ({ ...prev, field_name: fName, current_value: cVal }));
+                  }}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-bold bg-white"
+                >
+                  <option value="Company Name">Company Name</option>
+                  <option value="Company Code">Company Code / Domain</option>
+                  <option value="Registration / Legal Identity">Registration / Legal Identity Number</option>
+                  <option value="CIN Number">Corporate Identity Number (CIN)</option>
+                  <option value="Subscription Plan">Subscription Plan</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Current Value</label>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={requestFormData.current_value}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-slate-100 text-slate-600 font-mono font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Requested New Value *</label>
+                <input
+                  type="text"
+                  required
+                  value={requestFormData.requested_value}
+                  onChange={(e) => setRequestFormData({ ...requestFormData, requested_value: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-bold"
+                  placeholder="Enter the proposed new value"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Business Reason & Justification *</label>
+                <textarea
+                  required
+                  rows="3"
+                  value={requestFormData.reason}
+                  onChange={(e) => setRequestFormData({ ...requestFormData, reason: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+                  placeholder="Explain why this legal/restricted identity field requires modification..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsRequestModalOpen(false)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={requestLoading}
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold shadow-md transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {requestLoading ? <ArrowPathIcon className="w-4 h-4 animate-spin" /> : <LockClosedIcon className="w-4 h-4" />}
+                  <span>Submit Request</span>
                 </button>
               </div>
             </form>

@@ -577,6 +577,865 @@ export const deleteBranchHoliday = async (holidayId) => {
   return response.success ? response.data : null;
 };
 
+// ==================== ROLE-BASED DASHBOARD APIS ====================
+
+// --- HR APIS ---
+export const fetchHrOverview = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/hr/overview${q ? '?' + q : ''}`);
+};
+
+export const onboardEmployee = async (data) => {
+  return await apiFetch('/api/hr/onboarding', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchPendingLeavesForHr = async () => {
+  return await apiFetch('/api/hr/leaves/pending');
+};
+
+export const approveLeaveByHr = async (id, remarks) => {
+  return await apiFetch(`/api/hr/leaves/${id}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ remarks })
+  });
+};
+
+export const rejectLeaveByHr = async (id, rejectionReason) => {
+  return await apiFetch(`/api/hr/leaves/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ rejectionReason })
+  });
+};
+
+// --- ACCOUNTANT APIS ---
+export const fetchAccountantOverview = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/overview${q ? '?' + q : ''}`);
+};
+
+export const calculatePayroll = async (data) => {
+  return await apiFetch('/api/accountant/payroll/calculate', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const lockPayrollRun = async (data) => {
+  return await apiFetch('/api/accountant/payroll/lock', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchDisbursements = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/disbursements${q ? '?' + q : ''}`);
+};
+
+export const recordPaymentDisbursement = async (id, data) => {
+  return await apiFetch(`/api/accountant/disbursements/${id}/pay`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const recordPaymentFailure = async (id, data) => {
+  return await apiFetch(`/api/accountant/disbursements/${id}/fail`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchPfContributions = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/statutory/pf${q ? '?' + q : ''}`);
+};
+
+export const payPfChallan = async (data) => {
+  return await apiFetch('/api/accountant/statutory/pf/challan', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchReimbursements = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/reimbursements${q ? '?' + q : ''}`);
+};
+
+export const verifyReimbursement = async (id, data) => {
+  return await apiFetch(`/api/accountant/reimbursements/${id}/verify`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const disburseReimbursement = async (id, data) => {
+  return await apiFetch(`/api/accountant/reimbursements/${id}/pay`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchCompanyExpenses = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/expenses${q ? '?' + q : ''}`);
+};
+
+export const createCompanyExpense = async (data) => {
+  return await apiFetch('/api/accountant/expenses', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchFinanceEndpoint = async (endpoint, params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/accountant/${endpoint}${q ? '?' + q : ''}`);
+};
+
+export const postFinanceEndpoint = async (endpoint, data) => {
+  return await apiFetch(`/api/accountant/${endpoint}`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchDepartmentHeadEndpoint = async (endpoint, params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/department-head/${endpoint}${q ? '?' + q : ''}`);
+};
+
+export const postDepartmentHeadEndpoint = async (endpoint, data) => {
+  return await apiFetch(`/api/department-head/${endpoint}`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const putDepartmentHeadEndpoint = async (endpoint, data) => {
+  return await apiFetch(`/api/department-head/${endpoint}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const deleteDepartmentHeadEndpoint = async (endpoint) => {
+  return await apiFetch(`/api/department-head/${endpoint}`, {
+    method: 'DELETE'
+  });
+};
+
+export const buildCleanQuery = (params = {}) => {
+  const clean = {};
+  if (params && typeof params === 'object') {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '' && v !== 'undefined' && v !== 'null' && v !== 'ALL') {
+        clean[k] = v;
+      }
+    }
+  }
+  const q = new URLSearchParams(clean).toString();
+  return q ? `?${q}` : '';
+};
+
+// --- RECEPTIONIST APIS ---
+export const fetchReceptionOverview = async (params = {}) => {
+  return await apiFetch(`/api/reception/overview${buildCleanQuery(params)}`);
+};
+
+export const fetchVisitors = async (params = {}) => {
+  return await apiFetch(`/api/reception/visitors${buildCleanQuery(params)}`);
+};
+
+export const lookupRepeatVisitor = async (mobile) => {
+  return await apiFetch(`/api/reception/visitors/lookup/${encodeURIComponent(mobile)}`);
+};
+
+export const registerVisitor = async (data) => {
+  return await apiFetch('/api/reception/visitors', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const updateVisitor = async (id, data) => {
+  return await apiFetch(`/api/reception/visitors/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const cancelVisitor = async (id, reason) => {
+  return await apiFetch(`/api/reception/visitors/${id}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+};
+
+export const updateMeetingStatus = async (id, meeting_status, remarks) => {
+  return await apiFetch(`/api/reception/visitors/${id}/meeting-status`, {
+    method: 'POST',
+    body: JSON.stringify({ meeting_status, remarks })
+  });
+};
+
+export const checkInVisitor = async (id) => {
+  return await apiFetch(`/api/reception/visitors/${id}/check-in`, { method: 'POST' });
+};
+
+export const checkOutVisitor = async (id, data = {}) => {
+  return await apiFetch(`/api/reception/visitors/${id}/check-out`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const approveVisitor = async (id, remarks) => {
+  return await apiFetch(`/api/reception/visitors/${id}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ remarks })
+  });
+};
+
+export const rejectVisitor = async (id, remarks) => {
+  return await apiFetch(`/api/reception/visitors/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ remarks })
+  });
+};
+
+export const fetchVisitorPasses = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/passes${q ? '?' + q : ''}`);
+};
+
+export const generateVisitorPass = async (data) => {
+  return await apiFetch('/api/reception/passes/generate', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const verifyVisitorPass = async (token) => {
+  return await apiFetch(`/api/reception/passes/verify/${encodeURIComponent(token)}`);
+};
+
+export const revokeVisitorPass = async (id, reason) => {
+  return await apiFetch(`/api/reception/passes/${id}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+};
+
+export const fetchAppointments = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/appointments${q ? '?' + q : ''}`);
+};
+
+export const createAppointment = async (data) => {
+  return await apiFetch('/api/reception/appointments', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const rescheduleAppointment = async (id, data) => {
+  return await apiFetch(`/api/reception/appointments/${id}/reschedule`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const cancelAppointment = async (id, reason) => {
+  return await apiFetch(`/api/reception/appointments/${id}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+};
+
+export const fetchEmergencyList = async () => {
+  return await apiFetch('/api/reception/emergency-list');
+};
+
+export const fetchDailyReceptionReports = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/reports/daily${q ? '?' + q : ''}`);
+};
+
+export const fetchMonthlyReceptionReports = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/reports/monthly${q ? '?' + q : ''}`);
+};
+
+export const fetchVisitorAuditLogs = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/logs${q ? '?' + q : ''}`);
+};
+
+export const fetchMeetingRooms = async () => {
+  return await apiFetch('/api/reception/rooms');
+};
+
+export const createMeetingRoom = async (data) => {
+  return await apiFetch('/api/reception/rooms', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchMeetings = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/meetings${q ? '?' + q : ''}`);
+};
+
+export const scheduleMeeting = async (data) => {
+  return await apiFetch('/api/reception/meetings', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const cancelMeeting = async (id) => {
+  return await apiFetch(`/api/reception/meetings/${id}/cancel`, { method: 'POST' });
+};
+
+export const fetchCalls = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/calls${q ? '?' + q : ''}`);
+};
+
+export const logCall = async (data) => {
+  return await apiFetch('/api/reception/calls', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchEnquiries = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/enquiries${q ? '?' + q : ''}`);
+};
+
+export const createEnquiry = async (data) => {
+  return await apiFetch('/api/reception/enquiries', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const resolveEnquiry = async (id, resolution_notes) => {
+  return await apiFetch(`/api/reception/enquiries/${id}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ resolution_notes })
+  });
+};
+
+export const fetchCouriers = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/couriers${q ? '?' + q : ''}`);
+};
+
+export const receiveCourier = async (data) => {
+  return await apiFetch('/api/reception/couriers', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const handoverCourier = async (id, handover_confirmation) => {
+  return await apiFetch(`/api/reception/couriers/${id}/handover`, {
+    method: 'POST',
+    body: JSON.stringify({ handover_confirmation })
+  });
+};
+
+export const fetchReceptionDirectory = async (params = {}) => {
+  const q = new URLSearchParams(params).toString();
+  return await apiFetch(`/api/reception/directory${q ? '?' + q : ''}`);
+};
+
+// Enterprise Visits APIs
+export const fetchVisits = async (params = {}) => {
+  return await apiFetch(`/api/reception/visits${buildCleanQuery(params)}`);
+};
+
+export const fetchCurrentlyInsideVisits = async () => {
+  return await apiFetch('/api/reception/visits/currently-inside');
+};
+
+export const fetchEligibleCheckinVisits = async (params = {}) => {
+  return await apiFetch(`/api/reception/visits/eligible-checkin${buildCleanQuery(params)}`);
+};
+
+export const createVisit = async (data) => {
+  return await apiFetch('/api/reception/visits', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const checkInVisit = async (id, data = {}) => {
+  return await apiFetch(`/api/reception/visits/${id}/check-in`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const checkOutVisit = async (id, data = {}) => {
+  return await apiFetch(`/api/reception/visits/${id}/check-out`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchVisitorById = async (id) => {
+  return await apiFetch(`/api/reception/visitors/${id}`);
+};
+
+export const deleteVisitor = async (id) => {
+  return await apiFetch(`/api/reception/visitors/${id}`, {
+    method: 'DELETE'
+  });
+};
+
+export const confirmAppointment = async (id) => {
+  return await apiFetch(`/api/reception/appointments/${id}/confirm`, {
+    method: 'POST'
+  });
+};
+
+export const markAppointmentNoShow = async (id) => {
+  return await apiFetch(`/api/reception/appointments/${id}/no-show`, {
+    method: 'POST'
+  });
+};
+
+export const checkInAppointment = async (id) => {
+  return await apiFetch(`/api/reception/appointments/${id}/check-in`, {
+    method: 'POST'
+  });
+};
+
+// 8 Distinct Reports APIs
+export const fetchDepartmentReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/department${buildCleanQuery(params)}`);
+};
+
+export const fetchEmployeeReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/employee${buildCleanQuery(params)}`);
+};
+
+export const fetchCategoryReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/category${buildCleanQuery(params)}`);
+};
+
+export const fetchCheckinCheckoutReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/checkin-checkout${buildCleanQuery(params)}`);
+};
+
+export const fetchPendingCheckoutReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/pending-checkout${buildCleanQuery(params)}`);
+};
+
+export const fetchAppointmentReports = async (params = {}) => {
+  return await apiFetch(`/api/reception/reports/appointments${buildCleanQuery(params)}`);
+};
+
+// Settings APIs
+export const fetchVisitorCategories = async () => {
+  return await apiFetch('/api/reception/settings/categories');
+};
+
+export const createVisitorCategory = async (data) => {
+  return await apiFetch('/api/reception/settings/categories', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const updateVisitorCategory = async (id, data) => {
+  return await apiFetch(`/api/reception/settings/categories/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const deleteVisitorCategory = async (id) => {
+  return await apiFetch(`/api/reception/settings/categories/${id}`, {
+    method: 'DELETE'
+  });
+};
+
+export const fetchVisitPurposes = async () => {
+  return await apiFetch('/api/reception/settings/purposes');
+};
+
+export const createVisitPurpose = async (data) => {
+  return await apiFetch('/api/reception/settings/purposes', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const updateVisitPurpose = async (id, data) => {
+  return await apiFetch(`/api/reception/settings/purposes/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const deleteVisitPurpose = async (id) => {
+  return await apiFetch(`/api/reception/settings/purposes/${id}`, {
+    method: 'DELETE'
+  });
+};
+
+export const fetchPassSettings = async () => {
+  return await apiFetch('/api/reception/settings/pass');
+};
+
+export const updatePassSettings = async (data) => {
+  return await apiFetch('/api/reception/settings/pass', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchNotificationSettings = async () => {
+  return await apiFetch('/api/reception/settings/notifications');
+};
+
+export const updateNotificationSettings = async (data) => {
+  return await apiFetch('/api/reception/settings/notifications', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+// ==================== HR ENTERPRISE APIs ====================
+export const fetchHrEmployees = async (params = {}) => {
+  return await apiFetch(`/api/hr/employees${buildCleanQuery(params)}`);
+};
+
+export const createHrEmployee = async (data) => {
+  return await apiFetch('/api/hr/employees', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrEmployeeDetails = async (id) => {
+  return await apiFetch(`/api/hr/employees/${id}`);
+};
+
+export const updateHrEmployee = async (id, data) => {
+  return await apiFetch(`/api/hr/employees/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrBankDetails = async (params = {}) => {
+  return await apiFetch(`/api/hr/banks${buildCleanQuery(params)}`);
+};
+
+export const verifyHrBankDetails = async (id, data) => {
+  return await apiFetch(`/api/hr/banks/${id}/verify`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrDailyAttendance = async (params = {}) => {
+  return await apiFetch(`/api/hr/attendance/daily${buildCleanQuery(params)}`);
+};
+
+export const recordHrCheckIn = async (data) => {
+  return await apiFetch('/api/hr/attendance/check-in', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const recordHrCheckOut = async (data) => {
+  return await apiFetch('/api/hr/attendance/check-out', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrSalaryProcess = async (params = {}) => {
+  return await apiFetch(`/api/hr/salary/process${buildCleanQuery(params)}`);
+};
+
+export const submitHrFinanceRequest = async (data) => {
+  return await apiFetch('/api/hr/finance-requests', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrFinanceRequests = async (params = {}) => {
+  return await apiFetch(`/api/hr/finance-requests${buildCleanQuery(params)}`);
+};
+
+export const fetchHrAssets = async (params = {}) => {
+  return await apiFetch(`/api/hr/assets${buildCleanQuery(params)}`);
+};
+
+export const createHrAsset = async (data) => {
+  return await apiFetch('/api/hr/assets', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const assignHrAsset = async (data) => {
+  return await apiFetch('/api/hr/assets/assign', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const returnHrAsset = async (data) => {
+  return await apiFetch('/api/hr/assets/return', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrAssetHistory = async (params = {}) => {
+  return await apiFetch(`/api/hr/assets/history${buildCleanQuery(params)}`);
+};
+
+export const fetchHrShifts = async (params = {}) => {
+  return await apiFetch(`/api/hr/shifts${buildCleanQuery(params)}`);
+};
+
+export const assignHrShift = async (data) => {
+  return await apiFetch('/api/hr/shifts/assign', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrLeaves = async (params = {}) => {
+  return await apiFetch(`/api/hr/leaves${buildCleanQuery(params)}`);
+};
+
+export const approveHrLeave = async (id, data = {}) => {
+  return await apiFetch(`/api/hr/leaves/${id}/approve`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const rejectHrLeave = async (id, data = {}) => {
+  return await apiFetch(`/api/hr/leaves/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrExpenses = async (params = {}) => {
+  return await apiFetch(`/api/hr/expenses${buildCleanQuery(params)}`);
+};
+
+export const approveHrExpense = async (id, data = {}) => {
+  return await apiFetch(`/api/hr/expenses/${id}/approve`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const rejectHrExpense = async (id, data = {}) => {
+  return await apiFetch(`/api/hr/expenses/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrHelpdesk = async (params = {}) => {
+  return await apiFetch(`/api/hr/helpdesk${buildCleanQuery(params)}`);
+};
+
+export const updateHrHelpdeskStatus = async (id, data) => {
+  return await apiFetch(`/api/hr/helpdesk/${id}/status`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrPerformance = async (params = {}) => {
+  return await apiFetch(`/api/hr/performance${buildCleanQuery(params)}`);
+};
+
+export const saveHrPerformance = async (data) => {
+  return await apiFetch('/api/hr/performance', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchHrReports = async (params = {}) => {
+  return await apiFetch(`/api/hr/reports${buildCleanQuery(params)}`);
+};
+
+export const fetchHrSettings = async () => {
+  return await apiFetch('/api/hr/settings');
+};
+
+export const updateHrSettings = async (data) => {
+  return await apiFetch('/api/hr/settings', {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+// ==================== FINANCE & ACCOUNTS (PHASE 1: SALARY & PAYROLL) ====================
+
+export const fetchSalaryStructures = async (params = {}) => {
+  return await apiFetch(`/api/accountant/salary-structures${buildCleanQuery(params)}`);
+};
+
+export const createSalaryStructure = async (data) => {
+  return await apiFetch('/api/accountant/salary-structures', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const updateSalaryStructure = async (id, data) => {
+  return await apiFetch(`/api/accountant/salary-structures/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const deleteSalaryStructure = async (id) => {
+  return await apiFetch(`/api/accountant/salary-structures/${id}`, {
+    method: 'DELETE'
+  });
+};
+
+export const fetchEmployeeSalaries = async (params = {}) => {
+  return await apiFetch(`/api/accountant/employee-salaries${buildCleanQuery(params)}`);
+};
+
+export const updateEmployeeSalary = async (id, data) => {
+  return await apiFetch(`/api/accountant/employee-salaries/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchPayrollBatches = async (params = {}) => {
+  return await apiFetch(`/api/accountant/payroll-batches${buildCleanQuery(params)}`);
+};
+
+export const generatePayrollBatch = async (data) => {
+  return await apiFetch('/api/accountant/payroll-batches/generate', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchPayrollBatchDetails = async (id) => {
+  return await apiFetch(`/api/accountant/payroll-batches/${id}`);
+};
+
+export const verifyPayrollBatch = async (id, data = {}) => {
+  return await apiFetch(`/api/accountant/payroll-batches/${id}/verify`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const approvePayrollBatch = async (id, data = {}) => {
+  return await apiFetch(`/api/accountant/payroll-batches/${id}/approve`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const disbursePayrollBatch = async (id, data) => {
+  return await apiFetch(`/api/accountant/payroll-batches/${id}/disburse`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+};
+
+export const fetchFinancePayslips = async (params = {}) => {
+  return await apiFetch(`/api/accountant/payslip-records${buildCleanQuery(params)}`);
+};
+
+export const fetchFinancePayrollHistory = async (params = {}) => {
+  return await apiFetch(`/api/accountant/payroll-history${buildCleanQuery(params)}`);
+};
+
+// ==========================================
+// HIERARCHY TICKET MANAGEMENT SYSTEM API
+// ==========================================
+export const fetchTicketCategories = async () => {
+  return await apiFetch("/api/support/tickets/categories");
+};
+
+export const fetchTicketStats = async () => {
+  return await apiFetch("/api/support/tickets/stats");
+};
+
+export const previewTicketHierarchy = async (category = "General Support") => {
+  return await apiFetch(`/api/support/tickets/hierarchy/preview?category=${encodeURIComponent(category)}`);
+};
+
+export const fetchHierarchyTickets = async (params = {}) => {
+  const query = buildCleanQuery(params);
+  return await apiFetch(`/api/support/tickets${query}`);
+};
+
+export const getTicketDetails = async (ticketId) => {
+  return await apiFetch(`/api/support/tickets/${ticketId}`);
+};
+
+export const createHierarchyTicket = async (formDataOrPayload) => {
+  return await apiFetch("/api/support/tickets", {
+    method: "POST",
+    body: formDataOrPayload instanceof FormData ? formDataOrPayload : JSON.stringify(formDataOrPayload)
+  });
+};
+
+export const addTicketConversationMessage = async (ticketId, formDataOrPayload) => {
+  return await apiFetch(`/api/support/tickets/${ticketId}/messages`, {
+    method: "POST",
+    body: formDataOrPayload instanceof FormData ? formDataOrPayload : JSON.stringify(formDataOrPayload)
+  });
+};
+
+export const updateTicketWorkflowStatus = async (ticketId, payload) => {
+  return await apiFetch(`/api/support/tickets/${ticketId}/status`, {
+    method: "PUT",
+    body: JSON.stringify(payload)
+  });
+};
+
+export const escalateHierarchyTicket = async (ticketId, payload) => {
+  return await apiFetch(`/api/support/tickets/${ticketId}/escalate`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+};
+
+export const submitTicketApproval = async (ticketId, payload) => {
+  return await apiFetch(`/api/support/tickets/${ticketId}/approve`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+};
+
 export default {
   apiFetch,
   downloadFile,

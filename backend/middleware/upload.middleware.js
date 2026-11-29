@@ -21,14 +21,60 @@ const storage = multer.diskStorage({
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedExtensions = ['.png', '.jpg', '.jpeg', '.pdf', '.doc', '.docx', '.xls', '.xlsx'];
-  const ext = path.extname(file.originalname).toLowerCase();
-  
-  if (allowedExtensions.includes(ext)) {
-    cb(null, true);
-  } else {
-    cb(new ApiError(400, 'Invalid file type. Only Images, PDFs, Word documents, and Excel spreadsheets are allowed.'));
+  if (!file || !file.originalname) {
+    return cb(null, true);
   }
+
+  const allowedExtensions = [
+    // Images
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.tiff', '.ico', '.heic',
+    // Documents & Text
+    '.pdf', '.doc', '.docx', '.txt', '.rtf', '.odt', '.log',
+    // Spreadsheets & Data
+    '.xls', '.xlsx', '.csv', '.tsv', '.ods', '.json', '.xml',
+    // Presentations
+    '.ppt', '.pptx', '.odp',
+    // Archives & Compressed files
+    '.zip', '.rar', '.7z', '.tar', '.gz',
+    // Media & Screen Recordings
+    '.mp4', '.mov', '.avi', '.webm', '.mkv', '.mp3', '.wav', '.ogg'
+  ];
+
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = (file.mimetype || '').toLowerCase();
+
+  // Block dangerous executable scripts/binaries
+  const dangerousExtensions = ['.exe', '.bat', '.cmd', '.sh', '.vbs', '.msi', '.scr', '.pif', '.jar'];
+  if (ext && dangerousExtensions.includes(ext)) {
+    return cb(new ApiError(400, 'Executable scripts and binaries (.exe, .bat, etc.) are restricted for security reasons.'));
+  }
+
+  const isAllowedExt = ext ? allowedExtensions.includes(ext) : false;
+  const isAllowedMime =
+    mime.startsWith('image/') ||
+    mime.startsWith('video/') ||
+    mime.startsWith('audio/') ||
+    mime.startsWith('text/') ||
+    mime.includes('pdf') ||
+    mime.includes('word') ||
+    mime.includes('document') ||
+    mime.includes('excel') ||
+    mime.includes('sheet') ||
+    mime.includes('presentation') ||
+    mime.includes('powerpoint') ||
+    mime.includes('zip') ||
+    mime.includes('tar') ||
+    mime.includes('compressed') ||
+    mime.includes('rar') ||
+    mime.includes('csv') ||
+    mime.includes('json') ||
+    mime.includes('octet-stream');
+
+  if (isAllowedExt || isAllowedMime || !ext) {
+    return cb(null, true);
+  }
+
+  return cb(new ApiError(400, 'Invalid file type. Please upload images, documents, spreadsheets, PDFs, or archive files.'));
 };
 
 const upload = multer({

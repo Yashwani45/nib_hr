@@ -20,16 +20,13 @@ import { getStatusBadgeClass, PIPELINE_STAGES } from "./exitData";
 const DRAWER_TABS = [
   "Overview",
   "Resignation",
-  "Clearance",
   "Assets",
   "No Dues",
   "F&F",
-  "Exit Interview",
-  "Documents",
-  "History"
+  "Documents"
 ];
 
-const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, onAction }) => {
+const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, isHR, onAction }) => {
   const [activeTab, setActiveTab] = useState("Overview");
 
   if (!isOpen || !employee) return null;
@@ -38,13 +35,11 @@ const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, onAction }) => {
     { name: "Resignation", completed: true },
     { name: "Approval", completed: employee.stageIndex >= 2 },
     { name: "Notice", completed: employee.stageIndex >= 3 },
-    { name: "Clearance", completed: employee.stageIndex >= 4 },
-    { name: "Assets", completed: employee.stageIndex >= 5 },
-    { name: "No Dues", completed: employee.stageIndex >= 6 },
-    { name: "Interview", completed: employee.stageIndex >= 7 },
-    { name: "F&F", completed: employee.stageIndex >= 8 },
-    { name: "Documents", completed: employee.stageIndex >= 9 },
-    { name: "Completed", completed: employee.stageIndex >= 10 }
+    { name: "Assets", completed: employee.stageIndex >= 4 },
+    { name: "No Dues", completed: employee.stageIndex >= 5 },
+    { name: "F&F", completed: employee.stageIndex >= 6 },
+    { name: "Documents", completed: employee.stageIndex >= 7 },
+    { name: "Completed", completed: employee.stageIndex >= 8 }
   ];
 
   return (
@@ -270,32 +265,6 @@ const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, onAction }) => {
               </div>
             )}
 
-            {/* 3. CLEARANCE TAB */}
-            {activeTab === "Clearance" && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                <h3 className="text-sm font-black text-slate-800 uppercase tracking-wide">Exit Clearance Tracker</h3>
-                <div className="space-y-3">
-                  {[
-                    { dept: "Manager Clearance", status: "Cleared", approver: "Rajesh Kumar", date: "21 Aug 2026", note: "Knowledge transfer completed." },
-                    { dept: "HR Clearance", status: "Cleared", approver: "Anjali Mehta", date: "22 Aug 2026", note: "Exit formalities verified." },
-                    { dept: "IT Clearance", status: "Pending", approver: "Rohan Varma", date: "Scheduled 19 Sep 2026", note: "Laptop diagnostic pending." },
-                    { dept: "Finance Clearance", status: "Cleared", approver: "Suresh Pillai", date: "24 Aug 2026", note: "No unpaid advances." },
-                    { dept: "Admin Clearance", status: "Cleared", approver: "Vikas Joshi", date: "18 Sep 2026", note: "ID and access card surrendered." }
-                  ].map((c) => (
-                    <div key={c.dept} className="flex flex-col sm:flex-row justify-between sm:items-center p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 gap-2 text-xs">
-                      <div>
-                        <h4 className="font-extrabold text-slate-800">{c.dept}</h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{c.note} • Verified by {c.approver} ({c.date})</p>
-                      </div>
-                      <span className={`self-start sm:self-center text-[10px] font-black px-2.5 py-0.5 rounded-full border ${getStatusBadgeClass(c.status)}`}>
-                        {c.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* 4. ASSETS TAB */}
             {activeTab === "Assets" && (
               <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
@@ -401,52 +370,6 @@ const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, onAction }) => {
               </div>
             )}
 
-            {/* 7. EXIT INTERVIEW TAB */}
-            {activeTab === "Exit Interview" && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 text-xs">
-                <div className="flex justify-between items-center border-b pb-3">
-                  <h3 className="text-sm font-black text-slate-800 uppercase">Exit Interview Feedback Report</h3>
-                  <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-full">
-                    Rating: 4.2 / 5.0
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                  <div className="p-2.5 bg-slate-50 border rounded-xl">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Satisfaction</span>
-                    <span className="font-black text-slate-800 text-sm">4 / 5</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-50 border rounded-xl">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Manager Support</span>
-                    <span className="font-black text-slate-800 text-sm">5 / 5</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-50 border rounded-xl">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Culture</span>
-                    <span className="font-black text-slate-800 text-sm">5 / 5</span>
-                  </div>
-                  <div className="p-2.5 bg-slate-50 border rounded-xl">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">Rehire Eligible</span>
-                    <span className="font-black text-emerald-600 text-sm">Yes</span>
-                  </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  <div className="p-3 bg-slate-50 rounded-xl border">
-                    <span className="font-bold text-slate-700 block">Why are you leaving the organization?</span>
-                    <p className="text-slate-600 mt-1">"Accepted a staff architect role at a global technology firm."</p>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded-xl border">
-                    <span className="font-bold text-slate-700 block">What did you like most about working here?</span>
-                    <p className="text-slate-600 mt-1">"Open culture, collaborative team, high autonomy on engineering decisions."</p>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded-xl border">
-                    <span className="font-bold text-slate-700 block">What could the company improve?</span>
-                    <p className="text-slate-600 mt-1">"Streamline cross-departmental clearance workflows."</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {/* 8. DOCUMENTS TAB */}
             {activeTab === "Documents" && (
               <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
@@ -467,37 +390,11 @@ const EmployeeExitDetailDrawer = ({ isOpen, onClose, employee, onAction }) => {
                         </span>
                         <button
                           onClick={() => alert(`Downloading ${doc.title}...`)}
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition cursor-pointer"
                           title="Download Document"
                         >
                           <DocumentArrowDownIcon className="w-4 h-4" />
                         </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* 9. HISTORY TAB */}
-            {activeTab === "History" && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-                <h3 className="text-sm font-black text-slate-800 uppercase tracking-wide">Separation Activity Timeline</h3>
-                <div className="relative pl-6 border-l-2 border-indigo-200 space-y-6">
-                  {[
-                    { title: "Resignation Submitted", date: "20 Aug 2026, 10:32 AM", user: "Rahul Sharma", desc: "Submitted online separation form." },
-                    { title: "Manager Approved", date: "21 Aug 2026, 02:15 PM", user: "Rajesh Kumar", desc: "Approved with standard 30 days notice." },
-                    { title: "HR Notice Set", date: "22 Aug 2026, 11:20 AM", user: "HR Admin", desc: "LWD locked as 20 Sep 2026." },
-                    { title: "Asset Returned", date: "18 Sep 2026, 04:30 PM", user: "IT Admin", desc: "Laptop received in good condition." },
-                    { title: "Exit Interview Recorded", date: "19 Sep 2026, 05:10 PM", user: "HR Manager", desc: "Feedback submitted and evaluated." },
-                    { title: "F&F Settled", date: "25 Sep 2026, 03:00 PM", user: "Finance Admin", desc: "₹76,000 paid via NEFT to HDFC Bank." }
-                  ].map((act, i) => (
-                    <div key={i} className="relative group">
-                      <div className="absolute -left-[31px] top-0.5 w-4 h-4 rounded-full bg-indigo-600 ring-4 ring-indigo-50" />
-                      <div>
-                        <span className="text-[10px] font-bold text-indigo-600 block">{act.date}</span>
-                        <h4 className="text-xs font-black text-slate-900 mt-0.5">{act.title}</h4>
-                        <p className="text-xs text-slate-500 mt-0.5">{act.desc} • By <span className="font-semibold text-slate-700">{act.user}</span></p>
                       </div>
                     </div>
                   ))}

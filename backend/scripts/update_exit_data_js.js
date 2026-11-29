@@ -1,0 +1,943 @@
+const fs = require('fs');
+
+const extraResignations = [
+  {
+    id: 9,
+    employee: "Pooja Hegde",
+    employeeId: "EMP-HR01",
+    department: "Human Resources",
+    designation: "Senior HR Manager",
+    resignationDate: "15 Oct 2026",
+    lastWorkingDay: "15 Nov 2026",
+    exitType: "Voluntary",
+    reason: "Higher Studies",
+    noticePeriod: "30 Days",
+    status: "Approved",
+    avatar: "PH",
+    email: "hr@nib.com",
+    manager: "Anjali Mehta",
+    remarks: "Admitted into executive MBA program at IIM Ahmedabad.",
+    currentStage: "Notice Period",
+    stageIndex: 3
+  },
+  {
+    id: 10,
+    employee: "Yashwani Kushwaha",
+    employeeId: "TVN2007",
+    department: "Information Technology",
+    designation: "IT Support Specialist",
+    resignationDate: "10 Sep 2026",
+    lastWorkingDay: "10 Oct 2026",
+    exitType: "Voluntary",
+    reason: "Better Opportunity",
+    noticePeriod: "30 Days",
+    status: "Completed",
+    avatar: "YK",
+    email: "yashwani@gmail.com",
+    manager: "Rajesh Kumar",
+    remarks: "Accepted Senior Systems Architect position with global firm.",
+    currentStage: "Exit Completed",
+    stageIndex: 10
+  },
+  {
+    id: 11,
+    employee: "Priya Sundaram",
+    employeeId: "EMP-TEST-6733",
+    department: "Information Technology",
+    designation: "Staff Security Engineer",
+    resignationDate: "20 Oct 2026",
+    lastWorkingDay: "20 Nov 2026",
+    exitType: "Voluntary",
+    reason: "Personal",
+    noticePeriod: "30 Days",
+    status: "Approved",
+    avatar: "PS",
+    email: "priya.s.6733@nib.com",
+    manager: "Rajesh Kumar",
+    remarks: "Taking sabbatical for family care.",
+    currentStage: "No Dues",
+    stageIndex: 5
+  },
+  {
+    id: 12,
+    employee: "Arun",
+    employeeId: "EMP-296276",
+    department: "Information Technology",
+    designation: "IT Team Leader",
+    resignationDate: "01 Oct 2026",
+    lastWorkingDay: "25 Oct 2026",
+    exitType: "Voluntary",
+    reason: "Career Growth",
+    noticePeriod: "30 Days",
+    status: "Approved",
+    avatar: "AR",
+    email: "arun2345@gmail.com",
+    manager: "Rajesh Kumar",
+    remarks: "Transitioning to enterprise cloud consultancy.",
+    currentStage: "F&F Settlement",
+    stageIndex: 6
+  },
+  {
+    id: 13,
+    employee: "Rohan Verma",
+    employeeId: "EMP-1004",
+    department: "Information Technology",
+    designation: "Associate Software Developer",
+    resignationDate: "05 Nov 2026",
+    lastWorkingDay: "05 Dec 2026",
+    exitType: "Voluntary",
+    reason: "Higher Studies",
+    noticePeriod: "30 Days",
+    status: "Submitted",
+    avatar: "RV",
+    email: "rohan.verma@nib.com",
+    manager: "Rajesh Kumar",
+    remarks: "Pursuing Master of Science in Data Science.",
+    currentStage: "Resignation",
+    stageIndex: 1
+  },
+  {
+    id: 14,
+    employee: "Abhishek Sharma",
+    employeeId: "TVN2004",
+    department: "Information Technology",
+    designation: "Senior Software Engineer",
+    resignationDate: "15 Aug 2026",
+    lastWorkingDay: "15 Sep 2026",
+    exitType: "Voluntary",
+    reason: "Better Opportunity",
+    noticePeriod: "30 Days",
+    status: "Completed",
+    avatar: "AS",
+    email: "abhishek@gmail.com",
+    manager: "Rajesh Kumar",
+    remarks: "Joining global fintech platform as Lead Engineer.",
+    currentStage: "Exit Completed",
+    stageIndex: 10
+  },
+  {
+    id: 15,
+    employee: "Akansha Mishra",
+    employeeId: "EMP-071440",
+    department: "Sales & Marketing",
+    designation: "Sales Executive",
+    resignationDate: "18 Oct 2026",
+    lastWorkingDay: "10 Nov 2026",
+    exitType: "Voluntary",
+    reason: "Better Opportunity",
+    noticePeriod: "30 Days",
+    status: "Approved",
+    avatar: "AM",
+    email: "akanshamishra@gmail.com",
+    manager: "Deepak Chawla",
+    remarks: "Early release requested with 8 days notice buyout approved.",
+    currentStage: "No Dues",
+    stageIndex: 5
+  },
+  {
+    id: 16,
+    employee: "Palak Malviya",
+    employeeId: "EMP-698604",
+    department: "Sales & Marketing",
+    designation: "Digital Marketing Manager",
+    resignationDate: "10 Nov 2026",
+    lastWorkingDay: "10 Dec 2026",
+    exitType: "Voluntary",
+    reason: "Personal",
+    noticePeriod: "30 Days",
+    status: "Approved",
+    avatar: "PM",
+    email: "malviya@gmail.com",
+    manager: "Deepak Chawla",
+    remarks: "Moving overseas for personal commitments.",
+    currentStage: "Notice Period",
+    stageIndex: 3
+  },
+  {
+    id: 17,
+    employee: "Deepu Verma",
+    employeeId: "EMP-414500",
+    department: "Human Resources",
+    designation: "HR Coordinator",
+    resignationDate: "28 Sep 2026",
+    lastWorkingDay: "28 Oct 2026",
+    exitType: "Voluntary",
+    reason: "Higher Studies",
+    noticePeriod: "30 Days",
+    status: "Completed",
+    avatar: "DV",
+    email: "deepu@gmail.com",
+    manager: "Anjali Mehta",
+    remarks: "Pursuing executive certification in People Analytics.",
+    currentStage: "Exit Completed",
+    stageIndex: 10
+  }
+];
+
+const extraNotices = [
+  {
+    id: 8,
+    employeeName: "Pooja Hegde",
+    employee_id: "EMP-HR01",
+    department: "Human Resources",
+    designation: "Senior HR Manager",
+    email: "hr@nib.com",
+    startDate: "2026-10-15",
+    originalLwd: "2026-11-15",
+    revisedLwd: "2026-11-15",
+    noticePeriodDays: 30,
+    completedDays: 20,
+    remainingDays: 10,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Active"
+  },
+  {
+    id: 9,
+    employeeName: "Yashwani Kushwaha",
+    employee_id: "TVN2007",
+    department: "Information Technology",
+    designation: "IT Support Specialist",
+    email: "yashwani@gmail.com",
+    startDate: "2026-09-10",
+    originalLwd: "2026-10-10",
+    revisedLwd: "2026-10-10",
+    noticePeriodDays: 30,
+    completedDays: 30,
+    remainingDays: 0,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Completed"
+  },
+  {
+    id: 10,
+    employeeName: "Priya Sundaram",
+    employee_id: "EMP-TEST-6733",
+    department: "Information Technology",
+    designation: "Staff Security Engineer",
+    email: "priya.s.6733@nib.com",
+    startDate: "2026-10-20",
+    originalLwd: "2026-11-20",
+    revisedLwd: "2026-11-20",
+    noticePeriodDays: 30,
+    completedDays: 28,
+    remainingDays: 2,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Active"
+  },
+  {
+    id: 11,
+    employeeName: "Arun",
+    employee_id: "EMP-296276",
+    department: "Information Technology",
+    designation: "IT Team Leader",
+    email: "arun2345@gmail.com",
+    startDate: "2026-10-01",
+    originalLwd: "2026-11-01",
+    revisedLwd: "2026-10-25",
+    noticePeriodDays: 30,
+    completedDays: 25,
+    remainingDays: 0,
+    earlyRelease: true,
+    noticeBuyout: true,
+    noticeBuyoutAmount: 22000,
+    extensionDays: 0,
+    status: "Completed"
+  },
+  {
+    id: 12,
+    employeeName: "Rohan Verma",
+    employee_id: "EMP-1004",
+    department: "Information Technology",
+    designation: "Associate Software Developer",
+    email: "rohan.verma@nib.com",
+    startDate: "2026-11-05",
+    originalLwd: "2026-12-05",
+    revisedLwd: "2026-12-05",
+    noticePeriodDays: 30,
+    completedDays: 8,
+    remainingDays: 22,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Active"
+  },
+  {
+    id: 13,
+    employeeName: "Abhishek Sharma",
+    employee_id: "TVN2004",
+    department: "Information Technology",
+    designation: "Senior Software Engineer",
+    email: "abhishek@gmail.com",
+    startDate: "2026-08-15",
+    originalLwd: "2026-09-15",
+    revisedLwd: "2026-09-15",
+    noticePeriodDays: 30,
+    completedDays: 30,
+    remainingDays: 0,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Completed"
+  },
+  {
+    id: 14,
+    employeeName: "Akansha Mishra",
+    employee_id: "EMP-071440",
+    department: "Sales & Marketing",
+    designation: "Sales Executive",
+    email: "akanshamishra@gmail.com",
+    startDate: "2026-10-18",
+    originalLwd: "2026-11-18",
+    revisedLwd: "2026-11-10",
+    noticePeriodDays: 30,
+    completedDays: 22,
+    remainingDays: 0,
+    earlyRelease: true,
+    noticeBuyout: true,
+    noticeBuyoutAmount: 14000,
+    extensionDays: 0,
+    status: "Completed"
+  },
+  {
+    id: 15,
+    employeeName: "Palak Malviya",
+    employee_id: "EMP-698604",
+    department: "Sales & Marketing",
+    designation: "Digital Marketing Manager",
+    email: "malviya@gmail.com",
+    startDate: "2026-11-10",
+    originalLwd: "2026-12-10",
+    revisedLwd: "2026-12-10",
+    noticePeriodDays: 30,
+    completedDays: 12,
+    remainingDays: 18,
+    earlyRelease: false,
+    noticeBuyout: false,
+    noticeBuyoutAmount: 0,
+    extensionDays: 0,
+    status: "Active"
+  }
+];
+
+const extraNoDues = [
+  {
+    id: 8,
+    employee: "Pooja Hegde",
+    employeeId: "EMP-HR01",
+    department: "Human Resources",
+    finance: "Cleared",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Cleared",
+    remarks: "Senior HR managerial handover and asset reconciliation completed.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 9,
+    employee: "Yashwani Kushwaha",
+    employeeId: "TVN2007",
+    department: "Information Technology",
+    finance: "Cleared",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Cleared",
+    remarks: "All systems access revoked and workstation checked.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 10,
+    employee: "Priya Sundaram",
+    employeeId: "EMP-TEST-6733",
+    department: "Information Technology",
+    finance: "Pending",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 2500,
+    recoveryAmount: 0,
+    remainingAmount: 2500,
+    status: "Pending",
+    remarks: "Pending cloud certification exam voucher reimbursement check.",
+    details: { salaryAdvance: 0, travelClaims: 2500, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 11,
+    employee: "Arun",
+    employeeId: "EMP-296276",
+    department: "Information Technology",
+    finance: "Cleared",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Cleared",
+    remarks: "Team lead assets and code repositories transitioned.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 12,
+    employee: "Rohan Verma",
+    employeeId: "EMP-1004",
+    department: "Information Technology",
+    finance: "Cleared",
+    it: "Pending",
+    admin: "Pending",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Pending",
+    remarks: "Dev workstation and access key surrender scheduled.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 13,
+    employee: "Abhishek Sharma",
+    employeeId: "TVN2004",
+    department: "Information Technology",
+    finance: "Cleared",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Cleared",
+    remarks: "Zero dues certificate issued.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 14,
+    employee: "Akansha Mishra",
+    employeeId: "EMP-071440",
+    department: "Sales & Marketing",
+    finance: "Cleared",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Cleared",
+    totalDues: 0,
+    recoveryAmount: 0,
+    remainingAmount: 0,
+    status: "Cleared",
+    remarks: "Corporate sales phone and client pipeline handed over.",
+    details: { salaryAdvance: 0, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  },
+  {
+    id: 15,
+    employee: "Palak Malviya",
+    employeeId: "EMP-698604",
+    department: "Sales & Marketing",
+    finance: "Pending",
+    it: "Cleared",
+    admin: "Cleared",
+    hr: "Pending",
+    totalDues: 4000,
+    recoveryAmount: 0,
+    remainingAmount: 4000,
+    status: "Pending",
+    remarks: "Ad spend credit card statement reconciliation pending.",
+    details: { salaryAdvance: 4000, travelClaims: 0, itDamage: 0, noticeShortfall: 0 }
+  }
+];
+
+const extraFnf = [
+  {
+    id: 8,
+    employee: "Pooja Hegde",
+    employeeId: "EMP-HR01",
+    department: "Human Resources",
+    designation: "Senior HR Manager",
+    lastWorkingDay: "15 Nov 2026",
+    grossEarnings: 95000,
+    deductions: 9000,
+    leaveEncashment: 18000,
+    netPayable: 104000,
+    settlementDate: "20 Nov 2026",
+    status: "Approved",
+    earnings: {
+      basic: 48000,
+      hra: 22000,
+      conveyance: 3000,
+      specialAllowance: 22000,
+      bonus: 10000,
+      incentives: 0,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 18000,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 0,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 5500,
+      pf: 3500,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "NEFT / Direct Bank Transfer",
+      bankAccount: "Axis Bank ••••••8821",
+      transactionRef: "NIBPAY2026112001",
+      paymentDate: "20 Nov 2026",
+      status: "Approved",
+      processedBy: "Suresh Pillai",
+      approvedBy: "Anjali Mehta"
+    }
+  },
+  {
+    id: 9,
+    employee: "Yashwani Kushwaha",
+    employeeId: "TVN2007",
+    department: "Information Technology",
+    designation: "IT Support Specialist",
+    lastWorkingDay: "10 Oct 2026",
+    grossEarnings: 82000,
+    deductions: 7500,
+    leaveEncashment: 14500,
+    netPayable: 89000,
+    settlementDate: "15 Oct 2026",
+    status: "Paid",
+    earnings: {
+      basic: 42000,
+      hra: 18000,
+      conveyance: 2500,
+      specialAllowance: 19500,
+      bonus: 8000,
+      incentives: 0,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 14500,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 0,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 4500,
+      pf: 3000,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "RTGS",
+      bankAccount: "HDFC Bank ••••••3319",
+      transactionRef: "TXN990142851",
+      paymentDate: "15 Oct 2026",
+      status: "Paid",
+      processedBy: "Suresh Pillai",
+      approvedBy: "Anjali Mehta"
+    }
+  },
+  {
+    id: 10,
+    employee: "Priya Sundaram",
+    employeeId: "EMP-TEST-6733",
+    department: "Information Technology",
+    designation: "Staff Security Engineer",
+    lastWorkingDay: "20 Nov 2026",
+    grossEarnings: 110000,
+    deductions: 12000,
+    leaveEncashment: 22000,
+    netPayable: 120000,
+    settlementDate: "25 Nov 2026",
+    status: "Under Review",
+    earnings: {
+      basic: 55000,
+      hra: 25000,
+      conveyance: 3000,
+      specialAllowance: 27000,
+      bonus: 0,
+      incentives: 0,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 22000,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 0,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 8000,
+      pf: 4000,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "Bank Transfer",
+      bankAccount: "ICICI Bank ••••••5520",
+      transactionRef: "Pending",
+      paymentDate: "Scheduled 28 Nov 2026",
+      status: "Pending",
+      processedBy: "Pending",
+      approvedBy: "Pending"
+    }
+  },
+  {
+    id: 11,
+    employee: "Arun",
+    employeeId: "EMP-296276",
+    department: "Information Technology",
+    designation: "IT Team Leader",
+    lastWorkingDay: "25 Oct 2026",
+    grossEarnings: 125000,
+    deductions: 15000,
+    leaveEncashment: 28000,
+    netPayable: 138000,
+    settlementDate: "30 Oct 2026",
+    status: "Approved",
+    earnings: {
+      basic: 60000,
+      hra: 28000,
+      conveyance: 3500,
+      specialAllowance: 33500,
+      bonus: 15000,
+      incentives: 0,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 28000,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 0,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 10000,
+      pf: 5000,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "NEFT",
+      bankAccount: "Kotak Mahindra ••••••9142",
+      transactionRef: "NIBPAY2026103004",
+      paymentDate: "30 Oct 2026",
+      status: "Approved",
+      processedBy: "Suresh Pillai",
+      approvedBy: "Anjali Mehta"
+    }
+  },
+  {
+    id: 12,
+    employee: "Abhishek Sharma",
+    employeeId: "TVN2004",
+    department: "Information Technology",
+    designation: "Senior Software Engineer",
+    lastWorkingDay: "15 Sep 2026",
+    grossEarnings: 115000,
+    deductions: 12000,
+    leaveEncashment: 25000,
+    netPayable: 128000,
+    settlementDate: "20 Sep 2026",
+    status: "Paid",
+    earnings: {
+      basic: 58000,
+      hra: 26000,
+      conveyance: 3000,
+      specialAllowance: 28000,
+      bonus: 12000,
+      incentives: 0,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 25000,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 0,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 7500,
+      pf: 4500,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "RTGS",
+      bankAccount: "HDFC Bank ••••••1890",
+      transactionRef: "TXN778129410",
+      paymentDate: "20 Sep 2026",
+      status: "Paid",
+      processedBy: "Suresh Pillai",
+      approvedBy: "Anjali Mehta"
+    }
+  },
+  {
+    id: 13,
+    employee: "Akansha Mishra",
+    employeeId: "EMP-071440",
+    department: "Sales & Marketing",
+    designation: "Sales Executive",
+    lastWorkingDay: "10 Nov 2026",
+    grossEarnings: 52000,
+    deductions: 14000,
+    leaveEncashment: 8500,
+    netPayable: 46500,
+    settlementDate: "15 Nov 2026",
+    status: "Approved",
+    earnings: {
+      basic: 25000,
+      hra: 11000,
+      conveyance: 2000,
+      specialAllowance: 14000,
+      bonus: 5000,
+      incentives: 6000,
+      overtime: 0,
+      arrears: 0,
+      leaveEncashment: 8500,
+      reimbursements: 0
+    },
+    deductionsDetail: {
+      noticeRecovery: 11000,
+      loanRecovery: 0,
+      salaryAdvance: 0,
+      assetRecovery: 0,
+      tax: 1500,
+      pf: 1500,
+      esi: 0,
+      otherDeductions: 0
+    },
+    payment: {
+      mode: "Bank Transfer",
+      bankAccount: "Axis Bank ••••••4412",
+      transactionRef: "NIBPAY2026111502",
+      paymentDate: "15 Nov 2026",
+      status: "Approved",
+      processedBy: "Suresh Pillai",
+      approvedBy: "Anjali Mehta"
+    }
+  }
+];
+
+const extraDocuments = [
+  {
+    id: 7,
+    employee: "Pooja Hegde",
+    employeeId: "EMP-HR01",
+    department: "Human Resources",
+    designation: "Senior HR Manager",
+    letterType: "Experience Letter",
+    issueDate: "2026-11-20",
+    joiningDate: "2022-06-01",
+    lastWorkingDay: "2026-11-15",
+    tenure: "4 Years 5 Months",
+    generatedBy: "HR Admin",
+    approvedBy: "Anjali Mehta (Director - HR)",
+    conduct: "Exemplary",
+    status: "Issued",
+    docNumber: "NIB/EXP/2026/0401",
+    avatar: "PH",
+    email: "hr@nib.com"
+  },
+  {
+    id: 8,
+    employee: "Abhishek Sharma",
+    employeeId: "TVN2004",
+    department: "Information Technology",
+    designation: "Senior Software Engineer",
+    letterType: "Relieving Letter",
+    issueDate: "2026-09-18",
+    joiningDate: "2022-04-15",
+    lastWorkingDay: "2026-09-15",
+    tenure: "4 Years 5 Months",
+    generatedBy: "Pooja Hegde (Senior HR Manager)",
+    approvedBy: "Anjali Mehta (Director - HR)",
+    conduct: "Outstanding",
+    status: "Issued",
+    docNumber: "NIB/REL/2026/2004",
+    avatar: "AS",
+    email: "abhishek@gmail.com"
+  },
+  {
+    id: 9,
+    employee: "Arun",
+    employeeId: "EMP-296276",
+    department: "Information Technology",
+    designation: "IT Team Leader",
+    letterType: "Service Certificate",
+    issueDate: "2026-10-28",
+    joiningDate: "2021-08-10",
+    lastWorkingDay: "2026-10-25",
+    tenure: "5 Years 2 Months",
+    generatedBy: "Pooja Hegde (Senior HR Manager)",
+    approvedBy: "Anjali Mehta (Director - HR)",
+    conduct: "Exemplary",
+    status: "Issued",
+    docNumber: "NIB/SRV/2026/2962",
+    avatar: "AR",
+    email: "arun2345@gmail.com"
+  },
+  {
+    id: 10,
+    employee: "Deepu Verma",
+    employeeId: "EMP-414500",
+    department: "Human Resources",
+    designation: "HR Coordinator",
+    letterType: "Relieving Letter",
+    issueDate: "2026-11-02",
+    joiningDate: "2023-01-10",
+    lastWorkingDay: "2026-10-28",
+    tenure: "3 Years 9 Months",
+    generatedBy: "HR Admin",
+    approvedBy: "Anjali Mehta (Director - HR)",
+    conduct: "Excellent",
+    status: "Issued",
+    docNumber: "NIB/REL/2026/4145",
+    avatar: "DV",
+    email: "deepu@gmail.com"
+  },
+  {
+    id: 11,
+    employee: "Akansha Mishra",
+    employeeId: "EMP-071440",
+    department: "Sales & Marketing",
+    designation: "Sales Executive",
+    letterType: "Experience Letter",
+    issueDate: "2026-11-15",
+    joiningDate: "2024-03-01",
+    lastWorkingDay: "2026-11-10",
+    tenure: "2 Years 8 Months",
+    generatedBy: "Pooja Hegde (Senior HR Manager)",
+    approvedBy: "Anjali Mehta (Director - HR)",
+    conduct: "Outstanding",
+    status: "Issued",
+    docNumber: "NIB/EXP/2026/0714",
+    avatar: "AM",
+    email: "akanshamishra@gmail.com"
+  }
+];
+
+const extraTerminations = [
+  {
+    id: 6,
+    employee: "Priya Sundaram",
+    employeeId: "EMP-TEST-6733",
+    department: "Information Technology",
+    designation: "Staff Security Engineer",
+    terminationType: "Restructuring",
+    terminationDate: "2026-10-20",
+    effectiveDate: "2026-11-20",
+    noticePeriod: "30 Days Notice Pay",
+    severanceAmount: 180000,
+    reason: "Security infrastructure automation and vendor SOC transition.",
+    remarks: "Two months severance package approved. Security clearances decommissioned.",
+    refNumber: "NIB/TERM/2026/046",
+    authorizedBy: "Anjali Mehta (Director - HR)",
+    status: "Issued",
+    avatar: "PS",
+    email: "priya.s.6733@nib.com",
+    joiningDate: "2023-02-15"
+  },
+  {
+    id: 7,
+    employee: "Devika Sharma",
+    employeeId: "EMP-2026-5081",
+    department: "Information Technology",
+    designation: "Senior Software Engineer",
+    terminationType: "Mutual Separation",
+    terminationDate: "2026-10-05",
+    effectiveDate: "2026-11-05",
+    noticePeriod: "30 Days Pay in Lieu",
+    severanceAmount: 140000,
+    reason: "Mutual agreement on transition following enterprise stack migration.",
+    remarks: "Full settlement and mutual NDA executed.",
+    refNumber: "NIB/TERM/2026/047",
+    authorizedBy: "Anjali Mehta (Director - HR)",
+    status: "Issued",
+    avatar: "DS",
+    email: "devika.sharma@nib.com",
+    joiningDate: "2022-09-01"
+  },
+  {
+    id: 8,
+    employee: "Akansha Mishra",
+    employeeId: "EMP-071440",
+    department: "Sales & Marketing",
+    designation: "Sales Executive",
+    terminationType: "Performance",
+    terminationDate: "2026-09-10",
+    effectiveDate: "2026-10-10",
+    noticePeriod: "15 Days Notice Pay",
+    severanceAmount: 45000,
+    reason: "Regional commercial targets review after quarterly milestone appraisal.",
+    remarks: "Separation terms completed amicably with 15 days pay.",
+    refNumber: "NIB/TERM/2026/048",
+    authorizedBy: "Pooja Hegde (Senior HR Manager)",
+    status: "Delivered",
+    avatar: "AM",
+    email: "akanshamishra@gmail.com",
+    joiningDate: "2024-03-01"
+  }
+];
+
+function appendToArray(content, arrayName, extraItems) {
+  const marker = `export const ${arrayName} = [`;
+  const idx = content.indexOf(marker);
+  if (idx === -1) {
+    console.error(`Could not find ${marker}`);
+    return content;
+  }
+
+  // Find the closing bracket of this array
+  let depth = 0;
+  let endIdx = -1;
+  for (let i = idx; i < content.length; i++) {
+    if (content[i] === '[') depth++;
+    else if (content[i] === ']') {
+      depth--;
+      if (depth === 0) {
+        endIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (endIdx === -1) {
+    console.error(`Could not find end of ${arrayName}`);
+    return content;
+  }
+
+  const existingArrayStr = content.substring(idx, endIdx + 1);
+  const formattedExtras = extraItems.map(item => '  ' + JSON.stringify(item, null, 2).replace(/\n/g, '\n  ')).join(',\n');
+
+  // Insert before the closing bracket
+  const beforeBracket = content.substring(0, endIdx).trimEnd();
+  const hasComma = beforeBracket.endsWith(',');
+  const newContent = beforeBracket + (hasComma ? '\n' : ',\n') + formattedExtras + '\n' + content.substring(endIdx);
+  return newContent;
+}
+
+let code = fs.readFileSync('Frontend/src/components/Exit/exitData.js', 'utf8');
+code = appendToArray(code, 'SAMPLE_RESIGNATIONS', extraResignations);
+code = appendToArray(code, 'SAMPLE_NOTICES', extraNotices);
+code = appendToArray(code, 'SAMPLE_NO_DUES', extraNoDues);
+code = appendToArray(code, 'SAMPLE_FNF', extraFnf);
+code = appendToArray(code, 'SAMPLE_DOCUMENTS', extraDocuments);
+code = appendToArray(code, 'SAMPLE_TERMINATIONS', extraTerminations);
+
+fs.writeFileSync('Frontend/src/components/Exit/exitData.js', code, 'utf8');
+console.log('Successfully updated exitData.js with rich datasets!');

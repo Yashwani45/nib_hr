@@ -1,18 +1,21 @@
 // Frontend/src/components/Exit/InitiateExitModal.jsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { XMarkIcon, UserPlusIcon, ArrowRightOnRectangleIcon } from "@heroicons/react/24/outline";
 import { apiFetch } from "../../services/hrApi";
 
 const EMP_PRESETS = [
-  { name: "Rahul Sharma", id: "EMP1024", dept: "Engineering", desig: "Senior Software Engineer" },
+  { name: "Rahul Sharma", id: "EMP1024", dept: "Information Technology", desig: "Senior Software Engineer" },
   { name: "Priya Patel", id: "EMP1087", dept: "Human Resources", desig: "HR Executive" },
-  { name: "Amit Verma", id: "EMP1132", dept: "Finance", desig: "Finance Executive" },
-  { name: "Neha Gupta", id: "EMP1055", dept: "Design", desig: "Product Designer" },
-  { name: "Vikram Singh", id: "EMP1190", dept: "Engineering", desig: "DevOps Engineer" },
-  { name: "Sneha Kulkarni", id: "EMP1211", dept: "Marketing", desig: "Marketing Lead" }
+  { name: "Amit Verma", id: "EMP1132", dept: "Finance & Accounts", desig: "Finance Executive" },
+  { name: "Neha Gupta", id: "EMP1055", dept: "Design & Product", desig: "Product Designer" },
+  { name: "Vikram Singh", id: "EMP1190", dept: "Information Technology", desig: "DevOps Engineer" },
+  { name: "Sneha Kulkarni", id: "EMP1211", dept: "Sales & Marketing", desig: "Marketing Lead" },
+  { name: "Kunal Deshmukh", id: "EMP-OPS-512", dept: "Underwriting & Operations", desig: "Operations Associate" },
+  { name: "Sneha Patel", id: "EMP-REC01", dept: "Front Desk & Administration", desig: "Front Desk Executive" }
 ];
 
 const InitiateExitModal = ({ isOpen, onClose, onCreated }) => {
+  const [empList, setEmpList] = useState(EMP_PRESETS);
   const [selectedEmp, setSelectedEmp] = useState(EMP_PRESETS[0]);
   const [formData, setFormData] = useState({
     resignationDate: new Date().toISOString().split("T")[0],
@@ -25,10 +28,37 @@ const InitiateExitModal = ({ isOpen, onClose, onCreated }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    const fetchEmployees = async () => {
+      try {
+        const res = await apiFetch("/api/table/employee_profile");
+        if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          const live = res.data.map((e, idx) => ({
+            name: `${e.first_name || e.firstName || ''} ${e.last_name || e.lastName || ''}`.trim() || e.employee_name || e.name || `Employee ${idx + 1}`,
+            id: e.employee_id || e.employeeId || `EMP-${idx + 100}`,
+            dept: e.department || "General",
+            desig: e.designation || "Executive"
+          }));
+          const combined = [...live];
+          EMP_PRESETS.forEach(p => {
+            if (!combined.some(c => c.id === p.id)) combined.push(p);
+          });
+          setEmpList(combined);
+          setSelectedEmp(combined[0]);
+        }
+      } catch (err) {
+        console.warn("Using preset employees:", err);
+      }
+    };
+    if (isOpen) {
+      fetchEmployees();
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleEmpChange = (e) => {
-    const found = EMP_PRESETS.find(emp => emp.name === e.target.value);
+    const found = empList.find(emp => emp.id === e.target.value || emp.name === e.target.value);
     if (found) setSelectedEmp(found);
   };
 
@@ -97,12 +127,12 @@ const InitiateExitModal = ({ isOpen, onClose, onCreated }) => {
           <div>
             <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Select Employee *</label>
             <select
-              value={selectedEmp.name}
+              value={selectedEmp.id}
               onChange={handleEmpChange}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-semibold focus:outline-indigo-500"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-semibold focus:outline-indigo-500 cursor-pointer"
             >
-              {EMP_PRESETS.map((emp) => (
-                <option key={emp.id} value={emp.name}>
+              {empList.map((emp) => (
+                <option key={emp.id} value={emp.id}>
                   {emp.name} ({emp.id}) — {emp.dept}
                 </option>
               ))}

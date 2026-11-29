@@ -37,7 +37,11 @@ const getTenantConnection = async (tenantId) => {
     normalizedKey === 'NIB' ||
     normalizedKey === 'NIB01' ||
     normalizedKey === 'NIBINSURANCE' ||
-    normalizedKey === '2731B26627C4483DA699382B022D6C50'
+    normalizedKey === '2731B26627C4483DA699382B022D6C50' ||
+    normalizedKey === '192' ||
+    normalizedKey.startsWith('192168') ||
+    normalizedKey === 'LOCAL' ||
+    normalizedKey === 'DEFAULT'
   ) {
     lookupCandidate = '2731b266-27c4-483d-a699-382b022d6c50';
   } else if (

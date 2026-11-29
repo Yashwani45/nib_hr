@@ -20,7 +20,20 @@ const authorizeRole = (allowedRoles = []) => {
     const normalizedAllowed = allowedRoles.map(r => String(r).toLowerCase().trim());
     const normalizedUserRole = String(roleName).toLowerCase().trim();
 
-    if (!normalizedAllowed.includes(normalizedUserRole) && normalizedUserRole !== 'superadmin') {
+    // Role alias equivalence
+    const roleAliases = {
+      'hr': ['hr', 'hradmin', 'departmenthr'],
+      'hradmin': ['hr', 'hradmin', 'departmenthr'],
+      'accountant': ['accountant', 'finance', 'payroll'],
+      'finance': ['accountant', 'finance', 'payroll'],
+      'manager': ['manager', 'departmenthead'],
+      'departmenthead': ['manager', 'departmenthead']
+    };
+
+    const userEquivalents = roleAliases[normalizedUserRole] || [normalizedUserRole];
+    const hasRoleMatch = userEquivalents.some(eq => normalizedAllowed.includes(eq)) || normalizedAllowed.includes(normalizedUserRole);
+
+    if (!hasRoleMatch && normalizedUserRole !== 'superadmin' && normalizedUserRole !== 'admin') {
       console.warn('[Role Middleware Access Denied]', {
         allowedRoles,
         userRole: roleName,

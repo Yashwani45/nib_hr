@@ -242,7 +242,7 @@ const CompanyQrAdminConsole = ({ onClose, initialCompanyCode = null, isInline = 
       const data = res?.data || res;
       if (data && data.freshQr) {
         setQrData(data.freshQr);
-        setTimeLeft(ROTATION_SECONDS);
+        setTimeLeft(rotationSeconds || DEFAULT_ROTATION_SECONDS);
         alert("Company QR Code revoked successfully! A new dynamic token has been generated.");
       }
     } catch (err) {

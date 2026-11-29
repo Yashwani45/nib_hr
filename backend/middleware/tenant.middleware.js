@@ -17,10 +17,13 @@ const tenantMiddleware = async (req, res, next) => {
 
   // 1.2 Fallback to subdomain routing (e.g., NIB01.nibhrms.com)
   if (!companyCode) {
-    const host = req.headers.host || '';
-    const parts = host.split('.');
-    if (parts.length > 2 && !['www', 'api', 'localhost', '127'].includes(parts[0].toLowerCase())) {
-      companyCode = parts[0];
+    const rawHost = (req.headers.host || '').split(':')[0];
+    const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(rawHost);
+    if (!isIp && rawHost !== 'localhost' && rawHost !== '127.0.0.1') {
+      const parts = rawHost.split('.');
+      if (parts.length > 2 && !['www', 'api'].includes(parts[0].toLowerCase())) {
+        companyCode = parts[0];
+      }
     }
   }
 

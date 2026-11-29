@@ -41,4 +41,13 @@ router.get('/tenants/:companyCode/live-data', authorizeRole(['SuperAdmin', 'Admi
 router.get('/tenants/:companyCode/attendance-config', authorizeRole(['SuperAdmin', 'Admin']), getOrgConfig);
 router.put('/tenants/:companyCode/attendance-config', authorizeRole(['SuperAdmin', 'Admin']), updateOrgConfig);
 
+// SuperAdmin Restricted Field Modification Requests
+const {
+  superAdminGetRequests,
+  superAdminReviewRequest
+} = require('../controllers/core/company.controller');
+
+router.get('/modification-requests', authorizeRole(['SuperAdmin']), superAdminGetRequests);
+router.post('/modification-requests/:id/action', authorizeRole(['SuperAdmin']), superAdminReviewRequest);
+
 module.exports = router;

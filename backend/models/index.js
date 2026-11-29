@@ -67,10 +67,33 @@ const PayrollPayment = require('./finance/payrollPayment.model');
 const PayrollAuditLog = require('./finance/payrollAuditLog.model');
 
 const Ticket = require('./support/ticket.model');
+const TicketCategory = require('./support/ticketCategory.model');
+const TicketMessage = require('./support/ticketMessage.model');
+const TicketEscalation = require('./support/ticketEscalation.model');
+const TicketAssignment = require('./support/ticketAssignment.model');
+const TicketAttachment = require('./support/ticketAttachment.model');
+const TicketAuditLog = require('./support/ticketAuditLog.model');
 const Notification = require('./support/notification.model');
 const Survey = require('./support/survey.model');
 
 // ==================== ASSOCIATIONS ====================
+
+// Support Tickets & Hierarchy
+Ticket.hasMany(TicketMessage, { foreignKey: 'ticketId', as: 'messages', constraints: false });
+TicketMessage.belongsTo(Ticket, { foreignKey: 'ticketId', as: 'ticket', constraints: false });
+
+Ticket.hasMany(TicketEscalation, { foreignKey: 'ticketId', as: 'escalations', constraints: false });
+TicketEscalation.belongsTo(Ticket, { foreignKey: 'ticketId', as: 'ticket', constraints: false });
+
+Ticket.hasMany(TicketAssignment, { foreignKey: 'ticketId', as: 'assignments', constraints: false });
+TicketAssignment.belongsTo(Ticket, { foreignKey: 'ticketId', as: 'ticket', constraints: false });
+
+Ticket.hasMany(TicketAttachment, { foreignKey: 'ticketId', as: 'attachments', constraints: false });
+TicketAttachment.belongsTo(Ticket, { foreignKey: 'ticketId', as: 'ticket', constraints: false });
+
+Ticket.hasMany(TicketAuditLog, { foreignKey: 'ticketId', as: 'auditLogs', constraints: false });
+TicketAuditLog.belongsTo(Ticket, { foreignKey: 'ticketId', as: 'ticket', constraints: false });
+
 
 // RBAC
 User.belongsTo(Role, { foreignKey: 'roleId', as: 'role', constraints: false });
@@ -346,6 +369,12 @@ module.exports = {
   PayrollPayment,
   PayrollAuditLog,
   Ticket,
+  TicketCategory,
+  TicketMessage,
+  TicketEscalation,
+  TicketAssignment,
+  TicketAttachment,
+  TicketAuditLog,
   Notification,
   Survey,
   NavigationMenu,

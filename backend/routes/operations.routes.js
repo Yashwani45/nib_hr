@@ -126,4 +126,40 @@ router.put('/overtime/:id', auditLogger('OvertimeMaster'), authorizeRole(['Admin
 router.patch('/overtime/:id/status', auditLogger('OvertimeMaster'), authorizeRole(['Admin', 'SuperAdmin', 'Manager']), toggleOvertimeStatus);
 router.delete('/overtime/:id', auditLogger('OvertimeMaster'), authorizeRole(['Admin', 'SuperAdmin']), deleteOvertime);
 
+// Asset Management Routes
+const {
+  getAssets,
+  getAssetDetails,
+  generateAssetCode,
+  createAsset,
+  updateAsset,
+  allocateAsset,
+  returnAsset,
+  transferAsset,
+  deleteAsset
+} = require('../controllers/operations/asset.controller');
+
+router.get('/assets', auditLogger('Asset'), getAssets);
+router.get('/assets/generate-code', auditLogger('Asset'), generateAssetCode);
+router.get('/assets/:id', auditLogger('Asset'), getAssetDetails);
+router.post('/assets', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin']), createAsset);
+router.put('/assets/:id', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin']), updateAsset);
+router.post('/assets/:id/allocate', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin']), allocateAsset);
+router.post('/assets/:id/return', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin']), returnAsset);
+router.post('/assets/:id/transfer', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin']), transferAsset);
+router.delete('/assets/:id', auditLogger('Asset'), authorizeRole(['Admin', 'SuperAdmin']), deleteAsset);
+
+// Dynamic Calendar Management Routes
+const {
+  getCalendarEvents,
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent
+} = require('../controllers/operations/calendar.controller');
+
+router.get('/calendar/events', auditLogger('Calendar'), getCalendarEvents);
+router.post('/calendar/events', auditLogger('Calendar'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin', 'Manager']), createCalendarEvent);
+router.put('/calendar/events/:id', auditLogger('Calendar'), authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin', 'Manager']), updateCalendarEvent);
+router.delete('/calendar/events/:id', auditLogger('Calendar'), authorizeRole(['Admin', 'SuperAdmin']), deleteCalendarEvent);
+
 module.exports = router;

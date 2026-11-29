@@ -13,7 +13,8 @@ import {
   BookmarkSquareIcon,
   FolderArrowDownIcon,
   UserGroupIcon,
-  PlusIcon
+  PlusIcon,
+  XMarkIcon
 } from "@heroicons/react/24/outline";
 import { apiFetch } from "../../services/hrApi";
 
