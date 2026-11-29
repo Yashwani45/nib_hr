@@ -59,6 +59,7 @@ import PerformanceDashboard from "../components/TalentLMS/PerformanceDashboard";
 import AnnouncementsSurveys from "../components/SupportEngagement/AnnouncementsSurveys";
 import ExitDashboard from "../components/Exit/ExitDashboard";
 import HelpdeskDashboard from "../components/Helpdesk/HelpdeskDashboard";
+import HierarchyTicketManagement from "../components/Tickets/HierarchyTicketManagement";
 import ReportsDashboard from "../components/Reports/ReportsDashboard";
 import NotificationsDashboard from "../components/Notifications/NotificationsDashboard";
 import ExpenseReimbursementSection from "../components/Expenses/ExpenseReimbursementSection";
@@ -736,7 +737,7 @@ const EmployeeDashboard = () => {
           apiFetch("/api/table/candidate_database").catch(() => ({ data: [] })),
           apiFetch("/api/table/interviews").catch(() => ({ data: [] })),
           apiFetch("/api/table/offer_letters").catch(() => ({ data: [] })),
-          apiFetch("/api/table/hr_tickets").catch(() => ({ data: [] })),
+          apiFetch("/api/support/tickets?tab=my_tickets").catch(() => apiFetch("/api/table/hr_tickets")),
           apiFetch("/api/table/attendance_regularization").catch(() => ({ data: [] })),
           apiFetch("/api/table/documents").catch(() => ({ data: [] }))
         ]);
@@ -976,19 +977,21 @@ const EmployeeDashboard = () => {
         const combinedAssets = [...filteredAllocations, ...filteredInventory];
         setAssets(combinedAssets);
         
-        // Fetch support tickets
+        // Fetch support tickets (hierarchy tickets first, fallback to hr_tickets)
         try {
-          const ticketRes = await apiFetch("/api/table/hr_tickets");
+          const ticketRes = await apiFetch("/api/support/tickets?tab=my_tickets").catch(() => apiFetch("/api/table/hr_tickets"));
           const ticketList = ticketRes?.data || [];
           setAllTicketsList(ticketList);
-          const filteredTickets = ticketList.filter(t => t.empName === profile.firstName || t.empName === profile.employeeName);
-          setTickets(filteredTickets.map(t => ({
-            id: t.id || t.ticketNo,
+          const mappedTickets = ticketList.map(t => ({
+            id: t.ticket_number || t.id || t.ticketNo,
             subject: t.subject,
             category: t.category,
             status: t.status,
-            date: t.created_at ? t.created_at.split(' ')[0] : '2026-07-27'
-          })));
+            dept_head_status: t.dept_head_status,
+            hr_status: t.hr_status,
+            date: t.created_at ? t.created_at.split('T')[0] : '2026-11-26'
+          }));
+          setTickets(mappedTickets);
         } catch (eTick) {
           setTickets([]);
         }
@@ -1344,13 +1347,22 @@ const EmployeeDashboard = () => {
 
     // Helpdesk Summary
     const deptTickets = (allTicketsList || []).filter(t => selectedDeptFilter === "All Departments" || matchesTarget(t));
-    const openTickets = deptTickets.filter(t => (t.status || 'open').toLowerCase() === 'open').length;
+    const openTickets = deptTickets.filter(t => {
+      const st = (t.status || 'open').toLowerCase();
+      return st === 'open' || st === 'assigned' || st.includes('pending');
+    }).length;
     const inProgTickets = deptTickets.filter(t => {
       const st = (t.status || '').toLowerCase();
-      return st === 'in progress' || st === 'in_progress' || st === 'in review';
+      return st === 'in progress' || st === 'in_progress' || st === 'in review' || st.includes('approved by dept head');
     }).length;
-    const resolvedTickets = deptTickets.filter(t => (t.status || '').toLowerCase() === 'resolved').length;
-    const closedTickets = deptTickets.filter(t => (t.status || '').toLowerCase() === 'closed').length;
+    const resolvedTickets = deptTickets.filter(t => {
+      const st = (t.status || '').toLowerCase();
+      return st === 'resolved' || st === 'accepted';
+    }).length;
+    const closedTickets = deptTickets.filter(t => {
+      const st = (t.status || '').toLowerCase();
+      return st === 'closed' || st === 'rejected';
+    }).length;
 
     // Performance
     const ratedEmps = targetEmps.filter(e => e.rating && !isNaN(Number(e.rating)));
@@ -2115,6 +2127,7 @@ const EmployeeDashboard = () => {
           empName: `${currentUserProfile.firstName || ""} ${currentUserProfile.lastName || ""}`.trim() || currentUserProfile.employeeName,
           employeeId: currentUserProfile.employeeCode || currentUserProfile.id,
           employee_id: currentUserProfile.employeeCode || currentUserProfile.id,
+          department: currentUserProfile.department || employeeForm?.department || "General",
           leaveType: newLeave.leaveType,
           fromDate: newLeave.fromDate,
           toDate: newLeave.toDate,
@@ -2122,11 +2135,14 @@ const EmployeeDashboard = () => {
           halfDay: newLeave.halfDay || "Full Day",
           attachment: newLeave.attachment || "",
           reason: newLeave.reason,
-          status: "PENDING"
+          status: "Pending Dept Head Approval",
+          approvalStage: "Department Head",
+          deptHeadStatus: "Pending",
+          hrStatus: "Pending"
         })
       });
       setNewLeave({ leaveType: "Casual Leave", fromDate: "", toDate: "", halfDay: "Full Day", reason: "", attachment: "" });
-      alert(`Leave application submitted successfully for ${calculatedDays} days!`);
+      alert(`Leave application submitted successfully for ${calculatedDays} days! It has been routed to your Department Head for Level 1 approval.`);
       loadDashboardData();
     } catch (err) {
       console.error("Failed to submit leave request:", err);
@@ -5485,7 +5501,43 @@ const EmployeeDashboard = () => {
                                   )}
                                 </td>
                                 <td>
-                                  <Badge variant={getStatusVariant(l.status)}>{l.status}</Badge>
+                                  {(() => {
+                                    const s = String(l.status || "").toUpperCase();
+                                    const isFinalApproved = s === "APPROVED" || s === "FINAL APPROVED";
+                                    const isHODApproved = s.includes("APPROVED BY DEPT HEAD") || s.includes("PENDING HR");
+                                    const isRejected = s.includes("REJECTED");
+
+                                    if (isFinalApproved) {
+                                      return (
+                                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shadow-2xs">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                          <span>✓ Approved (Final)</span>
+                                        </span>
+                                      );
+                                    }
+                                    if (isHODApproved) {
+                                      return (
+                                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1 shadow-2xs">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+                                          <span>✓ HOD Approved (⏳ Pending HR)</span>
+                                        </span>
+                                      );
+                                    }
+                                    if (isRejected) {
+                                      return (
+                                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1 shadow-2xs">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                          <span>{l.status}</span>
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1 shadow-2xs">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                        <span>⏳ Pending HOD Approval</span>
+                                      </span>
+                                    );
+                                  })()}
                                 </td>
                               </tr>
                             ))
@@ -5987,7 +6039,7 @@ const EmployeeDashboard = () => {
                   {/* 6. Professional Workflow Verification & QA Testing Console */}
                   {payslipDownloadRequest && (
                     <div className="pt-4 border-t border-slate-150">
-                      <div className="p-4.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                      <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
                           <span className="font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5 text-[10px]">
                             <WrenchScrewdriverIcon className="w-3.5 h-3.5 text-indigo-600" />
@@ -6090,7 +6142,7 @@ const EmployeeDashboard = () => {
                     </div>
 
                     <form onSubmit={handleCreatePayslipRequest} className="p-6 sm:p-7 space-y-5 text-xs font-bold text-slate-600">
-                      <div className="bg-indigo-50/70 border border-indigo-100 p-4.5 rounded-2xl space-y-2.5">
+                      <div className="bg-indigo-50/70 border border-indigo-100 p-5 rounded-2xl space-y-2.5">
                         <span className="text-[10px] font-black uppercase text-indigo-900 tracking-wider block">
                           Designated Dual Approvers
                         </span>
@@ -6191,10 +6243,10 @@ const EmployeeDashboard = () => {
             />
           )}
 
-          {/* HELPDESK SUB-VIEWS */}
-          {activeCategory === "EMP_HELPDESK" && (
+          {/* HELPDESK & TICKETS SUB-VIEWS */}
+          {(activeCategory === "EMP_HELPDESK" || activeCategory === "HELPDESK" || activeCategory === "TICKETS" || activeTab === "Tickets Console" || activeTab === "Helpdesk Dashboard") && (
             <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-              <HelpdeskDashboard selectedTab={activeTab} user={user} onRefreshData={loadDashboardData} />
+              <HierarchyTicketManagement defaultTab="my_tickets" />
             </div>
           )}
 

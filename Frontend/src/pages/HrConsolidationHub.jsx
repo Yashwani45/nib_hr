@@ -7,7 +7,8 @@ import {
   createTableRecord,
   updateTableRecord,
   deleteTableRecord,
-  uploadEmployeeFile
+  uploadEmployeeFile,
+  invalidateTableCache
 } from "../services/hrApi";
 import {
   setDbData,
@@ -35,6 +36,7 @@ import {
 } from "../redux/hrSlice";
 import AdminDashboard from "./AdminDashboard";
 import EmployeeDashboard from "./EmployeeDashboard";
+import AccessDenied403 from "../components/AccessDenied403";
 
 import OrganizationDashboard from "../components/CoreSetup/OrganizationDashboard";
 import Company from "../components/CoreSetup/Company";
@@ -95,6 +97,8 @@ import LeaveReports from "../components/OperationsAssets/LeaveReports";
 import LeaveBalanceReports from "../components/OperationsAssets/LeaveBalanceReports";
 import Inventory from "../components/OperationsAssets/Inventory";
 import HolidayMaster from "../components/OperationsAssets/HolidayMaster";
+import DynamicCalendarMaster from "../components/OperationsAssets/DynamicCalendarMaster";
+import SuperAdminRbacMatrix from "../components/CoreSetup/SuperAdminRbacMatrix";
 import OvertimeMaster from "../components/OperationsAssets/OvertimeMaster";
 import FaceEnrollment from "../components/FaceRecognition/FaceEnrollment";
 import FaceAttendanceModal from "../components/FaceRecognition/FaceAttendanceModal";
@@ -116,7 +120,7 @@ import PayrollReports from "../components/FinanceCompliance/PayrollReports";
 import IncentivesClaims from "../components/FinanceCompliance/IncentivesClaims";
 import PfRegistry from "../components/FinanceCompliance/PfRegistry";
 import TaxDeclarations from "../components/FinanceCompliance/TaxDeclarations";
-import ExpenseClaims from "../components/FinanceCompliance/ExpenseClaims";
+import ExpenseReimbursementSection from "../components/Expenses/ExpenseReimbursementSection";
 import ExitLogs from "../components/FinanceCompliance/ExitLogs";
 import ApprovalsPending from "../components/FinanceCompliance/ApprovalsPending";
 import BonusMaster from "../components/FinanceCompliance/BonusMaster";
@@ -144,6 +148,7 @@ import LoginHistory from "../components/SupportEngagement/LoginHistory";
 import ExitDashboard from "../components/Exit/ExitDashboard";
 import WorkflowDashboard from "../components/Workflow/WorkflowDashboard";
 import HelpdeskDashboard from "../components/Helpdesk/HelpdeskDashboard";
+import HierarchyTicketManagement from "../components/Tickets/HierarchyTicketManagement";
 import ReportsDashboard from "../components/Reports/ReportsDashboard";
 import NotificationsDashboard from "../components/Notifications/NotificationsDashboard";
 import SettingsDashboard from "../components/Settings/SettingsDashboard";
@@ -166,7 +171,8 @@ import {
   TicketIcon,
   BellIcon,
   PaperClipIcon,
-  PlusIcon
+  PlusIcon,
+  CubeIcon
 } from "@heroicons/react/24/outline";
 
 // Premium Payroll Process dashboard list view
@@ -355,6 +361,16 @@ const CATEGORIES = {
     icon: ReceiptPercentIcon,
     modules: ["14. Employee Exit"]
   },
+  INVENTORY: {
+    label: "Inventory & Assets",
+    icon: CubeIcon,
+    modules: ["11. Asset Management"]
+  },
+  ASSET_MGMT: {
+    label: "Inventory & Assets",
+    icon: CubeIcon,
+    modules: ["11. Asset Management"]
+  },
   WORKFLOW: {
     label: "Workflow & Approval",
     icon: ReceiptPercentIcon,
@@ -444,7 +460,9 @@ const tabToSqlTableMap = {
   "Company QR Attendance": "daily_attendance",
   "Shift Master": "shift_master",
   "Leave Types": "leave_types",
+  "Leave Request": "leave_requests",
   "Leave Requests": "leave_requests",
+  "leave_request": "leave_requests",
   "Leave Dashboard": "leave_requests",
   "Leave Balance": "employees",
   "Payroll Dashboard": "payroll_runs",
@@ -484,6 +502,7 @@ const tabToSqlTableMap = {
   "Learning Reports": "training_feedback",
   "Inventory": "inventory",
   "Expense Claims": "expense_claims",
+  "Expense Reimbursement": "expense_claims",
   "Document Log": "document_log",
   "Exit Logs": "exit_logs",
   "Exit Dashboard": "exit_requests",
@@ -649,6 +668,11 @@ const componentRegistry = {
   "Leave Balance": LeaveRequests,
   "Holiday Calendar": HolidayMaster,
   "Holiday Master": HolidayMaster,
+  "holidays": HolidayMaster,
+  "Dynamic Calendar": DynamicCalendarMaster,
+  "Roles & Permissions": SuperAdminRbacMatrix,
+  "Permission Matrix": SuperAdminRbacMatrix,
+  "RBAC": SuperAdminRbacMatrix,
   "Overtime": OvertimeMaster,
   "Overtime Master": OvertimeMaster,
   "Asset Dashboard": AssetAllocationDashboard,
@@ -660,7 +684,9 @@ const componentRegistry = {
   "TDS Master": TdsMaster,
   "Bonus": BonusMaster,
   "Bonus Master": BonusMaster,
-  "Expense Claims": ExpenseClaims,
+  "Expense Claims": ExpenseReimbursementSection,
+  "Expense Reimbursement": ExpenseReimbursementSection,
+  "expense_claims": ExpenseReimbursementSection,
   "Exit Logs": ExitLogs,
   "Workflow Dashboard": WorkflowDashboard,
   "Approvals Pending": LeaveRequests,
@@ -681,13 +707,15 @@ const componentRegistry = {
   "Login History": LoginHistory,
   "Exit Dashboard": ExitDashboard,
   "Resignation": ExitDashboard,
+  "Resignations": ExitDashboard,
   "Notice Period": ExitDashboard,
   "Exit Clearance": ExitDashboard,
-  "Asset Return": ExitDashboard,
+  "Asset Return": AssetAllocationDashboard,
   "No Dues": ExitDashboard,
   "F&F Settlement": ExitDashboard,
   "Exit Interview": ExitDashboard,
   "Experience Letter": ExitDashboard,
+  "Termination Letter": ExitDashboard,
   "Exit History": ExitDashboard,
   "Reports Dashboard": ReportsDashboard,
   "Notifications Dashboard": NotificationsDashboard,
@@ -1027,7 +1055,7 @@ const HrConsolidationHub = () => {
     if (!shouldFilter) return inputRecords;
     
     const personalTables = [
-      'daily_attendance', 'attendance_regularization', 'biometric_logs', 'asset_allocation', 'asset allocation',
+      'daily_attendance', 'attendance_regularization', 'biometric_logs',
       'payroll_process', 'payroll process', 'payslips', 'payslip', 'loan_management', 'loan management',
       'esi_management', 'esi management', 'professional_tax', 'professional tax (pt)', 'salary_structure', 'salary structure'
     ];
@@ -1833,20 +1861,85 @@ const HrConsolidationHub = () => {
       return <LearningDashboard selectedTab={tabName} user={user} onRefreshData={fetchAllData} />;
     }
 
-    if (tabName === "Asset Dashboard") {
-      return <AssetAllocationDashboard records={dbData["Asset Allocation"] || dbData["asset_allocations"] || []} dbData={dbData} onRefreshData={fetchAllData} />;
+    if (
+      tabName === "Asset Dashboard" || 
+      tabName === "Asset Allocation" || 
+      tabName === "Asset Return" ||
+      tabName === "Inventory" ||
+      tabName === "Company Inventory" ||
+      tabName === "Inventory & Assets" ||
+      selectedCategory === "INVENTORY" ||
+      selectedCategory === "ASSET_MGMT"
+    ) {
+      return (
+        <AssetAllocationDashboard
+          records={dbData["Asset Allocation"] || dbData["asset_allocations"] || []}
+          dbData={dbData}
+          onRefreshData={fetchAllData}
+          selectedTab={tabName}
+          title="Company Inventory & Assets"
+          subtitle="Real-time register of company assets, device inventory, staff allocation status, and return tracking."
+          initialScope="all"
+          initialMainTab={tabName === "Asset Return" ? "return" : "allocation"}
+        />
+      );
     }
 
     if (tabName === "Workflow Dashboard" || selectedCategory === "WORKFLOW") {
       return <WorkflowDashboard selectedTab={tabName} user={user} onRefreshData={fetchAllData} />;
     }
 
-    if (tabName === "Helpdesk Dashboard" || selectedCategory === "HELPDESK") {
-      return <HelpdeskDashboard selectedTab={tabName} user={user} onRefreshData={fetchAllData} />;
+    if (tabName === "Helpdesk Dashboard" || tabName === "Tickets Console" || tabName === "HR Tickets" || selectedCategory === "HELPDESK" || selectedCategory === "TICKETS") {
+      return <HierarchyTicketManagement defaultTab="all_tickets" />;
     }
 
-    if (tabName === "Exit Dashboard" || selectedCategory === "EXIT_MGMT") {
+    const normalizedExitTab = String(tabName || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
+    if (
+      [
+        "exit-dashboard",
+        "exit-management",
+        "exit",
+        "resignations",
+        "resignation",
+        "notice-period",
+        "no-dues",
+        "fnf-settlement",
+        "experience-letter",
+        "exit-documents",
+        "termination-letter"
+      ].includes(normalizedExitTab) ||
+      tabName === "Exit Dashboard" ||
+      tabName === "Exit Management" ||
+      tabName === "Resignation" ||
+      tabName === "Resignations" ||
+      tabName === "Notice Period" ||
+      tabName === "No Dues" ||
+      tabName === "F&F Settlement" ||
+      tabName === "Experience Letter" ||
+      tabName === "Termination Letter" ||
+      selectedCategory === "EXIT_MGMT" ||
+      selectedCategory === "EXIT"
+    ) {
       return <ExitDashboard selectedTab={tabName} user={user} onRefreshData={fetchAllData} />;
+    }
+
+    if (tabName === "Expense Claims" || tabName === "Expense Reimbursement" || selectedCategory === "EMP_EXPENSES" || selectedCategory === "EXPENSES") {
+      const userRole = typeof user?.role === "object" ? user?.role?.name : user?.role;
+      const isAdmin = userRole === "SuperAdmin" || userRole === "Admin" || userRole === "HR" || userRole === "HRAdmin";
+      return (
+        <ExpenseReimbursementSection
+          employeeProfile={currentUserProfile}
+          currentUser={user}
+          canManageEmployees={isAdmin}
+          isRegularEmployee={!isAdmin}
+          dashboardViewMode={isAdmin ? "workforce" : "personal"}
+          selectedDeptFilter="All Departments"
+          onNavigateTab={(category, tab) => {
+            dispatch(setSelectedCategory(category));
+            dispatch(setSelectedTab(tab));
+          }}
+        />
+      );
     }
 
     if (tabName === "Reports Dashboard" || (selectedCategory === "REPORTS" && tabName === "Dashboard") || selectedCategory === "REPORTS") {
@@ -2050,18 +2143,14 @@ const HrConsolidationHub = () => {
   const isDesignationTab = ["Designation", "Designation Master", "Designation Workspace", "designation", "designations"].includes(selectedTab);
   const isCustomSetupTab = ["Organization Analytics", "Organization Dashboard", "Business Unit", "Cost Center", "Reporting Hierarchy", "Organizational Chart"].includes(selectedTab);
 
-  useEffect(() => {
-    if (selectedTab === "Add Employee") {
-      setOpenDeptModalTrigger(prev => prev + 1);
-    }
-  }, [selectedTab]);
+
 
   return (
     <div className="min-h-screen text-gray-800 bg-gray-50/50 p-2">
       {/* Main Workspace */}
       <div className="w-full bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 font-sans">
         {/* Module Header */}
-        {!isEmployeeWorkspaceTab && !isDesignationTab && !isCustomSetupTab && selectedTab !== "Reports" && selectedTab !== "Document Log" && selectedTab !== "Documents" && selectedTab !== "Letter Workspace" && selectedModule !== "8. Performance Management" && (
+        {!isEmployeeWorkspaceTab && !isDesignationTab && !isCustomSetupTab && selectedTab !== "Department" && selectedTab !== "Department Workspace" && selectedTab !== "Company" && selectedTab !== "Company Settings" && selectedTab !== "Reports" && selectedTab !== "Document Log" && selectedTab !== "Documents" && selectedTab !== "Letter Workspace" && selectedTab !== "Asset Allocation" && selectedTab !== "Asset Dashboard" && selectedTab !== "asset_allocations" && selectedTab !== "Asset Return" && selectedTab !== "Inventory" && selectedTab !== "Company Inventory" && selectedTab !== "Inventory & Assets" && selectedCategory !== "INVENTORY" && selectedTab !== "Holiday Calendar" && selectedTab !== "Holiday Master" && selectedTab !== "Expense Claims" && selectedTab !== "Expense Reimbursement" && selectedTab !== "Exit Dashboard" && selectedTab !== "Exit Management" && selectedCategory !== "EXIT_MGMT" && selectedModule !== "8. Performance Management" && (
             <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 ${selectedTab === "Company" ? "mb-6" : "border-b pb-5 mb-6"}`}>
               <div>
                 <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
@@ -2076,7 +2165,7 @@ const HrConsolidationHub = () => {
                 </p>
               </div>
 
-              {!isDynamicSubDept && currentTabs.length > 0 && isAuthorizedAdmin && selectedTab !== "Employee Profile" && selectedTab !== "Employee Dashboard" && selectedTab !== "Add Employee" && selectedTab !== "employees" && selectedTab !== "Shift Master" && selectedTab !== "Shift" && selectedTab !== "Overtime" && selectedTab !== "Overtime Master" && selectedTab !== "Attendance Dashboard" && selectedTab !== "Attendance" && (
+              {!isDynamicSubDept && currentTabs.length > 0 && isAuthorizedAdmin && selectedTab !== "Employee Profile" && selectedTab !== "Employee Dashboard" && selectedTab !== "Add Employee" && selectedTab !== "employees" && selectedTab !== "Shift Master" && selectedTab !== "Shift" && selectedTab !== "Overtime" && selectedTab !== "Overtime Master" && selectedTab !== "Attendance Dashboard" && selectedTab !== "Attendance" && selectedTab !== "Asset Allocation" && selectedTab !== "Asset Dashboard" && selectedTab !== "asset_allocations" && selectedTab !== "Asset Return" && selectedTab !== "Holiday Calendar" && selectedTab !== "Holiday Master" && (
                 <div className="flex items-center gap-2">
                   {(selectedTab === "Company" || selectedTab === "Company Settings" || selectedTab?.toLowerCase().includes("company")) ? (
                     <div className="flex items-center gap-2.5">

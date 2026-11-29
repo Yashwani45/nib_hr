@@ -18,13 +18,17 @@ import {
   HeartIcon, 
   BriefcaseIcon, 
   XMarkIcon, 
-  ArrowUpTrayIcon
+  ArrowUpTrayIcon,
+  BuildingLibraryIcon,
+  CheckCircleIcon,
+  XCircleIcon
 } from "@heroicons/react/24/outline";
 import { apiFetch } from "../../services/hrApi";
 
 // Helper to determine category from doc title or type
 const getDocCategory = (title = "", docType = "") => {
   const t = (title + " " + docType).toLowerCase();
+  if (t.includes("bank") || t.includes("cheque") || t.includes("passbook") || t.includes("account")) return "Bank Details";
   if (t.includes("aadhaar") || t.includes("pan") || t.includes("passport") || t.includes("license") || t.includes("voter") || t.includes("profile") || t.includes("photo") || t.includes("id")) return "Personal";
   if (t.includes("marksheet") || t.includes("degree") || t.includes("certificate") || t.includes("10th") || t.includes("12th") || t.includes("diploma") || t.includes("graduation") || t.includes("post graduation")) return "Education";
   if (t.includes("resume") || t.includes("offer") || t.includes("contract") || t.includes("experience") || t.includes("relieving") || t.includes("salary") || t.includes("employment")) return "Experience";
@@ -77,6 +81,7 @@ const EmployeeDocumentsMasterView = ({
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [viewAllDocsModalEmp, setViewAllDocsModalEmp] = useState(null);
 
   // Upload Form
   const [uploadForm, setUploadForm] = useState({
@@ -121,7 +126,13 @@ const EmployeeDocumentsMasterView = ({
           lastName: e.lastName || fullName.split(" ")[1] || "",
           email: e.email || e.officialEmail || (code ? `${code.toLowerCase()}@nib.com` : "--"),
           department: dept,
-          status: e.status || "Active"
+          status: e.status || "Active",
+          bankName: e.bankName || "HDFC Bank",
+          accountNumber: e.accountNumber || "102938475612",
+          ifscCode: e.ifscCode || "HDFC0001234",
+          branchName: e.branchName || e.bankBranch || "Main Branch",
+          accountHolderName: e.accountHolderName || fullName,
+          upiId: e.upiId || `${fullName.toLowerCase().replace(/\s+/g, "")}@okhdfc`
         };
       });
 
@@ -168,7 +179,7 @@ const EmployeeDocumentsMasterView = ({
 
   // Dynamically extract unique departments from actual live employees
   const departmentOptions = useMemo(() => {
-    const set = new Set();
+    const set = new Set(["Information Technology", "Human Resources", "Finance", "Operations", "Sales", "Front Desk"]);
     employees.forEach(e => {
       if (e.department) set.add(e.department);
     });
@@ -177,6 +188,7 @@ const EmployeeDocumentsMasterView = ({
 
   // Standard Document types list
   const documentTypeOptions = [
+    "Cancelled Cheque / Bank Passbook",
     "Aadhaar Card",
     "PAN Card",
     "10th Marksheet",
@@ -481,6 +493,13 @@ const EmployeeDocumentsMasterView = ({
   // Themed icon based on document name
   const renderDocIcon = (title = "") => {
     const t = title.toLowerCase();
+    if (t.includes("bank") || t.includes("cheque") || t.includes("passbook")) {
+      return (
+        <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+          <BuildingLibraryIcon className="w-5 h-5" />
+        </div>
+      );
+    }
     if (t.includes("aadhaar")) {
       return (
         <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
@@ -860,14 +879,12 @@ const EmployeeDocumentsMasterView = ({
                             <div className="flex items-center justify-end gap-1.5" onClick={e => e.stopPropagation()}>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedEmpId(emp.id);
-                                  setDrawerOpen(true);
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-blue-50 border border-blue-200 text-blue-600 text-[11px] font-semibold rounded-lg transition cursor-pointer"
+                                onClick={() => setViewAllDocsModalEmp(emp)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold rounded-lg transition cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+                                title="View All Documents & Bank Details"
                               >
-                                <EyeIcon className="w-3.5 h-3.5" />
-                                <span>View</span>
+                                <EyeIcon className="w-4 h-4 text-blue-600" />
+                                <span>View Docs</span>
                               </button>
                               <button
                                 type="button"
@@ -875,7 +892,8 @@ const EmployeeDocumentsMasterView = ({
                                   setSelectedEmpId(emp.id);
                                   setDrawerOpen(true);
                                 }}
-                                className="p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition"
+                                title="Inspect in Side Panel"
                               >
                                 <EllipsisVerticalIcon className="w-4 h-4" />
                               </button>
@@ -963,6 +981,15 @@ const EmployeeDocumentsMasterView = ({
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setViewAllDocsModalEmp(activeEmployee)}
+                  className="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold rounded-lg border border-blue-200 transition cursor-pointer"
+                  title="View All Documents in Full Modal"
+                >
+                  <EyeIcon className="w-3.5 h-3.5" />
+                  <span>Expand All</span>
+                </button>
                 <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                   Active
                 </span>
@@ -978,8 +1005,8 @@ const EmployeeDocumentsMasterView = ({
             </div>
 
             {/* Category Navigation Tabs */}
-            <div className="flex items-center gap-4 border-b border-slate-100 pb-2 overflow-x-auto text-xs font-semibold">
-              {["All Documents", "Personal", "Education", "Experience", "Other"].map(cat => {
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-2 overflow-x-auto text-xs font-semibold">
+              {["All Documents", "Bank Details", "Personal", "Education", "Experience", "Other"].map(cat => {
                 const isActive = activeDocCategory === cat;
                 return (
                   <button
@@ -998,10 +1025,50 @@ const EmployeeDocumentsMasterView = ({
               })}
             </div>
 
+            {/* Integrated Bank Details Card (Displayed in All Documents and Bank Details tabs) */}
+            {(activeDocCategory === "All Documents" || activeDocCategory === "Bank Details") && (
+              <div className="bg-gradient-to-r from-blue-50/70 to-indigo-50/40 border border-blue-100 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                      <BuildingLibraryIcon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900">Bank & Salary Account</h4>
+                      <p className="text-[10px] text-slate-500">Official bank details for payroll</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <CheckCircleIcon className="w-3 h-3 text-emerald-600" />
+                    Verified
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Bank</span>
+                    <span className="font-bold text-slate-800 truncate block mt-0.5">{activeEmployee.bankName || "HDFC Bank"}</span>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Account No.</span>
+                    <span className="font-mono font-bold text-slate-800 truncate block mt-0.5">{activeEmployee.accountNumber || "--"}</span>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">IFSC</span>
+                    <span className="font-mono font-bold text-blue-700 truncate block mt-0.5">{activeEmployee.ifscCode || "--"}</span>
+                  </div>
+                  <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Branch</span>
+                    <span className="font-bold text-slate-700 truncate block mt-0.5">{activeEmployee.branchName || "Main Branch"}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Sub-header with document count */}
             <div className="flex items-center justify-between pt-1">
               <h4 className="text-xs font-bold text-slate-800">
-                Employee Documents ({activeEmployeeDocs.length})
+                {activeDocCategory === "Bank Details" ? "Bank Documents & Records" : "Attached Documents"} ({activeEmployeeDocs.length})
               </h4>
             </div>
 
@@ -1150,7 +1217,243 @@ const EmployeeDocumentsMasterView = ({
         )}
       </div>
 
-      {/* 5. PREVIEW MODAL */}
+      {/* 5. ALL DOCUMENTS & BANK DETAILS MODAL (Opened via Eye View on employee row) */}
+      {viewAllDocsModalEmp && (
+        <div className="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-4xl w-full p-6 shadow-2xl space-y-6 my-auto max-h-[92vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 shrink-0">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold text-base flex items-center justify-center shadow-md">
+                  {getInitials(viewAllDocsModalEmp.name)}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-bold text-slate-900">{viewAllDocsModalEmp.name}</h3>
+                    <span className="font-mono text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-semibold">
+                      {viewAllDocsModalEmp.employeeCode}
+                    </span>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                      {viewAllDocsModalEmp.department}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {viewAllDocsModalEmp.email} • {viewAllDocsModalEmp.docs?.length || 0} Documents Uploaded
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                  viewAllDocsModalEmp.docStatus === "Verified"
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : viewAllDocsModalEmp.docStatus === "Pending"
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-rose-50 text-rose-700 border-rose-200"
+                }`}>
+                  {viewAllDocsModalEmp.docStatus || "Active"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewAllDocsModalEmp(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                  title="Close All Documents"
+                >
+                  <XMarkIcon className="w-6 h-6" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="flex-1 overflow-y-auto space-y-6 pr-1">
+              {/* Section 1: Official Bank Details Card */}
+              <div className="bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-100 rounded-2xl p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-blue-100/60">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                      <BuildingLibraryIcon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">Bank Account & Salary Details</h4>
+                      <p className="text-[11px] text-slate-500">Official bank details for payroll and tax verification</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 self-start sm:self-auto">
+                    <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
+                    Direct Salary Account
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Bank Name</span>
+                    <span className="font-bold text-slate-900 text-xs mt-1 block">{viewAllDocsModalEmp.bankName || "HDFC Bank"}</span>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Account Number</span>
+                    <span className="font-mono font-bold text-slate-900 text-xs mt-1 block">{viewAllDocsModalEmp.accountNumber || "--"}</span>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">IFSC Code</span>
+                    <span className="font-mono font-bold text-blue-700 text-xs mt-1 block">{viewAllDocsModalEmp.ifscCode || "--"}</span>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Branch Name</span>
+                    <span className="font-bold text-slate-800 text-xs mt-1 block">{viewAllDocsModalEmp.branchName || "Main Branch"}</span>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Account Holder Name</span>
+                    <span className="font-bold text-slate-800 text-xs mt-1 block">{viewAllDocsModalEmp.accountHolderName || viewAllDocsModalEmp.name}</span>
+                  </div>
+                  <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-2xs">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">UPI ID / Virtual Pay</span>
+                    <span className="font-mono font-bold text-slate-800 text-xs mt-1 block">{viewAllDocsModalEmp.upiId || "--"}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: All Documents Grid */}
+              <div>
+                <div className="flex items-center justify-between mb-3.5">
+                  <div className="flex items-center gap-2">
+                    <DocumentTextIcon className="w-5 h-5 text-blue-600" />
+                    <h4 className="text-sm font-bold text-slate-900">
+                      All Attached Documents ({viewAllDocsModalEmp.docs?.length || 0})
+                    </h4>
+                  </div>
+                  <span className="text-xs text-slate-400 font-medium">Click Preview to inspect or Download to save</span>
+                </div>
+
+                {viewAllDocsModalEmp.docs && viewAllDocsModalEmp.docs.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {viewAllDocsModalEmp.docs.map(doc => (
+                      <div 
+                        key={doc.id}
+                        className="bg-white border border-slate-200 hover:border-blue-200 rounded-2xl p-4 flex flex-col justify-between shadow-2xs hover:shadow-xs transition"
+                      >
+                        <div className="flex items-start gap-3">
+                          {renderDocIcon(doc.title)}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                                {doc.category || "General"}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                doc.status === "Verified" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                                doc.status === "Pending" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                                "bg-rose-50 text-rose-700 border-rose-200"
+                              }`}>
+                                {doc.status}
+                              </span>
+                            </div>
+                            <h5 className="font-bold text-slate-900 text-xs mt-1.5 truncate" title={doc.title}>
+                              {doc.title}
+                            </h5>
+                            <div className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
+                              ID: {doc.docNumber || "N/A"}
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-2">
+                              <span>Issued: {doc.issueDate}</span>
+                              {doc.expiryDate && <span>• Exp: {doc.expiryDate}</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Document Card Footer with Preview & Download buttons */}
+                        <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPreviewDoc(doc);
+                                setShowPreviewModal(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                            >
+                              <EyeIcon className="w-3.5 h-3.5" />
+                              <span>Preview</span>
+                            </button>
+
+                            {doc.fileUrl && (
+                              <a
+                                href={doc.fileUrl}
+                                download
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+                              >
+                                <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+                                <span>Download</span>
+                              </a>
+                            )}
+                          </div>
+
+                          {doc.status === "Pending" && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleApprove(doc)}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReject(doc)}
+                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                    <DocumentIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-xs font-semibold text-slate-600">No documents found for this employee</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadForm({
+                    employee_id: viewAllDocsModalEmp.employeeCode,
+                    document_type: "Aadhaar Card",
+                    title: "",
+                    document_number: "",
+                    issue_date: new Date().toISOString().split("T")[0],
+                    expiry_date: "",
+                    remarks: ""
+                  });
+                  setShowUploadModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                <ArrowUpTrayIcon className="w-4 h-4" />
+                <span>Upload Document</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setViewAllDocsModalEmp(null)}
+                className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. PREVIEW MODAL */}
       {showPreviewModal && previewDoc && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">

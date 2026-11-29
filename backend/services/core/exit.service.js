@@ -756,6 +756,67 @@ class ExitService {
     }
   }
 
+  async getTerminationLetters(tenantDb, user) {
+    const userRole = String(user.role?.roleName || user.role?.name || user.role || '').toLowerCase();
+    const empCode = user.employee?.employeeCode || user.employee?.id || user.username;
+
+    try {
+      let query = `
+        SELECT tl.*, e.employeeName, e.department as employee_dept, e.dateOfJoining
+        FROM \`termination_letters\` tl
+        LEFT JOIN \`employees\` e ON tl.employee_id = e.employeeCode OR tl.employee_id = e.id
+        WHERE tl.deleted_at IS NULL
+      `;
+      const replacements = [];
+
+      if (userRole === 'employee') {
+        query += ` AND tl.employee_id = ?`;
+        replacements.push(empCode);
+      }
+      query += ` ORDER BY tl.created_at DESC`;
+
+      return await tenantDb.query(query, { replacements, type: QueryTypes.SELECT });
+    } catch (err) {
+      console.warn('Error fetching termination letters:', err.message);
+      return [];
+    }
+  }
+
+  async createTerminationLetter(tenantDb, data, user) {
+    const id = crypto.randomUUID();
+    const refNumber = `NIB/TERM/${new Date().getFullYear()}/${Math.floor(100 + Math.random() * 900)}`;
+
+    await tenantDb.query(`
+      INSERT INTO \`termination_letters\` (
+        id, employee_id, employee_name, department, designation, email,
+        joining_date, termination_type, termination_date, effective_date,
+        notice_period, severance_amount, reason, remarks, ref_number,
+        authorized_by, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Issued', NOW(), NOW())
+    `, {
+      replacements: [
+        id,
+        data.employeeId || data.employee_id,
+        data.employee || data.employee_name,
+        data.department,
+        data.designation,
+        data.email,
+        data.joiningDate || data.joining_date,
+        data.terminationType || data.termination_type || 'Restructuring',
+        data.terminationDate || data.termination_date || new Date().toISOString().split('T')[0],
+        data.effectiveDate || data.effective_date || new Date().toISOString().split('T')[0],
+        data.noticePeriod || data.notice_period || '30 Days Notice Pay',
+        data.severanceAmount || data.severance_amount || 0,
+        data.reason,
+        data.remarks || data.reason,
+        refNumber,
+        data.authorizedBy || user.email || 'HR Admin'
+      ]
+    });
+
+    return { id, refNumber };
+  }
+
   async getExitHistory(tenantDb, user) {
     const userRole = String(user.role?.roleName || user.role?.name || user.role || '').toLowerCase();
     const empCode = user.employee?.employeeCode || user.employee?.id || user.username;

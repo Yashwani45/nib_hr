@@ -604,7 +604,7 @@ const Branch = ({ records = [], onOpenEdit, onDelete, openCreateTrigger, user, o
 
       {/* 2. Top Navbar Selected Branch Context Card (if a single branch is selected in navbar) */}
       {navbarSelectedBranch && (
-        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-4.5 rounded-2xl shadow-md border border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white p-5 rounded-2xl shadow-md border border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold border border-blue-400/30">
               <BuildingOfficeIcon className="w-5 h-5" />

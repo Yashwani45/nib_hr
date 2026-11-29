@@ -65,10 +65,10 @@ router.use(verifyJWT);
 router.get('/employees', auditLogger('Core'), getAllEmployees);
 router.get('/employees/:id', auditLogger('Core'), getEmployeeById);
 
-// Creation, Updating and Deletion restricted to Admin/Manager roles
-router.post('/employees', auditLogger('Core'), authorizeRole(['Admin', 'Manager']), employeeValidator, createEmployee);
-router.put('/employees/:id', auditLogger('Core'), authorizeRole(['Admin', 'Manager', 'Employee']), employeeValidator, updateEmployee);
-router.delete('/employees/:id', auditLogger('Core'), authorizeRole(['Admin']), deleteEmployee);
+// Creation, Updating and Deletion restricted to Admin/HR/Manager roles
+router.post('/employees', auditLogger('Core'), authorizeRole(['Admin', 'HR', 'HRAdmin', 'Manager']), employeeValidator, createEmployee);
+router.put('/employees/:id', auditLogger('Core'), authorizeRole(['Admin', 'HR', 'HRAdmin', 'Manager', 'Employee']), employeeValidator, updateEmployee);
+router.delete('/employees/:id', auditLogger('Core'), authorizeRole(['Admin', 'HR', 'HRAdmin']), deleteEmployee);
 
 // Department Master Routes
 router.get('/departments', auditLogger('Department'), getDepartments);
@@ -95,6 +95,28 @@ router.get('/branches/analytics', auditLogger('Branch'), getBranchAnalytics);
 router.get('/branches/holidays', auditLogger('Branch'), getBranchHolidays);
 router.post('/branches/holidays', auditLogger('Branch'), authorizeRole(['Admin', 'SuperAdmin', 'Manager']), addBranchHoliday);
 router.delete('/branches/holidays/:id', auditLogger('Branch'), authorizeRole(['Admin', 'SuperAdmin', 'Manager']), deleteBranchHoliday);
+
+// Company Profile & Restricted Modification Request Routes
+const {
+  getCompanyProfile,
+  updateCompanyProfile,
+  submitModificationRequest,
+  getModificationRequests
+} = require('../controllers/core/company.controller');
+
+const {
+  getRolePermissions,
+  updateRolePermissions
+} = require('../controllers/core/rbac.controller');
+
+router.get('/company/profile', auditLogger('Company'), getCompanyProfile);
+router.put('/company/profile', auditLogger('Company'), authorizeRole(['Admin', 'SuperAdmin']), updateCompanyProfile);
+router.post('/company/modification-request', auditLogger('Company'), authorizeRole(['Admin', 'SuperAdmin']), submitModificationRequest);
+router.get('/company/modification-requests', auditLogger('Company'), getModificationRequests);
+
+// Dynamic RBAC Permission Management Routes
+router.get('/rbac/permissions', getRolePermissions);
+router.put('/rbac/permissions', authorizeRole(['SuperAdmin', 'Admin']), updateRolePermissions);
 
 // Audit logs retrieval (filtered internally by role)
 router.get('/audit-logs', auditLogger('Core'), getAuditLogs);

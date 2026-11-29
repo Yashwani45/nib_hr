@@ -197,7 +197,7 @@ const OvertimeMaster = ({
 
       {/* 2. Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4.5 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total OT Policies</span>
             <p className="text-2xl font-black text-slate-900 mt-1">{stats.totalRules}</p>
@@ -208,7 +208,7 @@ const OvertimeMaster = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4.5 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total OT Hours</span>
             <p className="text-2xl font-black text-blue-600 mt-1">{stats.totalOtHours} hrs</p>
@@ -219,7 +219,7 @@ const OvertimeMaster = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4.5 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Est. Overtime Payout</span>
             <p className="text-2xl font-black text-emerald-600 mt-1">₹{stats.totalEstimatedPayout.toLocaleString()}</p>
@@ -230,7 +230,7 @@ const OvertimeMaster = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4.5 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Covered Departments</span>
             <p className="text-2xl font-black text-purple-900 mt-1">{allDepartments.length}</p>
@@ -331,7 +331,7 @@ const OvertimeMaster = ({
           </div>
 
           {/* Policy Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredPolicies.map((item) => {
               const name = item.overtimeName || item.overtime_name || "Standard OT";
               const code = item.policyCode || item.policy_code || `OT-${item.id}`;

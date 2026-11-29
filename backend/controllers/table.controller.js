@@ -59,7 +59,57 @@ const ALLOWED_TABLES = new Set([
   'users',
   'payrolls',
   'permissions',
-  'notifications'
+  'notifications',
+  'payroll_runs',
+  'payroll_run',
+  'payroll_record',
+  'payroll_records',
+  'employee_loans',
+  'employee_loan',
+  'loans',
+  'loan',
+  'loan_management',
+  'loan_repayments',
+  'loan_emi_schedules',
+  'reimbursements',
+  'reimbursement',
+  'salary_payments',
+  'salary_payment',
+  'payroll_batches',
+  'payroll_batch_items',
+  'payroll_payments',
+  'payroll_payment_items',
+  'payroll_records',
+  'payroll_deductions',
+  'payroll_earnings',
+  'payroll_items',
+  'salary_components',
+  'employee_salary_structures',
+  'employee_salary_assignments',
+  'employee_bank_accounts',
+  'company_bank_accounts',
+  'bank_transactions',
+  'attendance_payroll_summaries',
+  'attendance_payroll_summary_items',
+  'expense_categories',
+  'expense_records',
+  'expense_attachments',
+  'expense_approvals',
+  'expense_payments',
+  'inventory_items',
+  'inventory_categories',
+  'inventory_units',
+  'inventory_locations',
+  'stock_receipts',
+  'stock_receipt_items',
+  'stock_issues',
+  'stock_issue_items',
+  'stock_returns',
+  'inventory_stock_movements',
+  'fixed_assets',
+  'asset_categories',
+  'asset_maintenance',
+  'asset_depreciations'
 ]);
 
 const TABLE_ALIASES = {
@@ -139,7 +189,7 @@ exports.getAll = async (req, res) => {
   const branchName = req.headers['x-branch-name'] || req.query.branchName;
   const branchCode = req.headers['x-branch-code'] || req.query.branchCode;
 
-  const isBranchScoped = branchId && branchId !== 'ALL' && !['branches', 'branch', 'company'].includes(targetTable);
+  const isBranchScoped = branchId && branchId !== 'ALL' && !['branches', 'branch', 'company', 'asset_allocation', 'asset_allocations', 'assets', 'asset_returns', 'inventory'].includes(targetTable);
 
   try {
     let queryStr = `SELECT * FROM \`${targetTable}\``;

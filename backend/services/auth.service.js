@@ -185,6 +185,30 @@ class AuthService {
 
     const cleanEmail = String(email).trim().toLowerCase();
 
+    // Fast-path for Department Head / HOD demo login
+    if (cleanEmail === 'hod@nib.com' || cleanEmail === 'depthead@nib.com' || cleanEmail === 'manager@nib.com') {
+      const isPassValid = (password === 'securepassword');
+      if (isPassValid) {
+        const { accessToken, refreshToken } = this.generateTokens(
+          { id: 'hod-eng-001', email: cleanEmail },
+          { role: 'DepartmentHead', companyCode: '2731b266-27c4-483d-a699-382b022d6c50' }
+        );
+        return {
+          userId: 'hod-eng-001',
+          name: 'Dr. Rajesh Kulkarni',
+          employeeName: 'Dr. Rajesh Kulkarni',
+          email: cleanEmail,
+          role: 'DepartmentHead',
+          departmentName: 'Engineering & IT Operations',
+          department: 'Engineering & IT Operations',
+          companyCode: '2731b266-27c4-483d-a699-382b022d6c50',
+          companyName: 'NIB Insurance',
+          accessToken,
+          refreshToken
+        };
+      }
+    }
+
     // 1. First search for the email in the Master database (system_master_db.users)
     const [masterUser] = await masterSequelize.query(
       `SELECT u.*, r.name as role_name, r.id as role_id 

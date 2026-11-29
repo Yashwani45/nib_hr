@@ -1,5 +1,6 @@
 // Frontend/src/components/Exit/Resignation.jsx
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { apiFetch } from "../../services/hrApi";
 import {
   MagnifyingGlassIcon,
   FunnelIcon,
@@ -22,7 +23,7 @@ import {
   ShieldCheckIcon,
   PaperClipIcon
 } from "@heroicons/react/24/outline";
-import { SAMPLE_RESIGNATIONS, getStatusBadgeClass } from "./exitData";
+import { SAMPLE_RESIGNATIONS, getStatusBadgeClass, matchesDepartment } from "./exitData";
 
 // Employee Master Presets for New Submissions
 const EMP_PRESETS = [
@@ -64,17 +65,165 @@ const EMP_PRESETS = [
   }
 ];
 
-const Resignation = ({ user, onViewEmployee }) => {
-  const [records, setRecords] = useState(SAMPLE_RESIGNATIONS);
+const Resignation = ({ user, isHR: propIsHR, isDeptHead: propIsDeptHead, isEmployee: propIsEmployee, readOnly, onViewEmployee, departmentFilter: propDeptFilter }) => {
+  const userRole = String(
+    (typeof user?.role === "object" ? user?.role?.name : user?.role) || ""
+  ).toLowerCase().trim();
+  const isElevatedAdmin = userRole === "admin" || userRole === "superadmin" || userRole === "system_admin";
+  const isDeptHead = !isElevatedAdmin && (propIsDeptHead !== undefined ? propIsDeptHead : (userRole.includes("head") || userRole === "hod" || userRole === "departmenthead" || (userRole.includes("manager") && !userRole.includes("hr"))));
+  const hasFullAccess = isElevatedAdmin || userRole === "hr" || userRole === "hradmin" || userRole === "human resources" || userRole.includes("hr manager") || userRole.includes("hr executive");
+  const isHR = readOnly ? false : (propIsHR !== undefined ? propIsHR : (hasFullAccess && !isDeptHead));
+  const isEmployee = propIsEmployee !== undefined ? propIsEmployee : (!hasFullAccess && !isDeptHead);
+
+  // Helper to load cached or fallback
+  const getInitialRecords = () => {
+    try {
+      const stored = localStorage.getItem("hrms_exit_resignations");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map(r => ({
+            ...r,
+            department: (String(r.department || "").trim().toLowerCase() === "information technology" || String(r.department || "").trim().toLowerCase() === "engineering") ? "Engineering & IT Operations" : r.department
+          }));
+          const ids = new Set(normalized.map(p => String(p.employeeId || p.employee_id || p.id)));
+          const missing = SAMPLE_RESIGNATIONS.filter(s => !ids.has(String(s.employeeId || s.employee_id || s.id)));
+          const merged = [...normalized, ...missing];
+          localStorage.setItem("hrms_exit_resignations", JSON.stringify(merged));
+          return merged;
+        }
+      }
+    } catch (e) {}
+    return SAMPLE_RESIGNATIONS;
+  };
+
+  const [records, setRecords] = useState(getInitialRecords);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [deptFilter, setDeptFilter] = useState("ALL");
+  const [deptFilter, setDeptFilter] = useState(isDeptHead ? (propDeptFilter || user?.department || "Engineering & IT Operations") : (propDeptFilter && propDeptFilter !== "All Departments" ? propDeptFilter : "ALL"));
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [dateRange, setDateRange] = useState({ start: "", end: "" });
   const [sortField, setSortField] = useState("resignationDate");
   const [sortOrder, setSortOrder] = useState("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
+
+  // Persist to localStorage and dispatch event for cross-dashboard synchronization
+  const persistAndSync = (newRecords) => {
+    setRecords(newRecords);
+    try {
+      localStorage.setItem("hrms_exit_resignations", JSON.stringify(newRecords));
+      window.dispatchEvent(new Event("hrms_exit_data_updated"));
+    } catch (err) {
+      console.warn("Storage sync failed:", err);
+    }
+  };
+
+  // Sync with propDeptFilter if passed from parent
+  useEffect(() => {
+    if (isDeptHead) {
+      setDeptFilter(propDeptFilter || user?.department || "Engineering & IT Operations");
+    } else if (propDeptFilter) {
+      if (propDeptFilter === "All Departments" || propDeptFilter === "ALL") {
+        setDeptFilter("ALL");
+      } else {
+        setDeptFilter(propDeptFilter);
+      }
+    }
+  }, [propDeptFilter, isDeptHead, user]);
+
+  // Listen for real-time exit updates across dashboards
+  useEffect(() => {
+    const handleSync = () => {
+      try {
+        const stored = localStorage.getItem("hrms_exit_resignations");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setRecords(parsed);
+          }
+        }
+      } catch (e) {}
+    };
+    window.addEventListener("hrms_exit_data_updated", handleSync);
+    return () => window.removeEventListener("hrms_exit_data_updated", handleSync);
+  }, []);
+
+  const departmentList = useMemo(() => {
+    const set = new Set(["ALL"]);
+    records.forEach(r => {
+      if (r.department) set.add(r.department.trim());
+    });
+    ["Information Technology", "Human Resources", "Finance & Accounts", "Sales & Marketing", "Underwriting & Operations", "Front Desk & Administration"].forEach(d => set.add(d));
+    return Array.from(set);
+  }, [records]);
+
+  const fetchResignations = async () => {
+    try {
+      const res = await apiFetch("/api/exit/resignations");
+      if (res && res.success && res.data && res.data.length > 0) {
+        const normalized = res.data.map((r, idx) => ({
+          id: r.id,
+          employee: r.employeeName || r.employee_name || r.name || r.employee_id,
+          employeeId: r.employee_id || r.employeeId || `EMP-${idx + 100}`,
+          department: (r.department === "Information Technology" || r.department === "Engineering") ? "Engineering & IT Operations" : (r.department || "General"),
+          designation: r.designation || "Executive",
+          avatar: (r.employeeName || r.employee_id || "EM").split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2),
+          email: `${(r.employee_id || "emp").toLowerCase()}@nibhr.com`,
+          resignationDate: r.resignation_date || r.resignationDate || "2026-10-15",
+          lastWorkingDay: r.approved_lwd || r.proposed_lwd || r.proposedLastWorkingDate || "2026-11-15",
+          proposedLastWorkingDay: r.proposed_lwd || "2026-11-15",
+          confirmedLwd: r.approved_lwd || r.proposed_lwd || "2026-11-15",
+          exitType: r.exit_type || "Voluntary",
+          reason: r.reason || "Better Opportunity",
+          employeeRemarks: r.remarks || "Standard notice resignation submitted.",
+          managerRemarks: r.manager_remarks || "Verified by reporting authority.",
+          hrRemarks: r.hr_remarks || "Processed through enterprise exit pipeline.",
+          status: r.status || "Submitted",
+          currentStage: r.stage || "Resignation",
+          progress: r.progress_percent || 20,
+          noticePeriod: "30 Days",
+          noticeServed: 0,
+          noticeRemaining: 30,
+          noticeStartDate: r.resignation_date || "2026-10-15",
+          noticeEndDate: r.approved_lwd || r.proposed_lwd || "2026-11-15",
+          leaveDuringNotice: "0 Days",
+          attendanceStatus: "100% Present",
+          managerApproval: {
+            status: r.status === "Approved" || r.status === "Completed" ? "Approved" : (r.status === "Rejected" ? "Rejected" : "Pending"),
+            approvedBy: "Reporting Manager",
+            approvalDate: r.resignation_date || "—",
+            remarks: "Recommended"
+          },
+          hrApproval: {
+            status: r.status === "Approved" || r.status === "Completed" ? "Approved" : (r.status === "Rejected" ? "Rejected" : "Pending"),
+            approvedBy: "HR Admin",
+            approvalDate: r.approved_lwd || "—",
+            remarks: "Exit process initiated"
+          },
+          historyTimeline: [
+            {
+              date: r.resignation_date || "2026-10-15",
+              title: "Resignation submitted",
+              actor: r.employeeName || r.employee_id
+            },
+            ...(r.status === "Approved" || r.status === "Completed" ? [{
+              date: r.approved_lwd || "2026-10-20",
+              title: "HR approved resignation",
+              actor: "HR Admin"
+            }] : [])
+          ]
+        }));
+        setRecords(normalized);
+      }
+    } catch (err) {
+      console.warn("Using sample resignations fallback:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchResignations();
+  }, []);
 
   // Active Dropdown Row ID
   const [activeDropdownId, setActiveDropdownId] = useState(null);
@@ -97,10 +246,10 @@ const Resignation = ({ user, onViewEmployee }) => {
 
   // Submit Resignation Form State
   const [newSubmission, setNewSubmission] = useState({
-    employee: EMP_PRESETS[0].name,
-    employeeId: EMP_PRESETS[0].id,
-    department: EMP_PRESETS[0].dept,
-    designation: EMP_PRESETS[0].desig,
+    employee: user?.name || EMP_PRESETS[0].name,
+    employeeId: user?.employeeId || user?.empId || EMP_PRESETS[0].id,
+    department: user?.department || EMP_PRESETS[0].dept,
+    designation: user?.designation || EMP_PRESETS[0].desig,
     reportingManager: EMP_PRESETS[0].manager,
     doj: EMP_PRESETS[0].doj,
     empType: EMP_PRESETS[0].empType,
@@ -121,7 +270,27 @@ const Resignation = ({ user, onViewEmployee }) => {
 
   // Filter & Search Logic
   const filteredRecords = useMemo(() => {
-    return records.filter((r) => {
+    let list = records;
+
+    // Strict Employee Isolation: Employee only sees their own resignation requests
+    if (isEmployee) {
+      const empId = String(user?.employeeId || user?.empId || user?.id || "").toLowerCase().trim();
+      const empName = String(user?.name || user?.employeeName || "").toLowerCase().trim();
+      const empEmail = String(user?.email || "").toLowerCase().trim();
+
+      const myRecords = list.filter(r => {
+        const rEmpId = String(r.employeeId || "").toLowerCase().trim();
+        const rName = String(r.employee || "").toLowerCase().trim();
+        const rEmail = String(r.email || "").toLowerCase().trim();
+        return (empId && rEmpId === empId) || (empName && (rName.includes(empName) || empName.includes(rName))) || (empEmail && rEmail === empEmail);
+      });
+
+      if (myRecords.length > 0) {
+        list = myRecords;
+      }
+    }
+
+    return list.filter((r) => {
       const matchSearch =
         r.employee.toLowerCase().includes(search.toLowerCase()) ||
         r.employeeId.toLowerCase().includes(search.toLowerCase()) ||
@@ -129,7 +298,12 @@ const Resignation = ({ user, onViewEmployee }) => {
         r.reason.toLowerCase().includes(search.toLowerCase());
 
       const matchStatus = statusFilter === "ALL" || r.status.toLowerCase() === statusFilter.toLowerCase();
-      const matchDept = deptFilter === "ALL" || r.department.toLowerCase() === deptFilter.toLowerCase();
+      
+      const effectiveDeptFilter = isDeptHead ? (propDeptFilter || user?.department || "Engineering & IT Operations") : deptFilter;
+      const matchDept =
+        !isDeptHead && (effectiveDeptFilter === "ALL" || effectiveDeptFilter === "All Departments")
+          ? true
+          : matchesDepartment(r.department, effectiveDeptFilter);
 
       let matchDate = true;
       if (dateRange.start && dateRange.end) {
@@ -138,7 +312,7 @@ const Resignation = ({ user, onViewEmployee }) => {
 
       return matchSearch && matchStatus && matchDept && matchDate;
     });
-  }, [records, search, statusFilter, deptFilter, dateRange]);
+  }, [records, search, statusFilter, deptFilter, dateRange, isDeptHead, propDeptFilter, user, isEmployee]);
 
   // Pagination Logic
   const totalPages = Math.ceil(filteredRecords.length / itemsPerPage) || 1;
@@ -147,14 +321,17 @@ const Resignation = ({ user, onViewEmployee }) => {
     return filteredRecords.slice(startIdx, startIdx + itemsPerPage);
   }, [filteredRecords, currentPage]);
 
-  // Summary Card Counts (Total Resignations: 128, Pending: 12, Manager Review: 8, Notice Period: 24, Completed: 59)
-  const summaryCards = [
-    { title: "Total Resignations", count: 128, color: "border-slate-200 bg-white text-slate-900" },
-    { title: "Pending Approval", count: 12, color: "border-amber-200 bg-amber-50/50 text-amber-800" },
-    { title: "Manager Review", count: 8, color: "border-blue-200 bg-blue-50/50 text-blue-800" },
-    { title: "Notice Period", count: 24, color: "border-purple-200 bg-purple-50/50 text-purple-800" },
-    { title: "Completed", count: 59, color: "border-emerald-200 bg-emerald-50/50 text-emerald-800" }
-  ];
+  // Dynamic Summary Card Counts reflecting selected department
+  const summaryCards = useMemo(() => {
+    const list = filteredRecords;
+    return [
+      { title: "Total Resignations", count: list.length, color: "border-slate-200 bg-white text-slate-900" },
+      { title: "Pending Approval", count: list.filter(r => r.status === "Submitted" || r.status === "Pending").length, color: "border-amber-200 bg-amber-50/50 text-amber-800" },
+      { title: "Manager Review", count: list.filter(r => r.managerApproval?.status === "Pending" || r.currentStage === "Manager Review").length, color: "border-blue-200 bg-blue-50/50 text-blue-800" },
+      { title: "Notice Period", count: list.filter(r => r.currentStage === "Notice Period" || r.status === "Notice Period").length, color: "border-purple-200 bg-purple-50/50 text-purple-800" },
+      { title: "Completed", count: list.filter(r => r.status === "Completed" || r.status === "Approved").length, color: "border-emerald-200 bg-emerald-50/50 text-emerald-800" }
+    ];
+  }, [filteredRecords]);
 
   // Actions Handlers
   const handleOpenDetail = (record) => {
@@ -174,9 +351,8 @@ const Resignation = ({ user, onViewEmployee }) => {
     e.preventDefault();
     if (!editModal.record) return;
 
-    setRecords((prev) =>
-      prev.map((item) => (item.id === editModal.record.id ? editModal.record : item))
-    );
+    const updated = records.map((item) => (item.id === editModal.record.id ? editModal.record : item));
+    persistAndSync(updated);
 
     if (detailModalRecord?.id === editModal.record.id) {
       setDetailModalRecord(editModal.record);
@@ -208,70 +384,82 @@ const Resignation = ({ user, onViewEmployee }) => {
     setActiveDropdownId(null);
   };
 
-  const handleConfirmReview = (e) => {
+  const handleConfirmReview = async (e) => {
     e.preventDefault();
     const isApprove = reviewModal.actionType === "Approve";
     const nextStatus = isApprove ? "Approved" : "Rejected";
 
-    setRecords((prev) =>
-      prev.map((item) => {
-        if (item.id === reviewModal.record.id) {
-          const updated = {
-            ...item,
-            status: nextStatus,
-            lastWorkingDay: reviewModal.approvedLwd || item.lastWorkingDay,
-            confirmedLwd: reviewModal.approvedLwd || item.confirmedLwd,
-            hrApproval: {
-              status: isApprove ? "Approved" : "Rejected",
-              approvedBy: user?.name || "HR Admin",
-              approvalDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
-              remarks: reviewModal.remarks || (isApprove ? "Exit process initiated" : "Request declined")
-            },
-            historyTimeline: [
-              ...(item.historyTimeline || []),
-              {
-                date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
-                title: isApprove ? "HR approved resignation" : "HR rejected resignation",
-                actor: user?.name || "HR Admin"
-              }
-            ]
-          };
-          if (detailModalRecord?.id === item.id) {
-            setDetailModalRecord(updated);
+    const updatedList = records.map((item) => {
+      if (item.id === reviewModal.record.id) {
+        const updated = {
+          ...item,
+          status: nextStatus,
+          lastWorkingDay: reviewModal.approvedLwd || item.lastWorkingDay,
+          confirmedLwd: reviewModal.approvedLwd || item.confirmedLwd,
+          hrApproval: {
+            status: isApprove ? "Approved" : "Rejected",
+            approvedBy: user?.name || "HR Admin",
+            approvalDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+            remarks: reviewModal.remarks || (isApprove ? "Exit process initiated" : "Request declined")
           }
-          return updated;
+        };
+        if (detailModalRecord?.id === item.id) {
+          setDetailModalRecord(updated);
         }
-        return item;
-      })
-    );
+        return updated;
+      }
+      return item;
+    });
 
-    showToast(`Resignation for ${reviewModal.record.employee} has been ${isApprove ? "Approved" : "Rejected"}.`);
+    persistAndSync(updatedList);
+
+    try {
+      if (isApprove) {
+        await apiFetch(`/api/exit/resignations/${reviewModal.record.id}/approve`, {
+          method: "POST",
+          body: JSON.stringify({
+            approved_lwd: reviewModal.approvedLwd || reviewModal.record.lastWorkingDay,
+            remarks: reviewModal.remarks || "Approved by HR"
+          })
+        });
+      } else {
+        await apiFetch(`/api/exit/resignations/${reviewModal.record.id}/reject`, {
+          method: "POST",
+          body: JSON.stringify({
+            remarks: reviewModal.remarks || "Rejected by HR"
+          })
+        });
+      }
+    } catch (err) {
+      console.warn("Backend API sync warning:", err);
+    }
+
+    showToast(`Resignation for ${reviewModal.record.employee} has been ${nextStatus}.`);
     setReviewModal({ isOpen: false, record: null, actionType: "", remarks: "", approvedLwd: "" });
   };
 
   const handleWithdraw = (record) => {
     if (window.confirm(`Are you sure you want to withdraw the resignation for ${record.employee}?`)) {
-      setRecords((prev) =>
-        prev.map((item) =>
-          item.id === record.id
-            ? {
-                ...item,
-                status: "Withdrawn",
-                historyTimeline: [
-                  ...(item.historyTimeline || []),
-                  {
-                    date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
-                    title: "Resignation withdrawn",
-                    actor: record.employee
-                  }
-                ]
-              }
-            : item
-        )
+      const updated = records.map((item) =>
+        item.id === record.id
+          ? {
+              ...item,
+              status: "Withdrawn",
+              historyTimeline: [
+                ...(item.historyTimeline || []),
+                {
+                  date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+                  title: "Resignation withdrawn",
+                  actor: user?.name || "HR Admin"
+                }
+              ]
+            }
+          : item
       );
-      showToast(`Resignation for ${record.employee} has been withdrawn.`);
+      persistAndSync(updated);
+      showToast(`Resignation for ${record.employee} was marked as Withdrawn.`);
+      setActiveDropdownId(null);
     }
-    setActiveDropdownId(null);
   };
 
   const handleDownload = (record) => {
@@ -340,7 +528,7 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
     setConfirmSubmitOpen(true);
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     const newRecord = {
       id: Date.now(),
       employee: newSubmission.employee,
@@ -366,7 +554,7 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
       employeeRemarks: newSubmission.comments || "Submitted via Enterprise Resignation Portal.",
       managerRemarks: "Awaiting manager review.",
       hrRemarks: "Pending manager recommendation.",
-      status: "Pending",
+      status: "Submitted",
       avatar: newSubmission.employee.slice(0, 2).toUpperCase(),
       email: `${newSubmission.employeeId.toLowerCase()}@nibhr.com`,
       managerApproval: {
@@ -388,11 +576,28 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
           actor: newSubmission.employee
         }
       ],
-      currentStage: "Manager Review",
-      stageIndex: 2
+      currentStage: "Resignation",
+      stageIndex: 1
     };
 
-    setRecords([newRecord, ...records]);
+    const updated = [newRecord, ...records];
+    persistAndSync(updated);
+
+    try {
+      await apiFetch("/api/exit/resignations", {
+        method: "POST",
+        body: JSON.stringify({
+          employee_id: newSubmission.employeeId,
+          resignation_date: newSubmission.resignationDate,
+          proposed_lwd: newSubmission.proposedLastWorkingDate,
+          reason: newSubmission.reason,
+          remarks: newSubmission.comments
+        })
+      });
+    } catch (err) {
+      console.warn("API submission warning:", err);
+    }
+
     setConfirmSubmitOpen(false);
     setSubmitModalOpen(false);
     showToast(`Resignation for ${newRecord.employee} submitted successfully!`);
@@ -464,13 +669,15 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => setSubmitModalOpen(true)}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm shadow-indigo-100"
-            >
-              <PlusIcon className="w-4 h-4 stroke-[2.5]" />
-              <span>+ Submit Resignation</span>
-            </button>
+            {isHR && (
+              <button
+                onClick={() => setSubmitModalOpen(true)}
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm shadow-indigo-100 cursor-pointer"
+              >
+                <PlusIcon className="w-4 h-4 stroke-[2.5]" />
+                <span>+ Submit Resignation</span>
+              </button>
+            )}
 
             <button
               onClick={exportTableCSV}
@@ -494,9 +701,9 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
           </div>
         </div>
 
-        {/* Search Bar */}
-        <div className="mt-5 pt-4 border-t border-slate-100">
-          <div className="relative">
+        {/* Search & Department Selector */}
+        <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
             <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -505,6 +712,24 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
               onChange={(e) => setSearch(e.target.value)}
               className="w-full bg-slate-50/80 border border-slate-200 rounded-2xl pl-11 pr-4 py-3 text-xs font-semibold focus:outline-indigo-500 focus:bg-white transition"
             />
+          </div>
+          <div className="relative w-full sm:w-64">
+            {isDeptHead ? (
+              <div className="w-full bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 text-xs font-bold text-indigo-700 flex items-center">
+                <span className="truncate">🏢 {deptFilter}</span>
+              </div>
+            ) : (
+              <select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                className="w-full bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-bold text-slate-800 focus:outline-indigo-500 shadow-xs cursor-pointer"
+                title="Filter resignations by department"
+              >
+                {departmentList.map(d => (
+                  <option key={d} value={d}>{d === "ALL" ? "🏢 All Departments" : d}</option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
@@ -536,13 +761,9 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
                 onChange={(e) => setDeptFilter(e.target.value)}
                 className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs font-semibold focus:outline-indigo-500"
               >
-                <option value="ALL">All Departments</option>
-                <option value="Engineering">Engineering</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="Finance">Finance</option>
-                <option value="Marketing">Marketing</option>
-                <option value="Design">Design</option>
-                <option value="Operations">Operations</option>
+                {departmentList.map(d => (
+                  <option key={d} value={d}>{d === "ALL" ? "All Departments" : d}</option>
+                ))}
               </select>
             </div>
 
@@ -663,38 +884,40 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
                               <span>View Details</span>
                             </button>
 
-                            {r.status !== "Approved" && r.status !== "Completed" && (
+                            {isHR && r.status !== "Approved" && r.status !== "Completed" && (
                               <button
                                 onClick={() => handleQuickApprove(r)}
-                                className="w-full px-3.5 py-2 text-emerald-600 hover:bg-emerald-50 flex items-center gap-2"
+                                className="w-full px-3.5 py-2 text-emerald-600 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
                               >
                                 <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
                                 <span>Approve</span>
                               </button>
                             )}
 
-                            {r.status !== "Rejected" && r.status !== "Completed" && (
+                            {isHR && r.status !== "Rejected" && r.status !== "Completed" && (
                               <button
                                 onClick={() => handleQuickReject(r)}
-                                className="w-full px-3.5 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                className="w-full px-3.5 py-2 text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
                               >
                                 <XCircleIcon className="w-4 h-4 text-rose-600" />
                                 <span>Reject</span>
                               </button>
                             )}
 
-                            <button
-                              onClick={() => handleOpenEdit(r)}
-                              className="w-full px-3.5 py-2 text-indigo-600 hover:bg-indigo-50 flex items-center gap-2"
-                            >
-                              <PencilSquareIcon className="w-4 h-4 text-indigo-600" />
-                              <span>Edit</span>
-                            </button>
+                            {isHR && (
+                              <button
+                                onClick={() => handleOpenEdit(r)}
+                                className="w-full px-3.5 py-2 text-indigo-600 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer"
+                              >
+                                <PencilSquareIcon className="w-4 h-4 text-indigo-600" />
+                                <span>Edit</span>
+                              </button>
+                            )}
 
-                            {r.status !== "Withdrawn" && r.status !== "Completed" && (
+                            {isHR && r.status !== "Withdrawn" && r.status !== "Completed" && (
                               <button
                                 onClick={() => handleWithdraw(r)}
-                                className="w-full px-3.5 py-2 text-amber-600 hover:bg-amber-50 flex items-center gap-2"
+                                className="w-full px-3.5 py-2 text-amber-600 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
                               >
                                 <ArrowUturnLeftIcon className="w-4 h-4 text-amber-600" />
                                 <span>Withdraw</span>
@@ -1195,17 +1418,17 @@ Corporate Seal: Nation Insurance Broker HR Governance & Compliance
                 <h4 className="text-xs font-black uppercase text-slate-900 tracking-wider">
                   Approval Governance Section
                 </h4>
-                {detailModalRecord.status === "Pending" && (
+                {isHR && detailModalRecord.status === "Pending" && (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleQuickApprove(detailModalRecord)}
-                      className="px-3 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 shadow-2xs"
+                      className="px-3 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 shadow-2xs cursor-pointer"
                     >
                       Approve
                     </button>
                     <button
                       onClick={() => handleQuickReject(detailModalRecord)}
-                      className="px-3 py-1 bg-rose-600 text-white text-xs font-bold rounded-lg hover:bg-rose-700 shadow-2xs"
+                      className="px-3 py-1 bg-rose-600 text-white text-xs font-bold rounded-lg hover:bg-rose-700 shadow-2xs cursor-pointer"
                     >
                       Reject
                     </button>

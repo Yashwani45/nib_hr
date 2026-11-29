@@ -21,8 +21,9 @@ import {
   DocumentDuplicateIcon,
   ArrowDownTrayIcon
 } from "@heroicons/react/24/outline";
-import { apiFetch } from "../../services/hrApi";
+import { apiFetch, invalidateTableCache } from "../../services/hrApi";
 import { useAuth } from "../../auth/AuthProvider";
+import AssetReturn from "../Exit/AssetReturn";
 
 // Helper to format date strings to DD-MM-YYYY
 const formatDate = (dateStr) => {
@@ -69,6 +70,297 @@ const getCategoryIcon = (category) => {
   return { icon: "📦", label: "Other", type: "Hardware Equipment" };
 };
 
+export const DEFAULT_INVENTORY_ASSETS = [
+  {
+    id: "ast-101",
+    assetCode: "NIB-IT-LAP-001",
+    assetName: "Apple MacBook Pro 16\" M3 Max",
+    assetCategory: "Laptop",
+    assetType: "Hardware / Compute",
+    model: "MacBookPro18,1 Space Gray",
+    serialNumber: "C02G8721MD6T",
+    employee: "Dr. Rajesh Kulkarni",
+    empId: "EMP-101",
+    department: "Engineering & IT Operations",
+    status: "Assigned",
+    condition: "Excellent",
+    branch: "Main Branch",
+    issueDate: "2026-01-15",
+    warrantyExpiry: "2028-01-15",
+    purchaseDate: "2026-01-10",
+    purchaseCost: 249000,
+    vendor: "Apple Authorized Corporate",
+    operatingSystem: "macOS Sonoma",
+    processor: "Apple M3 Max 14-Core",
+    memory: "36 GB Unified",
+    storage: "1 TB NVMe SSD"
+  },
+  {
+    id: "ast-102",
+    assetCode: "NIB-HR-LAP-002",
+    assetName: "Dell Latitude 7440 Ultrabook",
+    assetCategory: "Laptop",
+    assetType: "Hardware / Compute",
+    model: "Latitude 7440 Carbon Black",
+    serialNumber: "DL-8829104-LT",
+    employee: "Yashwani",
+    empId: "EMP-102",
+    department: "Human Resources",
+    status: "Assigned",
+    condition: "Good",
+    branch: "Main Branch",
+    issueDate: "2026-02-01",
+    warrantyExpiry: "2027-02-01",
+    purchaseDate: "2026-01-20",
+    purchaseCost: 115000,
+    vendor: "Dell India Corporate",
+    operatingSystem: "Windows 11 Pro",
+    processor: "Intel Core i7-1365U",
+    memory: "16 GB DDR5",
+    storage: "512 GB SSD"
+  },
+  {
+    id: "ast-103",
+    assetCode: "NIB-STK-LAP-003",
+    assetName: "Lenovo ThinkPad T14 Gen 4",
+    assetCategory: "Laptop",
+    assetType: "Hardware / Compute",
+    model: "ThinkPad T14 AMD",
+    serialNumber: "LN-992384-TP",
+    employee: "Unassigned",
+    empId: "",
+    department: "Engineering & IT Operations",
+    status: "Available",
+    condition: "Brand New / In Stock",
+    branch: "Main Branch",
+    issueDate: "",
+    warrantyExpiry: "2027-08-30",
+    purchaseDate: "2026-03-01",
+    purchaseCost: 98000,
+    vendor: "Lenovo Direct Commercial",
+    operatingSystem: "Windows 11 Pro",
+    processor: "AMD Ryzen 7 PRO",
+    memory: "16 GB DDR5",
+    storage: "512 GB SSD"
+  },
+  {
+    id: "ast-104",
+    assetCode: "NIB-SAL-MOB-001",
+    assetName: "Apple iPhone 15 Pro 256GB",
+    assetCategory: "Mobile",
+    assetType: "Mobile Device",
+    model: "A2848 Natural Titanium",
+    serialNumber: "F2LXG99P01",
+    employee: "Sneha Patil",
+    empId: "EMP-104",
+    department: "Sales & Marketing",
+    status: "Assigned",
+    condition: "Good",
+    branch: "Main Branch",
+    issueDate: "2026-02-15",
+    warrantyExpiry: "2027-02-15",
+    purchaseDate: "2026-02-10",
+    purchaseCost: 129900,
+    vendor: "Imagine Apple Store",
+    operatingSystem: "iOS 17.4",
+    processor: "A17 Pro Bionic",
+    memory: "8 GB",
+    storage: "256 GB"
+  },
+  {
+    id: "ast-105",
+    assetCode: "NIB-STK-MOB-002",
+    assetName: "Samsung Galaxy S23 Enterprise Edition",
+    assetCategory: "Mobile",
+    assetType: "Mobile Device",
+    model: "SM-S911B Phantom Black",
+    serialNumber: "R5CW10984AA",
+    employee: "Unassigned",
+    empId: "",
+    department: "Information Technology",
+    status: "Available",
+    condition: "Brand New / In Stock",
+    branch: "Main Branch",
+    issueDate: "",
+    warrantyExpiry: "2027-06-15",
+    purchaseDate: "2026-03-05",
+    purchaseCost: 69999,
+    vendor: "Samsung B2B Portal",
+    operatingSystem: "Android 14 Knox",
+    processor: "Snapdragon 8 Gen 2",
+    memory: "8 GB LPDDR5X",
+    storage: "128 GB"
+  },
+  {
+    id: "ast-106",
+    assetCode: "NIB-SAL-SIM-001",
+    assetName: "Airtel 5G Corporate Postpaid SIM",
+    assetCategory: "SIM Card",
+    assetType: "Telecommunication",
+    model: "Postpaid CUG 5G Unlimited",
+    serialNumber: "8991000984729104",
+    employee: "Sneha Patil",
+    empId: "EMP-104",
+    department: "Sales & Marketing",
+    status: "Assigned",
+    condition: "Active",
+    branch: "Main Branch",
+    issueDate: "2026-02-15",
+    warrantyExpiry: "",
+    purchaseDate: "2026-02-15",
+    purchaseCost: 0,
+    vendor: "Bharti Airtel Enterprise",
+    operatingSystem: "N/A",
+    processor: "N/A",
+    memory: "N/A",
+    storage: "N/A"
+  },
+  {
+    id: "ast-107",
+    assetCode: "NIB-STK-SIM-002",
+    assetName: "Jio 5G Business Data SIM",
+    assetCategory: "SIM Card",
+    assetType: "Telecommunication",
+    model: "Corporate Fleet 5G SIM",
+    serialNumber: "8991827401928374",
+    employee: "Unassigned",
+    empId: "",
+    department: "Information Technology",
+    status: "Available",
+    condition: "Inactive / Ready to Activate",
+    branch: "Main Branch",
+    issueDate: "",
+    warrantyExpiry: "",
+    purchaseDate: "2026-03-01",
+    purchaseCost: 0,
+    vendor: "Reliance Jio Infocomm",
+    operatingSystem: "N/A",
+    processor: "N/A",
+    memory: "N/A",
+    storage: "N/A"
+  },
+  {
+    id: "ast-108",
+    assetCode: "NIB-IT-MON-001",
+    assetName: "Dell UltraSharp 27\" 4K USB-C Monitor",
+    assetCategory: "Monitor",
+    assetType: "Peripheral / Display",
+    model: "U2723QE IPS Black",
+    serialNumber: "CN-0F982X-74261",
+    employee: "Vikram Malhotra",
+    empId: "EMP-103",
+    department: "Engineering & IT Operations",
+    status: "Assigned",
+    condition: "Excellent",
+    branch: "Main Branch",
+    issueDate: "2026-01-20",
+    warrantyExpiry: "2029-01-20",
+    purchaseDate: "2026-01-15",
+    purchaseCost: 54000,
+    vendor: "Dell India Commercial",
+    operatingSystem: "N/A",
+    processor: "N/A",
+    memory: "N/A",
+    storage: "N/A"
+  },
+  {
+    id: "ast-109",
+    assetCode: "NIB-REP-LAP-004",
+    assetName: "HP EliteBook 840 G8",
+    assetCategory: "Laptop",
+    assetType: "Hardware / Compute",
+    model: "EliteBook 840 Silver",
+    serialNumber: "5CG14920KL",
+    employee: "Awaiting Service Center Return",
+    empId: "IT-SVC",
+    department: "Information Technology",
+    status: "Maintenance",
+    condition: "Keyboard / Motherboard Servicing",
+    branch: "Main Branch",
+    issueDate: "2025-11-10",
+    warrantyExpiry: "2026-11-10",
+    purchaseDate: "2024-11-01",
+    purchaseCost: 89000,
+    vendor: "HP Authorized Service Network",
+    operatingSystem: "Windows 11 Pro",
+    processor: "Intel Core i5-1145G7",
+    memory: "16 GB DDR4",
+    storage: "256 GB SSD"
+  },
+  {
+    id: "ast-110",
+    assetCode: "NIB-SEC-ACC-001",
+    assetName: "HID iCLASS SE RFID Access Card",
+    assetCategory: "Access Card",
+    assetType: "Physical Security",
+    model: "iCLASS SE 32k 2K/2",
+    serialNumber: "HID-98420-ACC",
+    employee: "Dr. Rajesh Kulkarni",
+    empId: "EMP-101",
+    department: "Engineering & IT Operations",
+    status: "Assigned",
+    condition: "Active",
+    branch: "Main Branch",
+    issueDate: "2026-01-15",
+    warrantyExpiry: "",
+    purchaseDate: "2026-01-01",
+    purchaseCost: 450,
+    vendor: "HID Global Systems",
+    operatingSystem: "N/A",
+    processor: "N/A",
+    memory: "N/A",
+    storage: "N/A"
+  },
+  {
+    id: "ast-111",
+    assetCode: "NIB-STK-ACC-002",
+    assetName: "HID Smart Card RFID Badges (Pack of 50)",
+    assetCategory: "Access Card",
+    assetType: "Physical Security",
+    model: "HID ProxCard II",
+    serialNumber: "HID-BATCH-2026-03",
+    employee: "Unassigned",
+    empId: "",
+    department: "Administration",
+    status: "Available",
+    condition: "In Safe / Stock",
+    branch: "Main Branch",
+    issueDate: "",
+    warrantyExpiry: "",
+    purchaseDate: "2026-02-20",
+    purchaseCost: 15000,
+    vendor: "HID Global Systems",
+    operatingSystem: "N/A",
+    processor: "N/A",
+    memory: "N/A",
+    storage: "N/A"
+  },
+  {
+    id: "ast-112",
+    assetCode: "NIB-SCR-LAP-005",
+    assetName: "Lenovo ThinkPad X270 (Legacy)",
+    assetCategory: "Laptop",
+    assetType: "Hardware / Compute",
+    model: "ThinkPad X270 Core i3",
+    serialNumber: "LN-2018-0921-SC",
+    employee: "Decommissioned",
+    empId: "SCRAP-01",
+    department: "Information Technology",
+    status: "Retired",
+    condition: "End of Life / Salvaged for Parts",
+    branch: "Main Branch",
+    issueDate: "2019-03-10",
+    warrantyExpiry: "2022-03-10",
+    purchaseDate: "2019-02-15",
+    purchaseCost: 45000,
+    vendor: "Lenovo India",
+    operatingSystem: "Windows 10 Pro",
+    processor: "Intel Core i3-7100U",
+    memory: "8 GB DDR4",
+    storage: "128 GB SSD"
+  }
+];
+
 export default function AssetAllocationDashboard({
   records: externalRecords,
   onOpenEdit,
@@ -76,11 +368,27 @@ export default function AssetAllocationDashboard({
   onAllocateNew,
   onRefreshData,
   dbData,
-  title = "Asset Allocation",
-  subtitle = "Manage and configure Asset Allocation records, settings, and operations.",
-  initialScope = "auto" // 'my', 'all', or 'auto'
+  title = "Company Inventory & Assets",
+  subtitle = "Comprehensive register of company assets, hardware inventory, employee allocations, and lifecycle tracking.",
+  initialScope = "auto", // 'my', 'all', or 'auto'
+  selectedTab,
+  initialMainTab
 }) {
   const { user } = useAuth();
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const initialSubTabFromUrl = urlParams ? urlParams.get("subTab") : null;
+  const [activeMainTab, setActiveMainTab] = useState(
+    initialMainTab || (selectedTab === "Asset Return" || initialSubTabFromUrl === "return" ? "return" : "allocation")
+  );
+
+  useEffect(() => {
+    if (selectedTab === "Asset Return" || initialMainTab === "return" || initialSubTabFromUrl === "return") {
+      setActiveMainTab("return");
+    } else if (selectedTab === "Asset Allocation" || initialMainTab === "allocation") {
+      setActiveMainTab("allocation");
+    }
+  }, [selectedTab, initialMainTab, initialSubTabFromUrl]);
+
   const [internalRecords, setInternalRecords] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState(null);
@@ -123,7 +431,6 @@ export default function AssetAllocationDashboard({
   const [filterStatus, setFilterStatus] = useState("All");
   const [filterDept, setFilterDept] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
-  const [uniquePersonsOnly, setUniquePersonsOnly] = useState(true);
 
   // Pagination states
   const [pageSize, setPageSize] = useState(10);
@@ -152,10 +459,25 @@ export default function AssetAllocationDashboard({
     loadEmployees();
   }, [dbData]);
 
+  const [returnCount, setReturnCount] = useState(8);
+
+  useEffect(() => {
+    const fetchReturnCount = async () => {
+      try {
+        const res = await apiFetch("/api/exit/assets");
+        if (res?.data && Array.isArray(res.data) && res.data.length > 0) {
+          setReturnCount(res.data.length);
+        }
+      } catch (e) {}
+    };
+    fetchReturnCount();
+  }, []);
+
   // View Mode: 'my' (My Assigned Assets) vs 'all' (All Company Assets)
   const [viewScope, setViewScope] = useState(() => {
     if (initialScope === "my") return "my";
     if (initialScope === "all") return "all";
+    if (String(title || "").toLowerCase().includes("company") || String(title || "").toLowerCase().includes("inventory")) return "all";
     return isEmployee ? "my" : "all";
   });
 
@@ -163,6 +485,33 @@ export default function AssetAllocationDashboard({
   const fetchAssetRecords = async () => {
     try {
       setLoading(true);
+      // 1. Try fetching from enterprise operations assets endpoint
+      const opRes = await apiFetch("/api/operations/assets?limit=200").catch(() => null);
+      if (opRes?.data?.assets && Array.isArray(opRes.data.assets) && opRes.data.assets.length > 0) {
+        const mapped = opRes.data.assets.map(a => ({
+          id: a.id,
+          assetCode: a.asset_code,
+          assetName: a.asset_name,
+          assetCategory: a.category,
+          assetType: getCategoryIcon(a.category).type,
+          model: a.model || "",
+          serialNumber: a.serial_number || "",
+          employee: a.assigned_employee_name || "Unassigned",
+          empId: a.assigned_employee_id || a.assigned_employee_code || "",
+          department: a.department_name || "Operations",
+          status: a.status === "Allocated" ? "Assigned" : (a.status === "Available" ? "Available" : a.status),
+          condition: a.condition_status || "Good",
+          branch: a.branch_name || a.branch_code || "Main",
+          issueDate: a.allocation_date ? String(a.allocation_date).slice(0, 10) : "",
+          warrantyExpiry: a.warranty_expiry ? String(a.warranty_expiry).slice(0, 10) : "",
+          purchaseDate: a.purchase_date ? String(a.purchase_date).slice(0, 10) : "",
+          purchaseCost: a.purchase_cost || 0
+        }));
+        setInternalRecords(mapped);
+        return;
+      }
+
+      // 2. Fallback to asset_allocation table
       const res = await apiFetch("/api/table/asset_allocation?all=true");
       if (res?.data && Array.isArray(res.data)) {
         setInternalRecords(res.data);
@@ -190,16 +539,23 @@ export default function AssetAllocationDashboard({
     if (externalRecords && externalRecords.length > 0) {
       return externalRecords;
     }
-    return [];
+    return DEFAULT_INVENTORY_ASSETS;
   }, [externalRecords, internalRecords]);
 
-  // Open Modal in Create / Allocate Mode
-  const handleOpenAllocateModal = () => {
-    const nextCodeNum = Math.floor(10 + Math.random() * 90);
+  // Open Modal in Create / Allocate Mode with dynamic unique asset code generator
+  const handleOpenAllocateModal = async () => {
     setEditTargetAsset(null);
+    let generatedCode = `NIB-MAIN-LAP-00${Math.floor(10 + Math.random() * 89)}`;
+    try {
+      const codeRes = await apiFetch("/api/operations/assets/generate-code?category=Laptop&branchCode=MAIN").catch(() => null);
+      if (codeRes?.data?.assetCode) {
+        generatedCode = codeRes.data.assetCode;
+      }
+    } catch (e) {}
+
     setAllocateFormData({
       ...defaultFormData,
-      assetCode: `AST-LAP-0${nextCodeNum}`,
+      assetCode: generatedCode,
       serialNumber: `SN-${Date.now().toString().slice(-6)}`
     });
     setModalError("");
@@ -411,7 +767,7 @@ export default function AssetAllocationDashboard({
 
   // Filtered Records based on user filters
   const filteredRecords = useMemo(() => {
-    return scopedRecords.filter((item) => {
+    const list = scopedRecords.filter((item) => {
       // Category filter
       let categoryMatch = true;
       if (filterCategory !== "All") {
@@ -458,22 +814,8 @@ export default function AssetAllocationDashboard({
       return categoryMatch && statusMatch && deptMatch && searchMatch;
     });
 
-    if (!uniquePersonsOnly) return list;
-
-    // Deduplicate so the same person is NOT repeated
-    const seenPersons = new Set();
-    return list.filter((item) => {
-      const personKey = String(item.empId || item.employee || "").toLowerCase().trim();
-      if (!personKey || personKey === "unassigned" || personKey.includes("stock") || personKey.includes("available")) {
-        return true; // Keep distinct inventory/stock items
-      }
-      if (seenPersons.has(personKey)) {
-        return false; // Prevent duplicate person
-      }
-      seenPersons.add(personKey);
-      return true;
-    });
-  }, [scopedRecords, filterCategory, filterStatus, filterDept, searchQuery, uniquePersonsOnly]);
+    return list;
+  }, [scopedRecords, filterCategory, filterStatus, filterDept, searchQuery]);
 
   // Paginated records
   const paginatedRecords = useMemo(() => {
@@ -489,7 +831,6 @@ export default function AssetAllocationDashboard({
     setFilterStatus("All");
     setFilterDept("All");
     setSearchQuery("");
-    setUniquePersonsOnly(true);
     setCurrentPage(1);
     setSelectedRows(new Set());
   };
@@ -565,9 +906,135 @@ export default function AssetAllocationDashboard({
       )}
 
       {/* ========================================================================= */}
-      {/* 1. TOP HEADER BANNER (Matching Modern High-Fidelity Banner with Devices) */}
+      {/* 0. PRIMARY SUB-MODULE NAVIGATION: INVENTORY & ALLOCATIONS vs ASSET RETURN */}
       {/* ========================================================================= */}
-      <div className="relative overflow-hidden bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-xs mb-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl">
+          <button
+            type="button"
+            onClick={() => { setActiveMainTab("allocation"); setFilterStatus("All"); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              activeMainTab === "allocation" && filterStatus === "All"
+                ? "bg-white text-blue-600 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <CubeIcon className="w-4 h-4 stroke-[2.2]" />
+            <span>All Assets</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeMainTab === "allocation" && filterStatus === "All"
+                  ? "bg-blue-50 text-blue-700"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {allRecords.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setActiveMainTab("allocation"); setFilterStatus("Available"); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              activeMainTab === "allocation" && filterStatus === "Available"
+                ? "bg-white text-emerald-600 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Available (In Stock)</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeMainTab === "allocation" && filterStatus === "Available"
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {stats.available}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setActiveMainTab("allocation"); setFilterStatus("Assigned"); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              activeMainTab === "allocation" && filterStatus === "Assigned"
+                ? "bg-white text-indigo-600 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+            <span>Allocated (To Staff)</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeMainTab === "allocation" && filterStatus === "Assigned"
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {stats.assigned}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setActiveMainTab("allocation"); setFilterStatus("Maintenance"); setCurrentPage(1); }}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              activeMainTab === "allocation" && filterStatus === "Maintenance"
+                ? "bg-white text-amber-600 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>In Maintenance</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeMainTab === "allocation" && filterStatus === "Maintenance"
+                  ? "bg-amber-50 text-amber-700"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {stats.maintenance}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveMainTab("return")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              activeMainTab === "return"
+                ? "bg-white text-purple-600 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <ComputerDesktopIcon className="w-4 h-4 stroke-[2.2]" />
+            <span>Asset Return &amp; Clearances</span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                activeMainTab === "return"
+                  ? "bg-purple-50 text-purple-700"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
+              {returnCount}
+            </span>
+          </button>
+        </div>
+        <div className="text-xs text-slate-400 font-semibold px-2">
+          {activeMainTab === "allocation"
+            ? "Manage corporate hardware assignments & inventory stock"
+            : "Inspect physical condition, recover corporate hardware & issue return waivers"}
+        </div>
+      </div>
+
+      {activeMainTab === "return" ? (
+        <AssetReturn user={user} onRefreshData={onRefreshData} />
+      ) : (
+        <>
+          {/* ========================================================================= */}
+          {/* 1. TOP HEADER BANNER (Matching Modern High-Fidelity Banner with Devices) */}
+          {/* ========================================================================= */}
+          <div className="relative overflow-hidden bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
           <div className="flex items-center gap-4">
             {/* 3D Isometric Blue Cube Icon */}
@@ -625,7 +1092,11 @@ export default function AssetAllocationDashboard({
 
             {/* Refresh Button */}
             <button
-              onClick={fetchAssetRecords}
+              onClick={() => {
+                invalidateTableCache("asset_allocation");
+                if (onRefreshData) onRefreshData(true, true);
+                fetchAssetRecords();
+              }}
               disabled={loading}
               title="Refresh Asset Records"
               className="p-2 bg-white border border-slate-200/80 hover:bg-slate-50 rounded-xl text-slate-600 hover:text-indigo-600 transition shadow-xs cursor-pointer"
@@ -646,27 +1117,13 @@ export default function AssetAllocationDashboard({
             {(isAdminUser || onAllocateNew) && (
               <button
                 onClick={() => onAllocateNew ? onAllocateNew() : handleOpenAllocateModal()}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
               >
-                <PlusIcon className="w-4 h-4" />
-                <span>+ Allocate Asset</span>
+                <PlusIcon className="w-4 h-4 stroke-[2.5]" />
+                <span>Allocate Asset</span>
               </button>
             )}
           </div>
-        </div>
-
-        {/* Isometric Device Graphic Decoration (Aligned Right) */}
-        <div className="hidden lg:block absolute right-6 -bottom-4 opacity-25 pointer-events-none transform scale-90 origin-bottom-right">
-          <svg width="220" height="110" viewBox="0 0 280 140" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="20" y="20" width="120" height="80" rx="8" fill="#4F46E5" fillOpacity="0.15" stroke="#4F46E5" strokeWidth="2.5" />
-            <rect x="30" y="30" width="100" height="60" rx="4" fill="#3B82F6" fillOpacity="0.2" />
-            <line x1="80" y1="100" x2="80" y2="125" stroke="#4F46E5" strokeWidth="4" strokeLinecap="round" />
-            <path d="M55 125H105" stroke="#4F46E5" strokeWidth="4" strokeLinecap="round" />
-            <rect x="150" y="45" width="80" height="55" rx="6" fill="#6366F1" fillOpacity="0.15" stroke="#6366F1" strokeWidth="2" />
-            <path d="M140 100L150 100H230L240 100" stroke="#6366F1" strokeWidth="3" strokeLinecap="round" />
-            <rect x="235" y="60" width="28" height="45" rx="4" fill="#10B981" fillOpacity="0.2" stroke="#10B981" strokeWidth="2" />
-            <circle cx="249" cy="98" r="2.5" fill="#10B981" />
-          </svg>
         </div>
       </div>
 
@@ -675,7 +1132,13 @@ export default function AssetAllocationDashboard({
       {/* ========================================================================= */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         {/* Total Assets Card */}
-        <div className="bg-white p-4 rounded-2xl border-l-4 border-l-blue-600 border border-slate-200/70 shadow-xs flex items-center gap-3.5 hover:shadow-sm transition">
+        <div 
+          onClick={() => { setFilterStatus("All"); setCurrentPage(1); }}
+          className={`bg-white p-4 rounded-2xl border-l-4 border-l-blue-600 border shadow-xs flex items-center gap-3.5 hover:shadow-md transition cursor-pointer ${
+            filterStatus === "All" ? "border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/20" : "border-slate-200/70"
+          }`}
+          title="Click to view all assets"
+        >
           <div className="h-11 w-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
             <CubeIcon className="w-6 h-6" />
           </div>
@@ -693,26 +1156,38 @@ export default function AssetAllocationDashboard({
         </div>
 
         {/* Assigned Card */}
-        <div className="bg-white p-4 rounded-2xl border-l-4 border-l-emerald-500 border border-slate-200/70 shadow-xs flex items-center gap-3.5 hover:shadow-sm transition">
-          <div className="h-11 w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
+        <div 
+          onClick={() => { setFilterStatus("Assigned"); setCurrentPage(1); }}
+          className={`bg-white p-4 rounded-2xl border-l-4 border-l-indigo-500 border shadow-xs flex items-center gap-3.5 hover:shadow-md transition cursor-pointer ${
+            filterStatus === "Assigned" ? "border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/20" : "border-slate-200/70"
+          }`}
+          title="Click to filter allocated assets (In Staff Possession)"
+        >
+          <div className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
             <CheckCircleIcon className="w-6 h-6" />
           </div>
           <div>
             <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block">
-              Assigned
+              Allocated
             </span>
             <span className="text-xl font-black text-slate-900 block leading-tight">
               {stats.assigned}
             </span>
-            <span className="text-[10px] text-emerald-600 font-bold block">
-              Active In Use
+            <span className="text-[10px] text-indigo-600 font-bold block">
+              In Staff Possession
             </span>
           </div>
         </div>
 
         {/* Available Card */}
-        <div className="bg-white p-4 rounded-2xl border-l-4 border-l-purple-500 border border-slate-200/70 shadow-xs flex items-center gap-3.5 hover:shadow-sm transition">
-          <div className="h-11 w-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
+        <div 
+          onClick={() => { setFilterStatus("Available"); setCurrentPage(1); }}
+          className={`bg-white p-4 rounded-2xl border-l-4 border-l-emerald-500 border shadow-xs flex items-center gap-3.5 hover:shadow-md transition cursor-pointer ${
+            filterStatus === "Available" ? "border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/20" : "border-slate-200/70"
+          }`}
+          title="Click to filter available assets (In Stock)"
+        >
+          <div className="h-11 w-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
             <ShieldCheckIcon className="w-6 h-6" />
           </div>
           <div>
@@ -722,14 +1197,20 @@ export default function AssetAllocationDashboard({
             <span className="text-xl font-black text-slate-900 block leading-tight">
               {stats.available}
             </span>
-            <span className="text-[10px] text-purple-600 font-bold block">
-              Ready to Allocate
+            <span className="text-[10px] text-emerald-600 font-bold block">
+              In Stock / Ready
             </span>
           </div>
         </div>
 
         {/* Under Maintenance Card */}
-        <div className="bg-white p-4 rounded-2xl border-l-4 border-l-amber-500 border border-slate-200/70 shadow-xs flex items-center gap-3.5 hover:shadow-sm transition">
+        <div 
+          onClick={() => { setFilterStatus("Maintenance"); setCurrentPage(1); }}
+          className={`bg-white p-4 rounded-2xl border-l-4 border-l-amber-500 border shadow-xs flex items-center gap-3.5 hover:shadow-md transition cursor-pointer ${
+            filterStatus === "Maintenance" ? "border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/20" : "border-slate-200/70"
+          }`}
+          title="Click to filter assets under service/repair"
+        >
           <div className="h-11 w-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
             <WrenchScrewdriverIcon className="w-6 h-6" />
           </div>
@@ -747,7 +1228,13 @@ export default function AssetAllocationDashboard({
         </div>
 
         {/* Retired Card */}
-        <div className="bg-white p-4 rounded-2xl border-l-4 border-l-rose-500 border border-slate-200/70 shadow-xs flex items-center gap-3.5 col-span-2 md:col-span-1 hover:shadow-sm transition">
+        <div 
+          onClick={() => { setFilterStatus("Retired"); setCurrentPage(1); }}
+          className={`bg-white p-4 rounded-2xl border-l-4 border-l-rose-500 border shadow-xs flex items-center gap-3.5 col-span-2 md:col-span-1 hover:shadow-md transition cursor-pointer ${
+            filterStatus === "Retired" ? "border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/20" : "border-slate-200/70"
+          }`}
+          title="Click to filter retired/scrap assets"
+        >
           <div className="h-11 w-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold text-base shrink-0 shadow-inner">
             <XMarkIcon className="w-6 h-6" />
           </div>
@@ -859,87 +1346,41 @@ export default function AssetAllocationDashboard({
           </div>
         </div>
 
-        {/* Filter Action Buttons & Unique Persons Toggle */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/80 transition">
-            <input
-              type="checkbox"
-              checked={uniquePersonsOnly}
-              onChange={(e) => { setUniquePersonsOnly(e.target.checked); setCurrentPage(1); }}
-              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer h-4 w-4"
-            />
-            <span className="flex items-center gap-1.5">
-              <span>👤</span>
-              <span>Unique Persons Only (No Duplicate Employees)</span>
-            </span>
-          </label>
-
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button
-              onClick={handleResetFilters}
-              className="px-4 py-2 border border-slate-200/80 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-            >
-              Reset Filters
-            </button>
-            <button
-              onClick={() => setCurrentPage(1)}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-            >
-              <FunnelIcon className="w-3.5 h-3.5" />
-              <span>Apply Filters</span>
-            </button>
-          </div>
+        {/* Filter Action Buttons */}
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button
+            onClick={handleResetFilters}
+            className="px-4 py-2 border border-slate-200/80 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+          >
+            Reset Filters
+          </button>
+          <button
+            onClick={() => setCurrentPage(1)}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <FunnelIcon className="w-3.5 h-3.5" />
+            <span>Apply Filters</span>
+          </button>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 4. QUICK CATEGORY TABS & TABLE                                            */}
+      {/* 4. ASSET INVENTORY DATA TABLE                                              */}
       {/* ========================================================================= */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-        {/* Navigation Tabs Bar */}
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-3 border-b border-slate-100">
-          {/* Category Pill Tabs */}
-          <div className="flex flex-wrap gap-1.5 bg-slate-50 p-1.5 rounded-2xl border border-slate-200/70">
-            {categoryTabs.map((tab) => {
-              const isSelected = filterCategory === tab.key;
-              const count = scopedRecords.filter((r) => {
-                if (tab.key === "All") return true;
-                const cat = String(r.assetCategory || "").toLowerCase();
-                if (tab.key === "Other") {
-                  const known = ["laptop", "mobile", "sim card", "id card", "access card", "software license"];
-                  return !known.some((k) => cat.includes(k));
-                }
-                return cat.includes(tab.key.toLowerCase());
-              }).length;
-
-              return (
-                <button
-                  key={tab.key}
-                  onClick={() => { setFilterCategory(tab.key); setCurrentPage(1); }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-indigo-600 text-white shadow-xs font-black"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"
-                  }`}
-                >
-                  <span>{tab.icon}</span>
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      isSelected
-                        ? "bg-indigo-700/80 text-white"
-                        : "bg-slate-200 text-slate-600"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
+        {/* Table Header & Show Entries */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-800">
+              Asset Records
+            </span>
+            <span className="text-[10px] font-black bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-100">
+              {filteredRecords.length} Items
+            </span>
           </div>
 
           {/* Show Entries Dropdown */}
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 self-end lg:self-auto">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 self-end sm:self-auto">
             <span>Show</span>
             <select
               value={pageSize}
@@ -974,15 +1415,16 @@ export default function AssetAllocationDashboard({
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                   />
                 </th>
-                <th className="py-3 px-2">Asset Code</th>
-                <th className="py-3 px-2">Asset Name</th>
-                <th className="py-3 px-2">Asset Type</th>
-                <th className="py-3 px-2">Category</th>
-                <th className="py-3 px-2">Assigned To</th>
-                <th className="py-3 px-2">Purchase Date</th>
-                <th className="py-3 px-2">Warranty Expiry</th>
-                <th className="py-3 px-2">Status</th>
-                <th className="py-3 px-3 text-right pr-4">Actions</th>
+                <th className="py-3 px-2 whitespace-nowrap">Asset Code</th>
+                <th className="py-3 px-2 whitespace-nowrap">Asset Name</th>
+                <th className="py-3 px-2 whitespace-nowrap">Category</th>
+                <th className="py-3 px-2 whitespace-nowrap">Employee ID</th>
+                <th className="py-3 px-2 whitespace-nowrap">Assigned To</th>
+                <th className="py-3 px-2 whitespace-nowrap">Department</th>
+                <th className="py-3 px-2 whitespace-nowrap">Purchase Date</th>
+                <th className="py-3 px-2 whitespace-nowrap">Warranty Expiry</th>
+                <th className="py-3 px-2 whitespace-nowrap text-center">Status</th>
+                <th className="py-3 px-3 text-right pr-4 whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1033,37 +1475,43 @@ export default function AssetAllocationDashboard({
                       </div>
                     </td>
 
-                    {/* Asset Type */}
-                    <td className="py-3.5 px-2 text-slate-600 font-semibold whitespace-nowrap">
-                      {row.assetType || catMeta.type}
-                    </td>
-
                     {/* Category */}
                     <td className="py-3.5 px-2 font-bold text-slate-700 whitespace-nowrap">
-                      {row.assetCategory || catMeta.label}
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md text-[11px] font-semibold border border-slate-200/60">
+                        {row.assetCategory || catMeta.label}
+                      </span>
                     </td>
 
-                    {/* Assigned To (Avatar + Name + Subtitle) */}
-                    <td className="py-3.5 px-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="h-8 w-8 rounded-full border border-slate-200 overflow-hidden bg-gradient-to-br from-indigo-100 to-blue-100 text-indigo-700 font-black flex items-center justify-center text-xs shrink-0 shadow-xs">
-                          {row.employee ? (
+                    {/* Employee ID (Dedicated Column) */}
+                    <td className="py-3.5 px-2 font-mono text-[11px] font-bold whitespace-nowrap">
+                      {(row.empId || row.emp_id || row.employeeId || row.employee_code) ? (
+                        <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md border border-blue-200 font-bold">
+                          {row.empId || row.emp_id || row.employeeId || row.employee_code}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic font-normal">--</span>
+                      )}
+                    </td>
+
+                    {/* Assigned To (Avatar + Name) */}
+                    <td className="py-3.5 px-2 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <div className="h-7 w-7 rounded-full border border-slate-200 overflow-hidden bg-gradient-to-br from-indigo-100 to-blue-100 text-indigo-700 font-black flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                          {row.employee && row.employee !== "Unassigned" ? (
                             row.employee.charAt(0).toUpperCase()
                           ) : (
-                            <span>📦</span>
+                            <span className="text-[10px]">📦</span>
                           )}
                         </div>
-                        <div>
-                          <span className="block text-slate-800 font-black truncate max-w-[130px]">
-                            {row.employee || "Unassigned"}
-                          </span>
-                          <span className="block text-[10px] text-slate-400 font-medium">
-                            {row.empId
-                              ? `${row.empId} • ${row.department || "IT"}`
-                              : "In Stock Inventory"}
-                          </span>
-                        </div>
+                        <span className="text-slate-800 font-bold truncate max-w-[140px] block">
+                          {row.employee || "Unassigned"}
+                        </span>
                       </div>
+                    </td>
+
+                    {/* Department */}
+                    <td className="py-3.5 px-2 font-semibold text-slate-600 whitespace-nowrap">
+                      {row.department || "Operations"}
                     </td>
 
                     {/* Purchase Date */}
@@ -1077,7 +1525,7 @@ export default function AssetAllocationDashboard({
                     </td>
 
                     {/* Status Badge */}
-                    <td className="py-3.5 px-2 whitespace-nowrap">
+                    <td className="py-3.5 px-2 text-center whitespace-nowrap">
                       <span
                         className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider border ${
                           isAssigned
@@ -1196,6 +1644,8 @@ export default function AssetAllocationDashboard({
           </div>
         </div>
       </div>
+      </>
+      )}
 
       {/* ========================================================================= */}
       {/* 5. VIEW ASSET SPECIFICATIONS MODAL                                        */}

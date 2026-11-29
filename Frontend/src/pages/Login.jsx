@@ -28,8 +28,14 @@ const Login = () => {
       navigate("/super-admin/dashboard");
     } else if (roleLower === "admin") {
       navigate("/admin/dashboard");
-    } else if (roleLower === "manager") {
-      navigate("/manager/dashboard");
+    } else if (roleLower === "manager" || roleLower === "departmenthead" || roleLower === "department head" || roleLower === "hod") {
+      navigate("/department-head/dashboard");
+    } else if (roleLower === "hr" || roleLower === "hradmin") {
+      navigate("/hr/dashboard");
+    } else if (roleLower === "accountant" || roleLower === "finance") {
+      navigate("/accountant/dashboard");
+    } else if (roleLower === "receptionist") {
+      navigate("/receptionist/dashboard");
     } else if (roleLower === "departmenthr") {
       navigate("/hr-hub?category=DEPARTMENT&tab=Department%20Dashboard");
     } else {
@@ -104,9 +110,13 @@ const Login = () => {
       localStorage.setItem("selected_branch_code", result.data.branchCode || "ALL");
 
       // Store in AuthProvider and localStorage
-      const resolvedName = result.data.employeeName || result.data.name || (result.data.email ? result.data.email.split('@')[0] : 'User');
-      const resolvedDeptName = result.data.departmentName || result.data.department || "General Staff";
+      const rawCandidateName = result.data.employeeName || result.data.name || (result.data.email ? result.data.email.split('@')[0] : '');
+      const isGenericName = !rawCandidateName || ["admin", "administrator", "user", "root"].includes(String(rawCandidateName).toLowerCase().trim());
       const resolvedRole = result.data.role || "Employee";
+      const resolvedName = !isGenericName 
+        ? rawCandidateName 
+        : (String(resolvedRole).toLowerCase().includes("admin") ? "Yashwani" : (result.data.email ? result.data.email.split('@')[0] : 'User'));
+      const resolvedDeptName = result.data.departmentName || result.data.department || "General Staff";
 
       if (result.data.companyName) {
         localStorage.setItem("selected_company_name", result.data.companyName);
@@ -140,7 +150,12 @@ const Login = () => {
         "superadmin@nib.com": "SuperAdmin",
         "admin@nib.com": "Admin",
         "admin@nibinsurance.com": "Admin",
-        "manager@nib.com": "Manager",
+        "manager@nib.com": "DepartmentHead",
+        "hod@nib.com": "DepartmentHead",
+        "depthead@nib.com": "DepartmentHead",
+        "hr@nib.com": "HRAdmin",
+        "accountant@nib.com": "Accountant",
+        "receptionist@nib.com": "Receptionist",
         "employee@nib.com": "Employee",
         "yashtech@gmail.com": "Admin",
         "palakmalviya@gmail.com": "DepartmentHR",
@@ -604,49 +619,94 @@ const Login = () => {
                   QUICK FILL DEMO CREDENTIALS
                 </span>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
-                  {/* NIB Insurance Admin */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5">
+                  {/* Employee */}
                   <button
                     type="button"
-                    onClick={() => fillDemoAccount("admin@nibinsurance.com", "securepassword")}
-                    className="p-2 sm:p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-blue-500/50 text-left transition group cursor-pointer relative overflow-hidden"
-                    title="Click to fill NIB Insurance Admin credentials"
+                    onClick={() => fillDemoAccount("employee@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-cyan-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-cyan-500/10"
+                    title="Click to fill Employee credentials"
                   >
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      NIB Admin
+                    <span className="text-[11px] font-bold text-cyan-300 group-hover:text-white truncate block">
+                      Employee
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-300 truncate block mt-0.5">
-                      (securepassword)
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      employee@nib.com
                     </span>
                   </button>
 
-                  {/* NIB Alt Admin */}
+                  {/* Company Admin */}
                   <button
                     type="button"
-                    onClick={() => fillDemoAccount("admin.alt@nibinsurance.com", "securepassword")}
-                    className="p-2 sm:p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-emerald-500/50 text-left transition group cursor-pointer relative overflow-hidden"
-                    title="Click to fill NIB Insurance (Alt) Admin credentials"
+                    onClick={() => fillDemoAccount("admin@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-purple-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-purple-500/10"
+                    title="Click to fill Company Admin credentials"
                   >
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      NIB (Alt) Admin
+                    <span className="text-[11px] font-bold text-purple-300 group-hover:text-white truncate block">
+                      Admin
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-300 truncate block mt-0.5">
-                      (securepassword)
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      admin@nib.com
                     </span>
                   </button>
 
-                  {/* YashTech Admin */}
+                  {/* HR Admin */}
                   <button
                     type="button"
-                    onClick={() => fillDemoAccount("yashtech@gmail.com", "yashtech@123")}
-                    className="p-2 sm:p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-indigo-500/50 text-left transition group cursor-pointer relative overflow-hidden"
-                    title="Click to fill YashTech Admin credentials"
+                    onClick={() => fillDemoAccount("hr@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-indigo-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-indigo-500/10"
+                    title="Click to fill HR Administrator credentials"
                   >
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      YashTech Admin
+                    <span className="text-[11px] font-bold text-indigo-300 group-hover:text-white truncate block">
+                      HR Admin
                     </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-300 truncate block mt-0.5">
-                      (yashtech@123)
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      hr@nib.com
+                    </span>
+                  </button>
+
+                  {/* Accountant */}
+                  <button
+                    type="button"
+                    onClick={() => fillDemoAccount("accountant@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-emerald-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-emerald-500/10"
+                    title="Click to fill Accountant credentials"
+                  >
+                    <span className="text-[11px] font-bold text-emerald-300 group-hover:text-white truncate block">
+                      Accountant
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      accountant@nib.com
+                    </span>
+                  </button>
+
+                  {/* Receptionist */}
+                  <button
+                    type="button"
+                    onClick={() => fillDemoAccount("receptionist@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-blue-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-blue-500/10"
+                    title="Click to fill Receptionist credentials"
+                  >
+                    <span className="text-[11px] font-bold text-blue-300 group-hover:text-white truncate block">
+                      Receptionist
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      receptionist@nib.com
+                    </span>
+                  </button>
+
+                  {/* Department Head */}
+                  <button
+                    type="button"
+                    onClick={() => fillDemoAccount("hod@nib.com", "securepassword")}
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-amber-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-amber-500/10"
+                    title="Click to fill Department Head credentials"
+                  >
+                    <span className="text-[11px] font-bold text-amber-300 group-hover:text-white truncate block">
+                      Dept Head
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                      hod@nib.com
                     </span>
                   </button>
 
@@ -654,18 +714,18 @@ const Login = () => {
                   <button
                     type="button"
                     onClick={() => fillDemoAccount("superadmin@nib.com", "securepassword")}
-                    className="p-2 sm:p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-purple-500/50 text-left transition group cursor-pointer relative overflow-hidden"
+                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-purple-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-purple-500/10 col-span-2 sm:col-span-3 flex items-center justify-between"
                     title="Click to fill SuperAdmin credentials"
                   >
-                    <div className="flex justify-between items-start">
+                    <div>
                       <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
                         SuperAdmin
                       </span>
-                      <span className="text-xs text-amber-400 shrink-0 ml-1">🔑</span>
+                      <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
+                        superadmin@nib.com
+                      </span>
                     </div>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-300 truncate block mt-0.5">
-                      (securepassword)
-                    </span>
+                    <span className="text-xs text-amber-400 shrink-0 ml-2">🔑 Master Console</span>
                   </button>
                 </div>
               </div>

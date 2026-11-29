@@ -47,6 +47,10 @@ router.get('/experience-letters', exitController.getExperienceLetters);
 router.post('/experience-letters/:id/generate', exitController.generateExperienceLetter);
 router.get('/experience-letters/:id/download', exitController.downloadExperienceLetter);
 
+// Termination Letters
+router.get('/termination-letters', exitController.getTerminationLetters);
+router.post('/termination-letters', exitController.createTerminationLetter);
+
 // History
 router.get('/history', exitController.getExitHistory);
 

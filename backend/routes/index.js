@@ -13,6 +13,10 @@ const tableRoutes = require('./table.routes');
 const superAdminRoutes = require('./superadmin.routes');
 const documentRoutes = require('./document.routes');
 const exitRoutes = require('./exit.routes');
+const receptionRoutes = require('./reception.routes');
+const accountantRoutes = require('./accountant.routes');
+const hrRoutes = require('./hr.routes');
+const departmentHeadRoutes = require('./department_head.routes');
 
 const router = express.Router();
 
@@ -29,5 +33,10 @@ router.use('/super-admin', superAdminRoutes);
 router.use('/documents', documentRoutes);
 router.use('/employee/documents', documentRoutes);
 router.use('/exit', exitRoutes);
+router.use('/reception', receptionRoutes);
+router.use('/accountant', accountantRoutes);
+router.use('/hr', hrRoutes);
+router.use('/department-head', departmentHeadRoutes);
+router.use('/manager', departmentHeadRoutes);
 
 module.exports = router;

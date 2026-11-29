@@ -1,4 +1,4 @@
-// backend/server.js - Reload trigger 2026-10-17-qr-attendance-all
+// backend/server.js - Reload trigger 2026-11-26-ticket-management-module
 const app = require('./app');
 const { sequelize, connectDB } = require('./config/database');
 require('./utils/companyFolderScaffolder');
@@ -204,6 +204,24 @@ const startServer = async () => {
     // 3. Seed default database records (Roles, Branches, Departments, Users, Profiles)
     const { seedTenantDB } = require('./config/dbSeeder');
     await seedTenantDB(sequelize);
+
+    // 3.1 Provision Enterprise HR, Accountant, and Receptionist roles, tables, and workflows
+    try {
+      const { runEnterpriseMigrations } = require('./migrations/enterprise_dashboards_schema');
+      await runEnterpriseMigrations();
+      logger.info('Enterprise HR, Accountant & Receptionist roles and schemas successfully provisioned.');
+    } catch (migErr) {
+      logger.warn('[Enterprise Provision Warning] ' + migErr.message);
+    }
+
+    // 3.2 Provision Hierarchy-based Ticket Management schemas and categories across all tenants
+    try {
+      const { runTicketHierarchyMigrations } = require('./migrations/ticket_hierarchy_schema');
+      await runTicketHierarchyMigrations();
+      logger.info('Hierarchy-based Ticket Management schemas & categories provisioned.');
+    } catch (tktMigErr) {
+      logger.warn('[Ticket Migration Warning] ' + tktMigErr.message);
+    }
 
     // 4. Purge default ADMIN / Administration department from all user databases
     try {
@@ -492,4 +510,4 @@ const startDatabaseVSCodeSync = () => {
 };
 
 startServer();
-// Trigger restart now
+// Trigger restart - timestamp: 2026-11-20T13:42:00

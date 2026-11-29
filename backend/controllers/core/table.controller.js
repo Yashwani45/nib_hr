@@ -317,6 +317,42 @@ const provisionLeaveTables = async (tenantDb) => {
     if (!lrCols.includes('approval_date')) {
       await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `approval_date` VARCHAR(255) NULL").catch(() => {});
     }
+    if (!lrCols.includes('department')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `department` VARCHAR(255) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('approvalstage')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `approvalStage` VARCHAR(100) NULL DEFAULT 'Department Head'").catch(() => {});
+    }
+    if (!lrCols.includes('deptheadstatus')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `deptHeadStatus` VARCHAR(50) NULL DEFAULT 'Pending'").catch(() => {});
+    }
+    if (!lrCols.includes('deptheadapprovedby')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `deptHeadApprovedBy` VARCHAR(255) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('deptheadapprovaldate')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `deptHeadApprovalDate` VARCHAR(50) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('deptheadremarks')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `deptHeadRemarks` TEXT NULL").catch(() => {});
+    }
+    if (!lrCols.includes('hrstatus')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `hrStatus` VARCHAR(50) NULL DEFAULT 'Pending'").catch(() => {});
+    }
+    if (!lrCols.includes('hrapprovedby')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `hrApprovedBy` VARCHAR(255) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('hrapprovaldate')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `hrApprovalDate` VARCHAR(50) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('hrremarks')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `hrRemarks` TEXT NULL").catch(() => {});
+    }
+    if (!lrCols.includes('rejectedby')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `rejectedBy` VARCHAR(255) NULL").catch(() => {});
+    }
+    if (!lrCols.includes('branch')) {
+      await tenantDb.query("ALTER TABLE `leave_requests` ADD COLUMN `branch` VARCHAR(255) NULL").catch(() => {});
+    }
 
     // 2. Create or alter holidays
     await tenantDb.query(`
@@ -1708,6 +1744,8 @@ const ALLOWED_TABLES = [
   'learning_dashboards',
   'performance',
   'payroll_process',
+  'payroll_record',
+  'payroll_records',
   'payslip',
   'payslips',
   'loan_management',
@@ -1746,7 +1784,78 @@ const ALLOWED_TABLES = [
   'documents',
   'salary_structures',
   'helpdesk',
-  'notifications'
+  'notifications',
+  'visitors',
+  'visitor',
+  'visitor_approvals',
+  'visitor_approval',
+  'visitor_passes',
+  'visitor_pass',
+  'meeting_rooms',
+  'meeting_room',
+  'meetings',
+  'meeting',
+  'call_logs',
+  'call_log',
+  'enquiries',
+  'enquiry',
+  'courier_records',
+  'courier',
+  'couriers',
+  'salary_payments',
+  'salary_payment',
+  'pf_contributions',
+  'reimbursements',
+  'reimbursement',
+  'user_role_assignments',
+  'user_branch_assignments',
+  'employee_reporting_relations',
+  'approval_workflows',
+  'approval_actions',
+  'payroll_runs',
+  'payroll_run',
+  'employee_loans',
+  'employee_loan',
+  'loans',
+  'loan',
+  'loan_management',
+  'loan_repayments',
+  'loan_emi_schedules',
+  'payroll_batches',
+  'payroll_batch_items',
+  'payroll_payments',
+  'payroll_payment_items',
+  'payroll_records',
+  'payroll_deductions',
+  'payroll_earnings',
+  'payroll_items',
+  'salary_components',
+  'employee_salary_structures',
+  'employee_salary_assignments',
+  'employee_bank_accounts',
+  'company_bank_accounts',
+  'bank_transactions',
+  'attendance_payroll_summaries',
+  'attendance_payroll_summary_items',
+  'expense_categories',
+  'expense_records',
+  'expense_attachments',
+  'expense_approvals',
+  'expense_payments',
+  'inventory_items',
+  'inventory_categories',
+  'inventory_units',
+  'inventory_locations',
+  'stock_receipts',
+  'stock_receipt_items',
+  'stock_issues',
+  'stock_issue_items',
+  'stock_returns',
+  'inventory_stock_movements',
+  'fixed_assets',
+  'asset_categories',
+  'asset_maintenance',
+  'asset_depreciations'
 ];
 
 const TABLE_NAME_MAP = {
@@ -1837,7 +1946,34 @@ const TABLE_NAME_MAP = {
   'competencies': 'competencies',
   'skills': 'skills',
   'goal_categories': 'goal_categories',
-  'performance_improvement_plans': 'performance_improvement_plans'
+  'performance_improvement_plans': 'performance_improvement_plans',
+  'visitor': 'visitors',
+  'visitors': 'visitors',
+  'visitor_approval': 'visitor_approvals',
+  'visitor_approvals': 'visitor_approvals',
+  'visitor_pass': 'visitor_passes',
+  'visitor_passes': 'visitor_passes',
+  'meeting_room': 'meeting_rooms',
+  'meeting_rooms': 'meeting_rooms',
+  'meeting': 'meetings',
+  'meetings': 'meetings',
+  'call_log': 'call_logs',
+  'call_logs': 'call_logs',
+  'enquiry': 'enquiries',
+  'enquiries': 'enquiries',
+  'courier': 'courier_records',
+  'couriers': 'courier_records',
+  'courier_records': 'courier_records',
+  'salary_payment': 'salary_payments',
+  'salary_payments': 'salary_payments',
+  'pf_contributions': 'pf_contributions',
+  'reimbursement': 'reimbursements',
+  'reimbursements': 'reimbursements',
+  'user_role_assignments': 'user_role_assignments',
+  'user_branch_assignments': 'user_branch_assignments',
+  'employee_reporting_relations': 'employee_reporting_relations',
+  'approval_workflows': 'approval_workflows',
+  'approval_actions': 'approval_actions'
 };
 
 const validateTableName = (tableName) => {
@@ -1966,6 +2102,45 @@ const getTableData = asyncHandler(async (req, res) => {
 
   if (tableName === 'payroll_process') {
     await provisionPayrollTables(req.tenantDb);
+  }
+
+  if (tableName === 'payroll_runs') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`payroll_runs\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`run_code\` VARCHAR(255) NULL,
+        \`payroll_month\` VARCHAR(255) NULL,
+        \`total_employees\` INT NULL DEFAULT 0,
+        \`total_gross\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_deductions\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_net\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Calculated',
+        \`is_locked\` TINYINT(1) NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
+  }
+
+  if (tableName === 'employee_loans') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`employee_loans\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`loan_code\` VARCHAR(255) NULL,
+        \`employee_id\` VARCHAR(255) NULL,
+        \`employee_name\` VARCHAR(255) NULL,
+        \`principal_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`monthly_emi\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`tenure_months\` INT NULL DEFAULT 12,
+        \`recovered_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`remaining_balance\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
   }
 
   const recruitmentTables = ['job_postings', 'job_posting', 'interviews', 'offer_letters', 'onboarding_tasks', 'joining_records'];
@@ -2102,7 +2277,8 @@ const getTableData = asyncHandler(async (req, res) => {
       'bonus_master', 'bonus_masters',
       'shift_master', 'shifts',
       'roles', 'permissions',
-      'org_attendance_configs', 'org_attendance_methods'
+      'org_attendance_configs', 'org_attendance_methods',
+      'asset_allocation', 'asset_allocations', 'assets', 'asset_returns', 'inventory'
     ];
 
     if (!sharedCompanyTables.includes(tableName)) {
@@ -2249,10 +2425,34 @@ const getTableData = asyncHandler(async (req, res) => {
         const emailVal = r.email || r.company_email || r.companyEmail || r.personal_email || r.personalEmail || '';
         return emailVal.toLowerCase().trim() === req.user.email.toLowerCase().trim();
       });
+    } else if (userRoleStr === 'receptionist') {
+      // Receptionist can view directory records, but sensitive financial and confidential fields MUST be masked
+      rows = rows.map(r => {
+        const safe = { ...r };
+        delete safe.basicSalary;
+        delete safe.grossSalary;
+        delete safe.ctc;
+        delete safe.bankName;
+        delete safe.accountHolderName;
+        delete safe.accountNumber;
+        delete safe.ifscCode;
+        delete safe.upiId;
+        delete safe.pfApplicable;
+        delete safe.esiApplicable;
+        delete safe.profile_data;
+        return safe;
+      });
     }
   }
 
-  const payrollTables = ['payroll_process', 'payslips', 'loan_management', 'esi_management', 'professional_tax', 'salary_structure'];
+  const payrollTables = ['payroll_process', 'payslips', 'loan_management', 'esi_management', 'professional_tax', 'salary_structure', 'salary_payments', 'pf_contributions', 'reimbursements'];
+  if (payrollTables.includes(tableName)) {
+    const userRoleStr = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().trim();
+    if (userRoleStr === 'receptionist') {
+      rows = [];
+    }
+  }
+
   if (tableName === 'daily_attendance' || tableName === 'attendance_regularization' || tableName === 'biometric_logs' || tableName === 'asset_allocation' || payrollTables.includes(tableName)) {
     const userRoleStr = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().trim();
     if (userRoleStr === 'employee' && req.query.all !== 'true' && req.query.scope !== 'all') {
@@ -2288,7 +2488,15 @@ const getTableData = asyncHandler(async (req, res) => {
 
   if (tableName === 'documents') {
     const userRoleStr = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().trim();
-    if (userRoleStr === 'employee') {
+    if (userRoleStr === 'receptionist') {
+      rows = [];
+    } else if (userRoleStr === 'accountant' || userRoleStr === 'finance') {
+      // Accountant cannot access confidential HR employee documents, appointment letters, medical records, or PIPs
+      rows = rows.filter(r => {
+        const cat = String(r.category || r.docType || r.title || '').toLowerCase();
+        return cat.includes('finance') || cat.includes('tax') || cat.includes('salary') || cat.includes('payslip') || cat.includes('bank');
+      });
+    } else if (userRoleStr === 'employee') {
       const [empRecord] = await req.tenantDb.query(
         "SELECT * FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? OR id = ? LIMIT 1",
         { replacements: [req.user.email.toLowerCase().trim(), req.user.email.toLowerCase().trim(), req.user.id || ''], type: require('sequelize').QueryTypes.SELECT }
@@ -3206,6 +3414,45 @@ const createTableRecord = asyncHandler(async (req, res) => {
     await provisionPayrollTables(req.tenantDb);
   }
 
+  if (tableName === 'payroll_runs') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`payroll_runs\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`run_code\` VARCHAR(255) NULL,
+        \`payroll_month\` VARCHAR(255) NULL,
+        \`total_employees\` INT NULL DEFAULT 0,
+        \`total_gross\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_deductions\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_net\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Calculated',
+        \`is_locked\` TINYINT(1) NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
+  }
+
+  if (tableName === 'employee_loans') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`employee_loans\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`loan_code\` VARCHAR(255) NULL,
+        \`employee_id\` VARCHAR(255) NULL,
+        \`employee_name\` VARCHAR(255) NULL,
+        \`principal_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`monthly_emi\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`tenure_months\` INT NULL DEFAULT 12,
+        \`recovered_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`remaining_balance\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
+  }
+
   if (tableName === 'expense_claims') {
     await provisionExpenseTables(req.tenantDb);
     if (!rawData.claim_number) {
@@ -3244,7 +3491,26 @@ const createTableRecord = asyncHandler(async (req, res) => {
         rawData.reqId = `LRQ-${Math.floor(100000 + Math.random() * 900000)}`;
       }
       if (!rawData.status) {
-        rawData.status = 'PENDING';
+        rawData.status = 'Pending Dept Head Approval';
+      }
+      if (!rawData.approvalStage) {
+        rawData.approvalStage = 'Department Head';
+      }
+      if (!rawData.deptHeadStatus) {
+        rawData.deptHeadStatus = 'Pending';
+      }
+      if (!rawData.hrStatus) {
+        rawData.hrStatus = 'Pending';
+      }
+      if (!rawData.department && (rawData.employeeId || rawData.employee_id || rawData.empName)) {
+        const empSearch = rawData.employeeId || rawData.employee_id || rawData.empName;
+        const [empRow] = await req.tenantDb.query(
+          "SELECT department FROM `employees` WHERE id = ? OR employeeCode = ? OR employeeId = ? OR CONCAT(COALESCE(firstName, ''), ' ', COALESCE(lastName, '')) = ? OR employee_name = ? LIMIT 1",
+          { replacements: [empSearch, empSearch, empSearch, empSearch, empSearch], type: QueryTypes.SELECT }
+        ).catch(() => [null]);
+        if (empRow && empRow.department) {
+          rawData.department = empRow.department;
+        }
       }
     }
   }
@@ -3738,6 +4004,45 @@ const updateTableRecord = asyncHandler(async (req, res) => {
 
   if (tableName === 'payroll_process') {
     await provisionPayrollTables(req.tenantDb);
+  }
+
+  if (tableName === 'payroll_runs') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`payroll_runs\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`run_code\` VARCHAR(255) NULL,
+        \`payroll_month\` VARCHAR(255) NULL,
+        \`total_employees\` INT NULL DEFAULT 0,
+        \`total_gross\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_deductions\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`total_net\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Calculated',
+        \`is_locked\` TINYINT(1) NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
+  }
+
+  if (tableName === 'employee_loans') {
+    await req.tenantDb.query(`
+      CREATE TABLE IF NOT EXISTS \`employee_loans\` (
+        \`id\` CHAR(36) NOT NULL PRIMARY KEY,
+        \`loan_code\` VARCHAR(255) NULL,
+        \`employee_id\` VARCHAR(255) NULL,
+        \`employee_name\` VARCHAR(255) NULL,
+        \`principal_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`monthly_emi\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`tenure_months\` INT NULL DEFAULT 12,
+        \`recovered_amount\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`remaining_balance\` DECIMAL(15,2) NULL DEFAULT 0,
+        \`status\` VARCHAR(50) NULL DEFAULT 'Active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        \`deleted_at\` TIMESTAMP NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `).catch(() => {});
   }
 
   if (tableName === 'expense_claims') {

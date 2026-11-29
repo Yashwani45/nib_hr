@@ -20,7 +20,7 @@ import {
   BriefcaseIcon
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../auth/AuthProvider";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import technoLogo from "../assets/shortlogo1.png";
 import { getTableData, deleteTableRecord, updateTableRecord, createTableRecord, invalidateTableCache } from "../services/hrApi";
 
@@ -29,6 +29,7 @@ const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000";
 const Navbar = ({ isOpen, setIsOpen }) => {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Dropdown visibility states
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -163,15 +164,20 @@ const Navbar = ({ isOpen, setIsOpen }) => {
     }
   }, [user, isEmployee]);
 
-  // Load tenants list dynamically from backend without fake hardcoded fallbacks
+  // Load tenants list dynamically from backend for Super Admin
   const loadTenants = () => {
     const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!token || !isSuperAdminUser) return;
 
     fetch(`${API_BASE}/api/super-admin/tenants`, {
       headers: { "Authorization": `Bearer ${token}` }
     })
-    .then(r => r.json())
+    .then(r => {
+      if (r.status === 401 || r.status === 403) {
+        return { success: false, data: [] };
+      }
+      return r.json();
+    })
     .then(res => {
       if (res && res.success && Array.isArray(res.data)) {
         setAllTenants(res.data);
@@ -185,10 +191,12 @@ const Navbar = ({ isOpen, setIsOpen }) => {
   };
 
   useEffect(() => {
-    loadTenants();
-    window.addEventListener("companies_updated", loadTenants);
-    return () => window.removeEventListener("companies_updated", loadTenants);
-  }, []);
+    if (isSuperAdminUser) {
+      loadTenants();
+      window.addEventListener("companies_updated", loadTenants);
+      return () => window.removeEventListener("companies_updated", loadTenants);
+    }
+  }, [isSuperAdminUser]);
 
   // Load branches dynamically from active company tenant database
   const loadBranches = async () => {
@@ -604,20 +612,26 @@ const Navbar = ({ isOpen, setIsOpen }) => {
     const rawRole = typeof user?.role === "object" ? user?.role?.name : (user?.role || "");
     const email = String(user?.email || "").toLowerCase();
 
+    const isGeneric = (val) => {
+      if (!val) return true;
+      const s = String(val).trim().toLowerCase();
+      return s === "admin" || s === "administrator" || s === "user" || s === "employee" || s === "department hr" || s === "superadmin" || s === "super admin";
+    };
+
     // 1. Prioritize user's actual personal name
-    if (user?.firstName) {
+    if (user?.firstName && !isGeneric(user.firstName)) {
       return `${user.firstName} ${user.lastName || ''}`.trim();
     }
-    if (user?.employeeName && user.employeeName !== "Employee" && user.employeeName !== "Department HR" && user.employeeName !== "Admin") {
+    if (user?.employeeName && !isGeneric(user.employeeName)) {
       return user.employeeName;
     }
-    if (user?.name && user.name !== "Employee" && user.name !== "Department HR" && user.name !== user?.departmentName && user.name !== "Admin") {
+    if (user?.name && !isGeneric(user.name)) {
       return user.name;
     }
 
     // 2. Department HR fallback
     if (rawRole === "DepartmentHR") {
-      if (user?.departmentName && user.departmentName !== "Employee") {
+      if (user?.departmentName && !isGeneric(user.departmentName)) {
         return `${user.departmentName} HR`;
       }
       return "Department HR";
@@ -625,14 +639,14 @@ const Navbar = ({ isOpen, setIsOpen }) => {
 
     // 3. Admin & SuperAdmin fallback
     if (rawRole === "Admin" || email.includes("admin")) {
-      return "Rahul Sharma";
+      return "Yashwani";
     }
     if (rawRole === "SuperAdmin") {
       return "Super Admin";
     }
 
-    if (user?.email) return user.email.split("@")[0];
-    return "Staff Member";
+    if (user?.email && !isGeneric(user.email.split("@")[0])) return user.email.split("@")[0];
+    return "Yashwani";
   }, [user]);
 
   const initials = useMemo(() => {
@@ -678,7 +692,15 @@ const Navbar = ({ isOpen, setIsOpen }) => {
           </span>
           <input
             type="text"
-            placeholder="Search settings, employees, policies, reports..."
+            placeholder={
+              location.pathname.startsWith("/hr")
+                ? "Search employees..."
+                : location.pathname.startsWith("/accountant")
+                ? "Search transactions..."
+                : location.pathname.startsWith("/receptionist")
+                ? "Search visitors..."
+                : "Search employees, departments, branches..."
+            }
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 navigate(`/hr-hub?tab=Employee%20Dashboard&category=EMPLOYEE_MGMT`);
@@ -1184,53 +1206,62 @@ const Navbar = ({ isOpen, setIsOpen }) => {
             <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs uppercase select-none">
               {initials}
             </div>
-            <div className="hidden sm:flex flex-col text-left leading-tight justify-center">
+            <div className="hidden sm:flex items-center text-left leading-tight justify-center">
               <span className="text-xs font-extrabold text-gray-800 capitalize truncate max-w-[180px]">
                 {userName}
               </span>
-              {!isAdmin && !isSuperAdminUser && (
-                <div className="flex items-center gap-1 text-[10px] truncate max-w-[180px]">
-                  {currentDepartment && currentDepartment !== "Administration" ? (
-                    <>
-                      <span className="font-bold text-indigo-600 truncate">{currentDepartment}</span>
-                      <span className="text-gray-400 font-medium shrink-0">• {userRole}</span>
-                    </>
-                  ) : (
-                    <span className="font-semibold text-gray-400 truncate">{userRole}</span>
-                  )}
-                </div>
-              )}
             </div>
             <ChevronDownIcon className="w-3.5 h-3.5 text-gray-400 hidden sm:block" />
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-100 rounded-xl shadow-lg py-2 z-30 font-sans">
-              <div className="px-4 py-2 border-b border-slate-100 mb-1">
-                <p className="text-xs font-black text-slate-800 truncate">{userName}</p>
-                <p className="text-[11px] text-slate-400 truncate font-medium">{user?.email}</p>
-                {currentDepartment && !isAdmin && !isSuperAdminUser && currentDepartment !== "Administration" && (
-                  <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
-                    <BriefcaseIcon className="w-3 h-3 text-indigo-500 shrink-0" />
-                    <span className="truncate">Department: {currentDepartment}</span>
+            <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-100 rounded-2xl shadow-xl py-2 z-30 font-sans">
+              <div className="px-4 py-3 border-b border-slate-100 mb-1">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="w-10 h-10 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-xs uppercase select-none shrink-0">
+                    {initials}
                   </div>
-                )}
-                {employeeAssignedBranch && (
-                  <div className="mt-1 flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-md">
-                    <MapPinIcon className="w-3 h-3 text-emerald-500 shrink-0" />
-                    <span className="truncate">Branch: {employeeAssignedBranch}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-slate-800 truncate">{userName}</p>
+                    <p className="text-[11px] text-blue-600 font-bold truncate">
+                      {currentDepartment && currentDepartment !== "Administration" ? `${currentDepartment} • ${userRole}` : userRole}
+                    </p>
+                    <p className="text-[10px] text-slate-400 truncate font-medium">{user?.email}</p>
                   </div>
-                )}
+                </div>
+
+                {/* Additional user details revealed on click */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-100 text-[11px]">
+                  {userRole && (
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>Role:</span>
+                      <strong className="text-slate-800 font-semibold">{userRole}</strong>
+                    </div>
+                  )}
+                  {currentDepartment && (
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>Department:</span>
+                      <strong className="text-slate-800 font-semibold">{currentDepartment}</strong>
+                    </div>
+                  )}
+                  {(employeeAssignedBranch || selectedBranchName) && (
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>Branch:</span>
+                      <strong className="text-slate-800 font-semibold">{employeeAssignedBranch || selectedBranchName}</strong>
+                    </div>
+                  )}
+                  {(user?.employeeId || user?.employee?.employee_id) && (
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span>Employee ID:</span>
+                      <strong className="text-slate-800 font-mono font-semibold">{user?.employeeId || user?.employee?.employee_id}</strong>
+                    </div>
+                  )}
+                </div>
               </div>
-              <button
-                onClick={() => handleMenuItemClick("Employee Profile")}
-                className="w-full text-left px-4 py-2 text-xs font-bold text-gray-700 hover:bg-slate-50 transition cursor-pointer"
-              >
-                My Profile
-              </button>
+
               <button
                 onClick={() => handleMenuItemClick("Preferences")}
-                className="w-full text-left px-4 py-2 text-xs font-bold text-gray-700 hover:bg-slate-50 transition cursor-pointer"
+                className="w-full text-left px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-slate-50 transition cursor-pointer"
               >
                 Preferences & Security
               </button>

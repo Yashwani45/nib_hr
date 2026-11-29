@@ -24,7 +24,10 @@ import {
   ExclamationTriangleIcon,
   ArrowsRightLeftIcon,
   EyeIcon,
-  CurrencyRupeeIcon
+  CurrencyRupeeIcon,
+  SparklesIcon,
+  CubeIcon,
+  LockClosedIcon
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarIconSolid } from "@heroicons/react/24/solid";
 import { useNavigate } from "react-router-dom";
@@ -33,6 +36,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { getTableData, apiFetch, invalidateTableCache } from "../services/hrApi";
 import DepartmentDashboard from "../components/Department/DepartmentDashboard";
 import EmployeeQrScannerModal from "../components/Attendance/EmployeeQrScannerModal";
+import DynamicCalendarMaster from "../components/OperationsAssets/DynamicCalendarMaster";
 
 const AdminDashboard = () => {
   const { user } = useAuth();
@@ -62,11 +66,17 @@ const AdminDashboard = () => {
   const [exits, setExits] = useState([]);
   const [payrollRuns, setPayrollRuns] = useState([]);
   const [companies, setCompanies] = useState([]);
+  const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Dynamic Hierarchical Filter States
+  const [selectedBranchScopeId, setSelectedBranchScopeId] = useState(() => localStorage.getItem("selected_branch_id") || "ALL");
+  const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState("ALL");
 
   // UI Interactive States
   const [showEmployeeQrScannerModal, setShowEmployeeQrScannerModal] = useState(false);
   const [showCompanyProfileModal, setShowCompanyProfileModal] = useState(false);
+  const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [approvalsFilter, setApprovalsFilter] = useState("all"); // "all", "leave", "exit"
   const [actionMessage, setActionMessage] = useState({ text: "", type: "" });
   const [processingId, setProcessingId] = useState(null);
@@ -118,7 +128,8 @@ const AdminDashboard = () => {
         reqRes,
         exitRes,
         payrollRes,
-        compRes
+        compRes,
+        assetRes
       ] = await Promise.all([
         getTableData("employees", forceBypass).catch(() => getTableData("employee_profile", forceBypass)).catch(() => []),
         getTableData("employees", forceBypass, "ALL").catch(() => getTableData("employee_profile", forceBypass, "ALL")).catch(() => []),
@@ -129,7 +140,8 @@ const AdminDashboard = () => {
         getTableData("job_requisition", forceBypass).catch(() => []),
         getTableData("exit_requests", forceBypass).catch(() => []),
         getTableData("payroll_record", forceBypass).catch(() => []),
-        getTableData("company", forceBypass).catch(() => [])
+        getTableData("company", forceBypass).catch(() => []),
+        apiFetch("/api/operations/assets?limit=200").catch(() => getTableData("assets", forceBypass)).catch(() => getTableData("asset_allocation", forceBypass)).catch(() => [])
       ]);
 
       // Resolve Current Scope Employees
@@ -195,6 +207,10 @@ const AdminDashboard = () => {
       // Resolve Companies
       setCompanies(Array.isArray(compRes) ? compRes : (compRes?.data || []));
 
+      // Resolve Assets
+      const rawAssets = Array.isArray(assetRes) ? assetRes : (assetRes?.data?.assets || assetRes?.data || []);
+      setAssets(rawAssets);
+
     } catch (err) {
       console.error("Dashboard database load error:", err);
     } finally {
@@ -250,31 +266,175 @@ const AdminDashboard = () => {
   }, []);
 
   const adminDisplayName = useMemo(() => {
-    if (user?.firstName) return user.firstName;
-    if (user?.name) return user.name.split(" ")[0];
-    return "Admin";
-  }, [user]);
+    const isGenericAdmin = (val) => {
+      if (!val) return true;
+      const s = String(val).trim().toLowerCase();
+      return s === "admin" || s === "administrator" || s === "superadmin" || s === "super admin" || s === "user" || s === "root";
+    };
+
+    // 1. Check if user's actual personal name is valid and not generic "admin"
+    if (user?.firstName && !isGenericAdmin(user.firstName)) {
+      return user.firstName;
+    }
+    if (user?.name && !isGenericAdmin(user.name)) {
+      return user.name.split(" ")[0];
+    }
+    if (user?.employeeName && !isGenericAdmin(user.employeeName)) {
+      return user.employeeName.split(" ")[0];
+    }
+
+    // 2. Check matched employee record from database
+    const empList = allCompanyEmployees.length > 0 ? allCompanyEmployees : employees;
+    if (user?.email && empList.length > 0) {
+      const match = empList.find(e => 
+        (e.email && e.email.toLowerCase() === user.email.toLowerCase()) ||
+        (e.officialEmail && e.officialEmail.toLowerCase() === user.email.toLowerCase())
+      );
+      if (match) {
+        const empName = match.firstName || (match.employee_name || match.employeeName || match.name || "").split(" ")[0];
+        if (empName && !isGenericAdmin(empName)) return empName;
+      }
+    }
+
+    // 3. Search for admin in the organization roster
+    const yashwaniEmp = empList.find(e => 
+      (e.employee_name || e.employeeName || "").toLowerCase().includes("yashwani") ||
+      (e.email || "").toLowerCase().includes("yashwani")
+    );
+    if (yashwaniEmp) {
+      return yashwaniEmp.firstName || "Yashwani";
+    }
+
+    // Default enterprise admin name (Never write generic "admin")
+    return "Yashwani";
+  }, [user, allCompanyEmployees, employees]);
+
+  // Sanitize localStorage user name if it was previously set to generic "admin"
+  useEffect(() => {
+    try {
+      const rawUser = localStorage.getItem("user");
+      if (rawUser) {
+        const parsed = JSON.parse(rawUser);
+        const s = String(parsed?.name || "").trim().toLowerCase();
+        if (s === "admin" || s === "administrator" || !parsed?.name) {
+          parsed.name = "Yashwani";
+          parsed.employeeName = "Yashwani";
+          parsed.firstName = "Yashwani";
+          parsed.lastName = "Kushwaha";
+          localStorage.setItem("user", JSON.stringify(parsed));
+        }
+      }
+    } catch (e) {}
+  }, []);
+
+  const formattedCurrentDate = useMemo(() => {
+    return new Date().toLocaleDateString("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+  }, []);
 
   // =========================================================================
-  // 1. TOTAL EMPLOYEES AND DEPARTMENTS
+  // DYNAMIC HIERARCHICAL BRANCH & DEPARTMENT SCOPING
   // =========================================================================
-  const totalEmployeesCount = employees.length;
-  const activeEmployeesCount = employees.filter(e => 
+  const handleBranchScopeChange = (bId) => {
+    setSelectedBranchScopeId(bId);
+    if (bId === "ALL") {
+      localStorage.setItem("selected_branch_id", "ALL");
+      localStorage.setItem("selected_branch_name", "All Branches");
+      localStorage.setItem("selected_branch_code", "ALL");
+      setCurrentBranchScope("All Branches");
+    } else {
+      const bObj = branches.find(b => (b.id || b.branch_code) === bId);
+      const bName = bObj ? (bObj.branchName || bObj.branch_name) : bId;
+      const bCode = bObj ? (bObj.branchCode || bObj.branch_code) : bId;
+      localStorage.setItem("selected_branch_id", bId);
+      localStorage.setItem("selected_branch_name", bName);
+      localStorage.setItem("selected_branch_code", bCode);
+      setCurrentBranchScope(bName);
+    }
+    setSelectedDepartmentFilter("ALL");
+    invalidateTableCache();
+    loadDashboardData(true);
+    window.dispatchEvent(new Event("branch_switched"));
+  };
+
+  const handleResetFilters = () => {
+    handleBranchScopeChange("ALL");
+    setSelectedDepartmentFilter("ALL");
+  };
+
+  // Scoped Departments based on active branch selection
+  const scopedDepartments = useMemo(() => {
+    if (selectedBranchScopeId === "ALL") return departments;
+    return departments.filter(d => {
+      const bId = d.branchId || d.branch_id || d.branch;
+      return bId === selectedBranchScopeId || (d.branch && d.branch.toLowerCase().trim() === currentBranchScope.toLowerCase().trim());
+    });
+  }, [departments, selectedBranchScopeId, currentBranchScope]);
+
+  // Scoped Employees based on active branch & department selection
+  const filteredEmployees = useMemo(() => {
+    let list = employees;
+    if (selectedDepartmentFilter !== "ALL") {
+      list = list.filter(e => {
+        const dId = e.department_id || e.departmentId || e.department;
+        const dName = e.department || "";
+        return dId === selectedDepartmentFilter || dName.toLowerCase().trim() === selectedDepartmentFilter.toLowerCase().trim();
+      });
+    }
+    return list;
+  }, [employees, selectedDepartmentFilter]);
+
+  // Scoped Assets based on active branch selection
+  const scopedAssets = useMemo(() => {
+    if (selectedBranchScopeId === "ALL") return assets;
+    return assets.filter(a => {
+      const bId = a.branch_id || a.branchId || a.branch;
+      return bId === selectedBranchScopeId || (a.branch_name && a.branch_name.toLowerCase().trim() === currentBranchScope.toLowerCase().trim());
+    });
+  }, [assets, selectedBranchScopeId, currentBranchScope]);
+
+  // 12 Core KPI Metrics Calculation
+  const totalEmployeesCount = filteredEmployees.length;
+  const activeEmployeesCount = filteredEmployees.filter(e => 
     (e.status || e.employeeStatus || "Active").toLowerCase() === "active"
   ).length;
-  const totalDepartmentsCount = departments.length;
+
+  const totalBranchesCount = branches.length;
+  const activeDepartmentsCount = scopedDepartments.filter(d => 
+    (d.status || "Active").toLowerCase() === "active"
+  ).length;
+
+  const totalAssetsCount = scopedAssets.length;
+  const allocatedAssetsCount = scopedAssets.filter(a => {
+    const st = (a.status || a.condition_status || "").toLowerCase();
+    return st === "allocated" || Boolean(a.assigned_employee_id) || Boolean(a.employee);
+  }).length;
+
+  const todayLeaveCount = useMemo(() => {
+    const todayISO = new Date().toISOString().slice(0, 10);
+    return leaves.filter(l => {
+      const s = l.start_date || l.fromDate || "";
+      const e = l.end_date || l.toDate || s;
+      const st = (l.status || "").toLowerCase();
+      return st === "approved" && s <= todayISO && e >= todayISO;
+    }).length;
+  }, [leaves]);
 
   const departmentBreakdown = useMemo(() => {
-    if (departments.length === 0) return [];
-    return departments.map(d => {
+    if (scopedDepartments.length === 0) return [];
+    return scopedDepartments.map(d => {
       const dName = d.department_name || d.departmentName || d.name || "General";
       const dCode = d.department_code || d.departmentCode || d.deptCode || d.code || "DEPT";
-      const count = employees.filter(e => 
+      const count = filteredEmployees.filter(e => 
         (e.department || "").toLowerCase().trim() === dName.toLowerCase().trim()
       ).length;
       return { id: d.id, name: dName, code: dCode, count };
     }).sort((a, b) => b.count - a.count);
-  }, [departments, employees]);
+  }, [scopedDepartments, filteredEmployees]);
 
   // =========================================================================
   // 2. COMPANY-WIDE ATTENDANCE
@@ -539,7 +699,7 @@ const AdminDashboard = () => {
   };
 
   return (
-    <div className="space-y-6 pb-14 font-sans text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div className="space-y-6 pb-14 font-sans text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900 bg-[#f4f7fc] -m-4 sm:-m-6 lg:-m-8 p-4 sm:p-6 lg:p-8 min-h-screen">
       
       {/* SuperAdmin Active Tenant Banner */}
       {isSuperAdmin && (
@@ -608,26 +768,43 @@ const AdminDashboard = () => {
         </div>
       )}
 
-      {/* Executive Welcome & Date Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1 border-b border-slate-200/60">
+      {/* =========================================================================
+          EXECUTIVE HERO HEADER & DATE PILL (Matches Mockup)
+          ========================================================================= */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            {greeting}, {adminDisplayName}
+            Welcome Back, {adminDisplayName} 👋
           </h1>
+          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+            Here's what's happening with your organization today.
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Date pill matching [📅 Tue, 10 Nov 2026 ▾] */}
+          <button
+            onClick={() => setShowCalendarModal(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
+            title="Open Organization Calendar"
+          >
+            <CalendarDaysIcon className="w-4 h-4 text-slate-500" />
+            <span>{formattedCurrentDate}</span>
+            <span className="text-slate-400 text-[10px]">▾</span>
+          </button>
+
           <button
             onClick={() => setShowEmployeeQrScannerModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer"
           >
             <QrCodeIcon className="w-4 h-4" />
             <span>QR Attendance</span>
           </button>
+
           <button
             onClick={loadDashboardData}
             disabled={loading}
-            className="p-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl transition shadow-2xs cursor-pointer"
+            className="p-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl transition shadow-xs cursor-pointer"
             title="Reload live metrics"
           >
             <ArrowPathIcon className={`w-4 h-4 ${loading ? "animate-spin text-blue-600" : ""}`} />
@@ -636,131 +813,411 @@ const AdminDashboard = () => {
       </div>
 
       {/* =========================================================================
-          SECTION 1: TOP 4 PRIMARY EXECUTIVE KPIS
+          BRANCH-WISE & DEPARTMENT-WISE DYNAMIC FILTERING BAR
           ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
-        {/* KPI 1: Total Employees & Departments */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition">
-          <div className="flex items-start justify-between">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-              <UserGroupIcon className="w-6 h-6 stroke-[2]" />
-            </div>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
-              {totalDepartmentsCount} Depts
+      <div className="p-3.5 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Branch Selector */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+              <BuildingOffice2Icon className="w-4 h-4 text-indigo-600" />
+              <span>Branch:</span>
             </span>
+            <select
+              value={selectedBranchScopeId}
+              onChange={(e) => handleBranchScopeChange(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+            >
+              <option value="ALL">🏢 All Branches (Global)</option>
+              {branches.map(b => (
+                <option key={b.id || b.branch_code} value={b.id || b.branch_code}>
+                  {b.branchName || b.branch_name} ({b.branchCode || b.branch_code || "BR"})
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="mt-3">
-            <span className="text-xs font-bold text-slate-500 block">Total Employees</span>
-            <div className="mt-0.5">
-              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                {totalEmployeesCount}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-medium mt-1">
-              {activeEmployeesCount} Active Staff
-            </p>
+
+          {/* Department Filter (Scoped hierarchically to Selected Branch) */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+              <BriefcaseIcon className="w-4 h-4 text-purple-600" />
+              <span>Department:</span>
+            </span>
+            <select
+              value={selectedDepartmentFilter}
+              onChange={(e) => setSelectedDepartmentFilter(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+            >
+              <option value="ALL">📂 All Departments ({scopedDepartments.length})</option>
+              {scopedDepartments.map(d => (
+                <option key={d.id} value={d.id || d.deptName || d.dept_name}>
+                  {d.deptName || d.dept_name || d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Scope Indicator Badge */}
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-indigo-50 border border-indigo-100 rounded-xl text-[11px] font-bold text-indigo-700">
+            <span>Scope:</span>
+            <strong className="text-indigo-900">{currentBranchScope}</strong>
+            {selectedDepartmentFilter !== "ALL" && (
+              <>
+                <span>/</span>
+                <strong className="text-purple-800">{selectedDepartmentFilter}</strong>
+              </>
+            )}
           </div>
         </div>
 
-        {/* KPI 2: Company-Wide Attendance */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition">
-          <div className="flex items-start justify-between">
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shrink-0">
-              <ClockIcon className="w-6 h-6 stroke-[2]" />
+        {/* Reset Filters & Profile Shortcut */}
+        <div className="flex items-center gap-2">
+          {(selectedBranchScopeId !== "ALL" || selectedDepartmentFilter !== "ALL") && (
+            <button
+              onClick={handleResetFilters}
+              className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition cursor-pointer"
+            >
+              ✕ Reset Filters
+            </button>
+          )}
+          <button
+            onClick={() => setShowCompanyProfileModal(true)}
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <BuildingOfficeIcon className="w-4 h-4 text-slate-500" />
+            <span>Profile Quick View</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Enterprise Role Consoles Direct Access */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-4 sm:p-5 rounded-2xl border border-indigo-500/20 shadow-lg text-white">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-indigo-500/20 border border-indigo-400/30 rounded-xl text-indigo-300">
+              <SparklesIcon className="w-5 h-5" />
             </div>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-wider text-white">Enterprise Role Consoles</h2>
+              <p className="text-xs text-slate-400">Direct 1-click administrative access to all functional consoles</p>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
+            Full Admin Privileges
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* HR Operations */}
+          <button
+            type="button"
+            onClick={() => navigate("/hr/dashboard")}
+            className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-indigo-400/50 text-left transition group cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-indigo-300 group-hover:text-white">HR Operations</span>
+              <ArrowRightIcon className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">Staff directory, onboarding & attendance</p>
+          </button>
+
+          {/* Accountant Console */}
+          <button
+            type="button"
+            onClick={() => navigate("/accountant/dashboard")}
+            className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-emerald-400/50 text-left transition group cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-emerald-300 group-hover:text-white">Accountant Console</span>
+              <ArrowRightIcon className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">Salary structures, payroll & disbursements</p>
+          </button>
+
+          {/* Receptionist Desk */}
+          <button
+            type="button"
+            onClick={() => navigate("/receptionist/dashboard")}
+            className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/50 text-left transition group cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-cyan-300 group-hover:text-white">Receptionist Desk</span>
+              <ArrowRightIcon className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">Visitor registration, pass generation & log</p>
+          </button>
+
+          {/* Department Head */}
+          <button
+            type="button"
+            onClick={() => navigate("/department-head/dashboard")}
+            className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-amber-400/50 text-left transition group cursor-pointer"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-amber-300 group-hover:text-white">Department Head</span>
+              <ArrowRightIcon className="w-4 h-4 text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition" />
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">Team tasks, KPIs, reviews & approvals</p>
+          </button>
+        </div>
+      </div>
+
+      {/* =========================================================================
+          SECTION 1: 12 CORE DYNAMIC EXECUTIVE KPI WIDGETS
+          ========================================================================= */}
+      <div className="pt-2 flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <span>Workforce & Operations Live Hub</span>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+              Active Scoped View
+            </span>
+          </h2>
+          <p className="text-xs text-slate-500 font-medium">Real-time daily punches, pending approvals, and facility roster breakdown</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+        
+        {/* KPI 1: Total Employees */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100/80 shrink-0">
+              <UserGroupIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+              {activeEmployeesCount} Active
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Employees</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalEmployeesCount}</span>
+            </div>
+            <p className="text-[11px] text-slate-400 font-medium mt-0.5">Across current scope</p>
+          </div>
+        </div>
+
+        {/* KPI 2: Present Today */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+              <ClockIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
               {attendanceStats.attendancePercentage}% Rate
             </span>
           </div>
           <div className="mt-3">
-            <span className="text-xs font-bold text-slate-500 block">Present Today</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                {attendanceStats.presentCount}
-              </span>
-              <span className="text-xs font-bold text-slate-400">
-                / {totalEmployeesCount}
-              </span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Present Today</span>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{attendanceStats.presentCount}</span>
+              <span className="text-xs font-bold text-slate-400">/ {totalEmployeesCount}</span>
             </div>
-            <p className="text-[11px] text-slate-500 font-medium mt-1">
-              {attendanceStats.absentCount > 0 || attendanceStats.lateCount > 0 ? (
-                <>
-                  <span className={attendanceStats.absentCount > 0 ? "text-rose-600 font-semibold" : ""}>
-                    {attendanceStats.absentCount} Absent
-                  </span>
-                  {" • "}
-                  <span className={attendanceStats.lateCount > 0 ? "text-amber-600 font-semibold" : ""}>
-                    {attendanceStats.lateCount} Late
-                  </span>
-                </>
-              ) : (
-                <span className="text-emerald-600 font-semibold">100% Present</span>
-              )}
-            </p>
+            <p className="text-[11px] text-emerald-600 font-medium mt-0.5">{attendanceStats.onTimeCount} On-Time punches</p>
           </div>
         </div>
 
-        {/* KPI 3: Monthly Payroll Overview */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition">
+        {/* KPI 3: Absent Today */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
           <div className="flex items-start justify-between">
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shrink-0">
-              <BanknotesIcon className="w-6 h-6 stroke-[2]" />
+            <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100/80 shrink-0">
+              <XCircleIcon className="w-5 h-5 stroke-[2]" />
             </div>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
-              Monthly Gross
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-100">
+              Unreported
             </span>
           </div>
           <div className="mt-3">
-            <span className="text-xs font-bold text-slate-500 block">Monthly Payroll</span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                ₹{payrollSummary.totalGross.toLocaleString("en-IN")}
-              </span>
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Absent Today</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{attendanceStats.absentCount}</span>
             </div>
-            <p className="text-[11px] text-slate-500 font-medium mt-1">
-              Net Payout: <strong className="text-slate-800 font-semibold font-mono">₹{payrollSummary.totalNet.toLocaleString("en-IN")}</strong>
-            </p>
+            <p className="text-[11px] text-rose-600 font-medium mt-0.5">Pending attendance punch</p>
           </div>
         </div>
 
-        {/* KPI 4: Pending Approvals */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition">
+        {/* KPI 4: On Leave */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
           <div className="flex items-start justify-between">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center border shrink-0 ${
-              totalPendingApprovals > 0 
-                ? "bg-rose-50 text-rose-600 border-rose-100" 
-                : "bg-purple-50 text-purple-600 border-purple-100"
-            }`}>
-              <BoltIcon className="w-6 h-6 stroke-[2]" />
+            <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center border border-amber-200/80 shrink-0">
+              <CalendarDaysIcon className="w-5 h-5 stroke-[2]" />
             </div>
-            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-              totalPendingApprovals > 0 
-                ? "bg-rose-50 text-rose-700 border border-rose-200 animate-pulse" 
-                : "bg-emerald-50 text-emerald-700 border border-emerald-100"
-            }`}>
-              {totalPendingApprovals > 0 ? `${totalPendingApprovals} Actionable` : "All Caught Up"}
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              Approved
             </span>
           </div>
           <div className="mt-3">
-            <span className="text-xs font-bold text-slate-500 block">Pending Approvals</span>
-            <div className="flex items-baseline gap-2 mt-0.5">
-              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                {totalPendingApprovals}
-              </span>
-              {totalPendingApprovals > 0 && (
-                <span className="text-xs font-bold text-rose-600">
-                  Requires HR sign-off
-                </span>
-              )}
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">On Leave</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{todayLeaveCount}</span>
             </div>
-            <p className="text-[11px] text-slate-500 font-medium mt-1">
-              {totalPendingApprovals > 0 ? (
-                `${pendingLeaves.length} Leaves • ${pendingExits.length} Resignations`
-              ) : (
-                <span className="text-emerald-600 font-semibold">No pending requests</span>
-              )}
-            </p>
+            <p className="text-[11px] text-slate-400 font-medium mt-0.5">Scheduled leave today</p>
+          </div>
+        </div>
+
+        {/* KPI 5: Late Arrivals */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center border border-orange-100/80 shrink-0">
+              <ClockIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-100">
+              &gt;15 min delay
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Late Arrivals</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{attendanceStats.lateCount}</span>
+            </div>
+            <p className="text-[11px] text-orange-600 font-medium mt-0.5">Shift start discrepancy</p>
+          </div>
+        </div>
+
+        {/* KPI 6: Pending Leave Requests */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center border border-cyan-100/80 shrink-0">
+              <CalendarDaysIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-100">
+              Awaiting Action
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Pending Leaves</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{pendingLeaves.length}</span>
+            </div>
+            <p className="text-[11px] text-cyan-700 font-medium mt-0.5">Leave requests pending</p>
+          </div>
+        </div>
+
+        {/* KPI 7: Total Pending Approvals */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center border shrink-0 ${
+              totalPendingApprovals > 0 ? "bg-rose-50 text-rose-600 border-rose-100/80" : "bg-purple-50 text-purple-600 border-purple-100/80"
+            }`}>
+              <BoltIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+              totalPendingApprovals > 0 ? "bg-rose-50 text-rose-700 border border-rose-200" : "bg-emerald-50 text-emerald-700 border border-emerald-100"
+            }`}>
+              {totalPendingApprovals > 0 ? "Action Required" : "Cleared"}
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Pending Approvals</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalPendingApprovals}</span>
+            </div>
+            <p className="text-[11px] text-slate-400 font-medium mt-0.5">Leaves & Resignations</p>
+          </div>
+        </div>
+
+        {/* KPI 8: Active Departments */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100/80 shrink-0">
+              <BriefcaseIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-100">
+              Scoped
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Active Departments</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{activeDepartmentsCount}</span>
+            </div>
+            <p className="text-[11px] text-purple-600 font-medium mt-0.5">In current branch</p>
+          </div>
+        </div>
+
+        {/* KPI 9: Total Branches */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100/80 shrink-0">
+              <BuildingOffice2Icon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-100">
+              Locations
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Branches</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalBranchesCount}</span>
+            </div>
+            <p className="text-[11px] text-teal-700 font-medium mt-0.5">Active facilities</p>
+          </div>
+        </div>
+
+        {/* KPI 10: Total Assets */}
+        <div 
+          onClick={() => navigate("/hr-hub?category=INVENTORY&tab=Inventory")}
+          className="bg-white rounded-2xl border border-slate-200/80 hover:border-indigo-300 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px] cursor-pointer"
+          title="Click to view Company Inventory & Assets"
+        >
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100/80 shrink-0">
+              <CubeIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+              Inventory
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Assets</span>
+            <div className="mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalAssetsCount}</span>
+            </div>
+            <p className="text-[11px] text-indigo-600 font-medium mt-0.5">Registered devices</p>
+          </div>
+        </div>
+
+        {/* KPI 11: Allocated Assets */}
+        <div 
+          onClick={() => navigate("/hr-hub?category=INVENTORY&tab=Inventory")}
+          className="bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px] cursor-pointer"
+          title="Click to view Allocated Assets"
+        >
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+              <CheckBadgeIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
+              {totalAssetsCount > 0 ? Math.round((allocatedAssetsCount / totalAssetsCount) * 100) : 0}% Deployed
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Allocated Assets</span>
+            <div className="flex items-baseline gap-1.5 mt-0.5">
+              <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{allocatedAssetsCount}</span>
+              <span className="text-xs font-bold text-slate-400">/ {totalAssetsCount}</span>
+            </div>
+            <p className="text-[11px] text-emerald-600 font-medium mt-0.5">In staff possession</p>
+          </div>
+        </div>
+
+        {/* KPI 12: Monthly Payroll Cost */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-5 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition duration-200 flex flex-col justify-between h-full min-h-[130px]">
+          <div className="flex items-start justify-between">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100/80 shrink-0">
+              <BanknotesIcon className="w-5 h-5 stroke-[2]" />
+            </div>
+            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100">
+              Gross Monthly
+            </span>
+          </div>
+          <div className="mt-3">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Monthly Payroll</span>
+            <div className="mt-0.5">
+              <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">₹{payrollSummary.totalGross.toLocaleString("en-IN")}</span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-medium mt-0.5">Net: ₹{payrollSummary.totalNet.toLocaleString("en-IN")}</p>
           </div>
         </div>
 
@@ -772,7 +1229,7 @@ const AdminDashboard = () => {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         
         {/* SECTION 2: Company-Wide Attendance Gauge & Breakdown (7 cols) */}
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full min-h-[370px]">
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100 gap-2">
               <div className="flex items-center gap-2.5">
@@ -883,7 +1340,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* SECTION 7: Branch-Wise Employee Distribution (5 cols) */}
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full min-h-[370px]">
           <div>
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -969,7 +1426,7 @@ const AdminDashboard = () => {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         
         {/* SECTION 4: Pending Approvals Hub (7 cols) */}
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full min-h-[380px]">
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3.5 border-b border-slate-100 gap-2">
               <div className="flex items-center gap-2.5">
@@ -1104,7 +1561,7 @@ const AdminDashboard = () => {
                       </div>
 
                       <button
-                        onClick={() => navigate("/hr-hub?category=EXIT&tab=Exit%20Dashboard")}
+                        onClick={() => navigate("/hr-hub?category=EXIT_MGMT&tab=Exit%20Dashboard")}
                         className="px-3 py-1.5 bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg text-xs font-bold transition cursor-pointer"
                       >
                         Review Clearance
@@ -1128,7 +1585,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* SECTION 3: Payroll Overview (5 cols) */}
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full min-h-[380px]">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1213,7 +1670,7 @@ const AdminDashboard = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         
         {/* SECTION 5: New Joiners and Exits */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between h-full min-h-[380px]">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -1273,14 +1730,14 @@ const AdminDashboard = () => {
 
           <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="text-slate-400">Quarterly retention: 96%</span>
-            <button onClick={() => navigate("/hr-hub?category=EXIT&tab=Exit%20Dashboard")} className="text-blue-600 font-bold hover:underline">
+            <button onClick={() => navigate("/hr-hub?category=EXIT_MGMT&tab=Exit%20Dashboard")} className="text-blue-600 font-bold hover:underline">
               Exit Management &rarr;
             </button>
           </div>
         </div>
 
         {/* SECTION 6: Leave Statistics */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between h-full min-h-[380px]">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -1349,7 +1806,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* SECTION 8: Recruitment and Performance Overview */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between h-full min-h-[380px]">
           <div>
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -1417,6 +1874,36 @@ const AdminDashboard = () => {
         </p>
         <span className="font-mono text-slate-400">v2.6.0 • Active Database: {activeTenantDb || activeCompanyCode || "Connected"}</span>
       </div>
+
+      {/* Dynamic Calendar Modal */}
+      {showCalendarModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in font-sans">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold border border-indigo-100">
+                  <CalendarDaysIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Organization Calendar</h3>
+                  <p className="text-xs text-slate-400">Company & branch-specific holidays, events, birthdays and leave schedules</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowCalendarModal(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <DynamicCalendarMaster
+              branchId={selectedBranchScopeId}
+              departmentId={selectedDepartmentFilter}
+            />
+          </div>
+        </div>
+      )}
 
       {/* QR Scanner Modal */}
       {showEmployeeQrScannerModal && (

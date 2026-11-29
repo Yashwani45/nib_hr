@@ -1,18 +1,43 @@
 // backend/routes/support.routes.js
 const express = require('express');
-const { createTicket, getEmployeeTickets, resolveTicket } = require('../controllers/support/ticket.controller');
-const { ticketValidator } = require('../validators/support/ticket.validator');
 const verifyJWT = require('../middleware/auth.middleware');
-const { authorizeRole } = require('../middleware/role.middleware');
+const upload = require('../middleware/upload.middleware');
+const {
+  previewHierarchy,
+  createTicket,
+  getTickets,
+  getTicketById,
+  addMessage,
+  updateStatus,
+  escalateTicket,
+  getCategories,
+  getStats,
+  submitApproval,
+} = require('../controllers/support/hierarchyTicket.controller');
 
 const router = express.Router();
 
+// All support routes require valid authentication
 router.use(verifyJWT);
 
-router.post('/tickets', ticketValidator, createTicket);
-router.get('/tickets', getEmployeeTickets);
+// Ticket Hierarchy Management Routes
+router.get('/tickets/hierarchy/preview', previewHierarchy);
+router.get('/tickets/categories', getCategories);
+router.get('/tickets/stats', getStats);
 
-// Resolving tickets restricted to Admin or Manager support reps
-router.put('/tickets/:id/resolve', authorizeRole(['Admin', 'Manager']), resolveTicket);
+router.post('/tickets', upload.array('attachments', 5), createTicket);
+router.get('/tickets', getTickets);
+router.get('/tickets/:id', getTicketById);
+router.post('/tickets/:id/messages', upload.array('attachments', 5), addMessage);
+router.put('/tickets/:id/status', updateStatus);
+router.post('/tickets/:id/approve', submitApproval);
+router.post('/tickets/:id/escalate', escalateTicket);
+
+// Backwards-compatibility aliases
+router.put('/tickets/:id/resolve', (req, res, next) => {
+  req.body.status = 'Resolved';
+  req.body.notes = req.body.resolutionDetails || req.body.notes;
+  updateStatus(req, res, next);
+});
 
 module.exports = router;

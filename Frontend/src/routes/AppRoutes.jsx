@@ -16,6 +16,11 @@ const PhoneFaceScanner = lazy(() => import("../pages/PhoneFaceScanner"));
 const QrAttendanceKiosk = lazy(() => import("../pages/QrAttendanceKiosk"));
 const AdminEmployeeQrScannerPage = lazy(() => import("../pages/AdminEmployeeQrScannerPage"));
 const PayrollPage = lazy(() => import("../pages/Payroll/PayrollPage"));
+const HrDashboard = lazy(() => import("../pages/HrDashboard"));
+const AccountantDashboard = lazy(() => import("../pages/AccountantDashboard"));
+const ReceptionistDashboard = lazy(() => import("../pages/ReceptionistDashboard"));
+const DepartmentHeadDashboard = lazy(() => import("../pages/DepartmentHeadDashboard"));
+const HierarchyTicketManagement = lazy(() => import("../components/Tickets/HierarchyTicketManagement"));
 
 const RouteLoading = () => (
   <div className="flex items-center justify-center min-h-[50vh] p-8">
@@ -46,6 +51,9 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     if (roleName === "superadmin") return <Navigate to="/super-admin/dashboard" replace />;
     if (roleName === "admin") return <Navigate to="/admin/dashboard" replace />;
     if (roleName === "manager") return <Navigate to="/manager/dashboard" replace />;
+    if (roleName === "hr" || roleName === "hradmin") return <Navigate to="/hr/dashboard" replace />;
+    if (roleName === "accountant" || roleName === "finance") return <Navigate to="/accountant/dashboard" replace />;
+    if (roleName === "receptionist") return <Navigate to="/receptionist/dashboard" replace />;
     if (roleName === "departmenthr") {
       const targetTab = user?.departmentName ? encodeURIComponent(user.departmentName) : "Department%20Dashboard";
       return <Navigate to={`/hr-hub?category=DEPARTMENT&tab=${targetTab}`} replace />;
@@ -100,13 +108,63 @@ const AppRoutes = () => {
               } />
               <Route path="admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="manager/dashboard" element={
-                <ProtectedRoute allowedRoles={["Manager", "Admin", "SuperAdmin"]}>
-                  <ManagerDashboard />
+                <ProtectedRoute allowedRoles={["Manager", "DepartmentHead", "Admin", "SuperAdmin"]}>
+                  <DepartmentHeadDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="department-head" element={<Navigate to="/department-head/dashboard" replace />} />
+              <Route path="department-head/dashboard" element={
+                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "Admin", "SuperAdmin"]}>
+                  <DepartmentHeadDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="department-head/*" element={
+                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "Admin", "SuperAdmin"]}>
+                  <DepartmentHeadDashboard />
                 </ProtectedRoute>
               } />
               <Route path="employee/dashboard" element={
                 <ProtectedRoute allowedRoles={["Employee", "Admin", "SuperAdmin", "DepartmentHR"]}>
                   <EmployeeDashboard />
+                </ProtectedRoute>
+              } />
+
+              {/* Functional HR Dashboard Routes */}
+              <Route path="hr" element={<Navigate to="/hr/dashboard" replace />} />
+              <Route path="hr/dashboard" element={
+                <ProtectedRoute allowedRoles={["HR", "HRAdmin", "Admin", "SuperAdmin"]}>
+                  <HrDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="hr/*" element={
+                <ProtectedRoute allowedRoles={["HR", "HRAdmin", "Admin", "SuperAdmin"]}>
+                  <HrDashboard />
+                </ProtectedRoute>
+              } />
+
+              {/* Functional Accountant Dashboard Routes */}
+              <Route path="accountant" element={<Navigate to="/accountant/dashboard" replace />} />
+              <Route path="accountant/dashboard" element={
+                <ProtectedRoute allowedRoles={["Accountant", "Finance", "Admin", "SuperAdmin"]}>
+                  <AccountantDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="accountant/*" element={
+                <ProtectedRoute allowedRoles={["Accountant", "Finance", "Admin", "SuperAdmin"]}>
+                  <AccountantDashboard />
+                </ProtectedRoute>
+              } />
+
+              {/* Functional Receptionist Dashboard Routes */}
+              <Route path="receptionist" element={<Navigate to="/receptionist/dashboard" replace />} />
+              <Route path="receptionist/dashboard" element={
+                <ProtectedRoute allowedRoles={["Receptionist", "Admin", "SuperAdmin", "HR", "HRAdmin"]}>
+                  <ReceptionistDashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="receptionist/*" element={
+                <ProtectedRoute allowedRoles={["Receptionist", "Admin", "SuperAdmin", "HR", "HRAdmin"]}>
+                  <ReceptionistDashboard />
                 </ProtectedRoute>
               } />
               
@@ -164,6 +222,14 @@ const AppRoutes = () => {
                 </ProtectedRoute>
               } />
 
+              {/* Hierarchy-based Ticket Management */}
+              <Route path="tickets" element={
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager", "DepartmentHead", "Employee", "HR", "HRAdmin", "Accountant", "Finance", "Receptionist"]}>
+                  <HierarchyTicketManagement />
+                </ProtectedRoute>
+              } />
+              <Route path="ticket-management" element={<Navigate to="/tickets" replace />} />
+
               {/* Smart shortcuts and fallback redirects */}
               <Route path="dashboard" element={<Dashboard />} />
               <Route path="profile" element={<Navigate to="/employee/dashboard?category=EMPLOYEE_MGMT&tab=Employee%20Profile" replace />} />
@@ -172,12 +238,14 @@ const AppRoutes = () => {
               <Route path="employees" element={<Navigate to="/hr-hub?category=EMPLOYEE_MGMT&tab=Employee%20Profile" replace />} />
               <Route path="attendance" element={<Navigate to="/hr-hub?category=ATTENDANCE&tab=Attendance%20Dashboard" replace />} />
               <Route path="leaves" element={<Navigate to="/hr-hub?category=LEAVE_MGMT&tab=Leave%20Requests" replace />} />
-              <Route path="helpdesk" element={<Navigate to="/hr-hub?category=HELPDESK&tab=Helpdesk%20Dashboard" replace />} />
+              <Route path="helpdesk" element={<Navigate to="/tickets" replace />} />
               <Route path="organization" element={<Navigate to="/hr-hub?category=ORG_SETUP&tab=Company" replace />} />
               <Route path="company" element={<Navigate to="/hr-hub?category=ORG_SETUP&tab=Company" replace />} />
               <Route path="branch" element={<Navigate to="/hr-hub?category=ORG_SETUP&tab=Branch" replace />} />
               <Route path="department" element={<Navigate to="/hr-hub?category=ORG_SETUP&tab=Department" replace />} />
               <Route path="designation" element={<Navigate to="/hr-hub?category=ORG_SETUP&tab=Designation" replace />} />
+              <Route path="inventory" element={<Navigate to="/hr-hub?category=INVENTORY&tab=Inventory" replace />} />
+              <Route path="assets" element={<Navigate to="/hr-hub?category=INVENTORY&tab=Inventory" replace />} />
             </Route>
             
             {/* Catch-all redirects back to home */}

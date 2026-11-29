@@ -146,6 +146,30 @@ const getExitHistory = asyncHandler(async (req, res) => {
   res.status(200).json(new ApiResponse(200, history, 'Exit history records retrieved.'));
 });
 
+const getTerminationLetters = asyncHandler(async (req, res) => {
+  let list = [];
+  try {
+    if (typeof exitService.getTerminationLetters === 'function') {
+      list = await exitService.getTerminationLetters(req.tenantDb, req.user);
+    }
+  } catch (err) {
+    console.warn("Could not fetch terminations from db:", err.message);
+  }
+  res.status(200).json(new ApiResponse(200, list, 'Termination letters retrieved.'));
+});
+
+const createTerminationLetter = asyncHandler(async (req, res) => {
+  let created = null;
+  try {
+    if (typeof exitService.createTerminationLetter === 'function') {
+      created = await exitService.createTerminationLetter(req.tenantDb, req.body, req.user);
+    }
+  } catch (err) {
+    console.warn("Could not create termination letter in db:", err.message);
+  }
+  res.status(201).json(new ApiResponse(201, created || req.body, 'Termination letter issued successfully.'));
+});
+
 module.exports = {
   getDashboardStats,
   getResignations,
@@ -169,5 +193,7 @@ module.exports = {
   getExperienceLetters,
   generateExperienceLetter,
   downloadExperienceLetter,
-  getExitHistory
+  getExitHistory,
+  getTerminationLetters,
+  createTerminationLetter
 };

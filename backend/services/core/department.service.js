@@ -71,24 +71,26 @@ class DepartmentService {
       totalItems = countRows ? (countRows.total || countRows['COUNT(*)'] || 0) : 0;
     } catch (e) {}
 
-    // Query department rows with branch/head joins
+    // Query department rows with branch/head joins and employee count
     let rows = [];
     try {
       rows = await activeDb.query(
         `SELECT d.*, 
                 b.branch_name, b.branch_code,
-                e.employee_name
+                e.employee_name,
+                (SELECT COUNT(*) FROM employees emp WHERE emp.department_id = d.id OR LOWER(emp.department) = LOWER(d.dept_name)) as employee_count
          FROM departments d
          LEFT JOIN branches b ON d.branch_id = b.id
          LEFT JOIN employees e ON d.head_employee_id = e.id
          WHERE ${sqlWhere}
+         ORDER BY d.created_at DESC
          LIMIT ${limitNum} OFFSET ${offset}`,
         { replacements, type: QueryTypes.SELECT }
       );
     } catch (e) {
       try {
         rows = await activeDb.query(
-          `SELECT d.* FROM departments d WHERE ${sqlWhere} LIMIT ${limitNum} OFFSET ${offset}`,
+          `SELECT d.*, 0 as employee_count FROM departments d WHERE ${sqlWhere} LIMIT ${limitNum} OFFSET ${offset}`,
           { replacements, type: QueryTypes.SELECT }
         );
       } catch (err) {}
@@ -106,6 +108,8 @@ class DepartmentService {
       assignedModules: typeof r.assigned_modules === 'string' ? (JSON.parse(r.assigned_modules || '[]')) : (r.assigned_modules || []),
       branch: r.branch_name || '',
       head: r.employee_name || '',
+      headEmployeeId: r.head_employee_id,
+      employeeCount: Number(r.employee_count || 0),
       createdAt: r.created_at,
       updatedAt: r.updated_at
     }));

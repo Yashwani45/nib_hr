@@ -20,6 +20,12 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 3000,
     rollupOptions: {
+      onwarn(warning, warn) {
+        if (warning.code === "SOURCEMAP_ERROR" || (warning.message && warning.message.includes("Sourcemap for"))) {
+          return;
+        }
+        warn(warning);
+      },
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
