@@ -27,6 +27,7 @@ const previewHierarchy = asyncHandler(async (req, res) => {
   const category = req.query.category || 'General Support';
   const options = await hierarchyService.resolveHierarchyOptions({
     employee,
+    user: req.user,
     category,
     tenantDb: req.tenantDb,
   });
@@ -36,6 +37,7 @@ const previewHierarchy = asyncHandler(async (req, res) => {
   const empDesig = employee ? (employee.designation || 'Staff') : 'Staff Member';
 
   res.status(200).json(new ApiResponse(200, {
+    isDeptHead: !!options.isDeptHead,
     creator: {
       id: employee?.id || req.user?.id,
       name: empName,
@@ -72,6 +74,9 @@ const createTicket = asyncHandler(async (req, res) => {
   const creatorRole = typeof req.user?.role === 'object' ? req.user?.role?.name : (req.user?.role || 'Employee');
 
   // 2. Resolve Hierarchy Assignment (Direct Choice or Auto-Calculated)
+  const roleStr = `${creatorRole || ''} ${employee?.designation || ''}`.toLowerCase();
+  const isDeptHeadCreator = roleStr.includes('head') || roleStr.includes('hod') || roleStr.includes('departmenthead');
+
   let assignment = null;
   if (assignedToId && assignedToId !== 'auto') {
     assignment = await hierarchyService.resolveExplicitAssignee({
@@ -79,6 +84,15 @@ const createTicket = asyncHandler(async (req, res) => {
       assignedToId,
       tenantDb: req.tenantDb
     });
+  }
+  if (!assignment && isDeptHeadCreator) {
+    const hodOpts = await hierarchyService.resolveHierarchyOptions({
+      employee,
+      user: req.user,
+      category,
+      tenantDb: req.tenantDb,
+    });
+    assignment = hodOpts?.targetAssignee || null;
   }
   if (!assignment) {
     assignment = await hierarchyService.resolveInitialAssignee({
@@ -117,11 +131,13 @@ const createTicket = asyncHandler(async (req, res) => {
       \`id\`, \`ticket_number\`, \`subject\`, \`category\`, \`description\`, \`priority\`, \`status\`,
       \`raised_by_id\`, \`raised_by_name\`, \`raised_by_email\`, \`raised_by_dept\`, \`raised_by_role\`,
       \`assigned_to_id\`, \`assigned_to_name\`, \`assigned_to_email\`, \`assigned_to_role\`,
+      \`dept_head_status\`, \`dept_head_id\`, \`dept_head_name\`, \`dept_head_action_at\`, \`hr_status\`,
       \`hierarchy_level\`, \`hierarchy_step\`, \`attachments_json\`, \`created_at\`, \`updated_at\`
     ) VALUES (
       :id, :ticketNumber, :subject, :category, :description, :priority, 'Open',
       :raisedById, :raisedByName, :raisedByEmail, :raisedByDept, :raisedByRole,
       :assignedToId, :assignedToName, :assignedToEmail, :assignedToRole,
+      :deptHeadStatus, :deptHeadId, :deptHeadName, ${isDeptHeadCreator ? 'NOW()' : 'NULL'}, 'Pending',
       :hierarchyLevel, :hierarchyStep, :attachmentsJson, NOW(), NOW()
     );
   `, {
@@ -141,6 +157,9 @@ const createTicket = asyncHandler(async (req, res) => {
       assignedToName: assignment.assigneeName,
       assignedToEmail: assignment.assigneeEmail,
       assignedToRole: assignment.assigneeRole,
+      deptHeadStatus: isDeptHeadCreator ? 'Approved' : 'Pending',
+      deptHeadId: isDeptHeadCreator ? creatorId : null,
+      deptHeadName: isDeptHeadCreator ? creatorName : null,
       hierarchyLevel: assignment.hierarchyLevel,
       hierarchyStep: assignment.hierarchyStep,
       attachmentsJson: JSON.stringify(attachments)
@@ -849,6 +868,15 @@ const submitApproval = asyncHandler(async (req, res) => {
     updateFields.push('`hr_action_at` = NOW()');
     updateFields.push('`hr_remarks` = :remarks');
     replacements.hrStatus = decision;
+
+    const raiserRoleLower = String(ticket.raised_by_role || '').toLowerCase();
+    const isDeptHeadRaised = raiserRoleLower.includes('head') || raiserRoleLower.includes('hod') || raiserRoleLower.includes('departmenthead');
+    if (isDeptHeadRaised && decision === 'Approved' && deptHeadStatus !== 'Approved') {
+      deptHeadStatus = 'Approved';
+      deptHeadName = ticket.raised_by_name || 'Department Head';
+      updateFields.push('`dept_head_status` = :autoDeptStatus');
+      replacements.autoDeptStatus = 'Approved';
+    }
   }
 
   let newOverallStatus = ticket.status;

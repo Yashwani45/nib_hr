@@ -24,7 +24,7 @@ import {
   ArrowPathIcon
 } from "@heroicons/react/24/outline";
 
-import { PIPELINE_STAGES, getStatusBadgeClass, matchesDepartment, SAMPLE_RESIGNATIONS, SAMPLE_NOTICES, SAMPLE_NO_DUES, SAMPLE_FNF, SAMPLE_DOCUMENTS, SAMPLE_TERMINATIONS } from "./exitData";
+import { getStatusBadgeClass, matchesDepartment, SAMPLE_RESIGNATIONS, SAMPLE_NOTICES, SAMPLE_NO_DUES, SAMPLE_FNF, SAMPLE_DOCUMENTS, SAMPLE_TERMINATIONS } from "./exitData";
 import Resignation from "./Resignation";
 import NoticePeriod from "./NoticePeriod";
 import NoDues from "./NoDues";
@@ -653,51 +653,6 @@ const ExitDashboard = ({ selectedTab, activeTab: propActiveTab, user, onRefreshD
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          {/* Visual Exit Pipeline */}
-          <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-                  Complete Employee Exit Lifecycle Pipeline
-                </h3>
-                <p className="text-[11px] text-slate-400">Step-by-step progress flow through clearance, handover, financial settlement, and certificate issuance.</p>
-              </div>
-              <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                8 Automated Stages
-              </span>
-            </div>
-
-            {/* Stepper Steps */}
-            <div className="overflow-x-auto pt-2 pb-2">
-              <div className="flex items-center min-w-[750px] justify-between">
-                {PIPELINE_STAGES.map((st, i) => (
-                  <React.Fragment key={st.id}>
-                    <div className="flex flex-col items-center group cursor-pointer" onClick={() => {
-                      if (st.id === "resignation" || st.id === "approval") handleTabChange("Resignations");
-                      else if (st.id === "notice") handleTabChange("Notice Period");
-                      else if (st.id === "assets") {
-                        window.location.href = "/hr?category=EMPLOYEE_MGMT&tab=Asset+Allocation&subTab=return";
-                      }
-                      else if (st.id === "nodues") handleTabChange("No Dues");
-                      else if (st.id === "fnf") handleTabChange("F&F Settlement");
-                      else if (st.id === "letters") handleTabChange("Exit Documents");
-                    }}>
-                      <div className="w-9 h-9 rounded-2xl bg-indigo-50 border-2 border-indigo-200 text-indigo-700 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center font-black text-xs transition shadow-sm">
-                        {st.step}
-                      </div>
-                      <span className="text-[11px] font-bold text-slate-700 mt-2 text-center group-hover:text-indigo-600 whitespace-nowrap">
-                        {st.label}
-                      </span>
-                    </div>
-                    {i < PIPELINE_STAGES.length - 1 && (
-                      <div className="flex-1 h-0.5 mx-2 bg-slate-200" />
-                    )}
-                  </React.Fragment>
-                ))}
-              </div>
             </div>
           </div>
 

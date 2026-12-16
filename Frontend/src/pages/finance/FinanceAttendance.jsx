@@ -117,11 +117,11 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
+    <div className="flex flex-col lg:flex-row items-start gap-2.5">
       {/* LEFT COLUMN: MODULE OPERATIONS */}
-      <div className="w-full lg:w-64 xl:w-68 shrink-0 space-y-3">
-        <div className="bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
-          <div className="border-b border-slate-100 pb-2 px-1">
+      <div className="w-full lg:w-56 xl:w-60 shrink-0 space-y-1.5">
+        <div className="bg-white rounded-2xl p-2 border border-slate-200/90 shadow-sm space-y-1.5">
+          <div className="border-b border-slate-100 pb-1.5 px-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
               02 ATTENDANCE SUITE
             </span>
@@ -136,32 +136,32 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
                 <button
                   key={item.id}
                   onClick={() => handleSubChange(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-2 py-1.5 rounded-xl text-left transition-all duration-150 cursor-pointer ${
                     isActive
                       ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
                       : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                         isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0">
                       <div className={`text-xs font-bold truncate leading-tight ${isActive ? "text-white" : "text-slate-800"}`}>
                         {item.title}
                       </div>
-                      <div className={`text-[10px] truncate leading-tight mt-0.5 ${isActive ? "text-blue-100" : "text-slate-400"}`}>
+                      <div className={`text-[10px] truncate leading-tight ${isActive ? "text-blue-100" : "text-slate-400"}`}>
                         {item.subtitle}
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 ml-1.5">
+                  <div className="flex items-center gap-1 shrink-0 ml-1">
                     {item.count !== undefined && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center ${
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
                         isActive ? "bg-white text-blue-600 font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
                       }`}>
                         {item.count}
@@ -177,9 +177,9 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
       </div>
 
       {/* RIGHT COLUMN: WORKBENCH */}
-      <div className="flex-1 min-w-0 w-full space-y-4">
+      <div className="flex-1 min-w-0 w-full space-y-2">
         {/* Top Header */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
               Staff Attendance & Time Office
@@ -221,83 +221,88 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
         </div>
 
         {/* 4 Pastel KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-sky-50/70 border border-sky-100 rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
-              <ClockIcon className="w-5 h-5" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="bg-sky-50/70 border border-sky-100 rounded-xl p-2.5 flex items-center gap-2 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+              <ClockIcon className="w-4 h-4" />
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-sky-600">DAILY LOGS</div>
-              <div className="text-lg font-black text-sky-950 font-mono">{dailyAttendance.length || 248}</div>
+              <div className="text-base font-black text-sky-950 font-mono leading-tight">{dailyAttendance.length}</div>
             </div>
           </div>
-          <div className="bg-emerald-50/70 border border-emerald-100 rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-              <CheckCircleIcon className="w-5 h-5" />
+          <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 flex items-center gap-2 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircleIcon className="w-4 h-4" />
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">PRESENT RATE</div>
-              <div className="text-lg font-black text-emerald-950 font-mono">96.4%</div>
+              <div className="text-base font-black text-emerald-950 font-mono leading-tight">
+                {dailyAttendance.length > 0
+                  ? `${((dailyAttendance.filter(a => String(a.status || "").toLowerCase() === "present").length / dailyAttendance.length) * 100).toFixed(1)}%`
+                  : "0%"}
+              </div>
             </div>
           </div>
-          <div className="bg-amber-50/70 border border-amber-100 rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-              <SparklesIcon className="w-5 h-5" />
+          <div className="bg-amber-50/70 border border-amber-100 rounded-xl p-2.5 flex items-center gap-2 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+              <SparklesIcon className="w-4 h-4" />
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600">OVERTIME HRS</div>
-              <div className="text-lg font-black text-amber-950 font-mono">48.5 H</div>
+              <div className="text-base font-black text-amber-950 font-mono leading-tight">
+                {overtime.reduce((sum, o) => sum + Number(o.overtime_hours || 0), 0).toFixed(1)} H
+              </div>
             </div>
           </div>
-          <div className="bg-rose-50/70 border border-rose-100 rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-              <DocumentTextIcon className="w-5 h-5" />
+          <div className="bg-rose-50/70 border border-rose-100 rounded-xl p-2.5 flex items-center gap-2 shadow-2xs">
+            <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <DocumentTextIcon className="w-4 h-4" />
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-rose-600">LOP DEDUCTIONS</div>
-              <div className="text-lg font-black text-rose-950 font-mono">{leaveSummary.length || 12}</div>
+              <div className="text-base font-black text-rose-950 font-mono leading-tight">{leaveSummary.length}</div>
             </div>
           </div>
         </div>
 
         {/* Data Table */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
           {currentView === "daily-attendance" && (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-bold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
-                    <th className="py-3 px-4">Staff Name</th>
-                    <th className="py-3 px-4">Emp ID</th>
-                    <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Punch In</th>
-                    <th className="py-3 px-4">Punch Out</th>
-                    <th className="py-3 px-4">Hours</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-2 px-3">Staff Name</th>
+                    <th className="py-2 px-3">Emp ID</th>
+                    <th className="py-2 px-3">Department</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Punch In</th>
+                    <th className="py-2 px-3">Punch Out</th>
+                    <th className="py-2 px-3">Hours</th>
+                    <th className="py-2 px-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(dailyAttendance.length > 0 ? dailyAttendance : [
-                    { id: "1", name: "Rahul Sharma", empId: "EMP-101", department: "Engineering", date: "2026-11-22", checkIn: "09:05 AM", checkOut: "06:15 PM", workingHours: 9.1, status: "Present" },
-                    { id: "2", name: "Priya Singh", empId: "EMP-102", department: "Human Resources", date: "2026-11-22", checkIn: "08:55 AM", checkOut: "06:00 PM", workingHours: 9.0, status: "Present" },
-                    { id: "3", name: "Amit Verma", empId: "EMP-103", department: "Finance", date: "2026-11-22", checkIn: "09:25 AM", checkOut: "06:30 PM", workingHours: 9.0, status: "Present" }
-                  ]).map((a) => (
+                  {dailyAttendance.map((a) => (
                     <tr key={a.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-4 font-bold text-slate-900">{a.name || a.employee || "Staff"}</td>
-                      <td className="py-3 px-4 font-mono text-slate-600">{a.empId || a.employeeId || "EMP"}</td>
-                      <td className="py-3 px-4 text-slate-600">{a.department || "Operations"}</td>
-                      <td className="py-3 px-4 text-slate-500">{a.date || "2026-11-22"}</td>
-                      <td className="py-3 px-4 font-mono font-medium text-emerald-700">{a.checkIn || a.check_in || "09:00 AM"}</td>
-                      <td className="py-3 px-4 font-mono font-medium text-blue-700">{a.checkOut || a.check_out || "06:00 PM"}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-800">{a.workingHours || 9.0} H</td>
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3 font-bold text-slate-900">{a.name || a.employee || "Staff"}</td>
+                      <td className="py-2 px-3 font-mono text-slate-600">{a.empId || a.employeeId || "EMP"}</td>
+                      <td className="py-2 px-3 text-slate-600">{a.department || "Operations"}</td>
+                      <td className="py-2 px-3 text-slate-500">{a.date || "—"}</td>
+                      <td className="py-2 px-3 font-mono font-medium text-emerald-700">{a.checkIn || a.check_in || "—"}</td>
+                      <td className="py-2 px-3 font-mono font-medium text-blue-700">{a.checkOut || a.check_out || "—"}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-slate-800">{a.workingHours || 0} H</td>
+                      <td className="py-2 px-3">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           {a.status || "Present"}
                         </span>
                       </td>
                     </tr>
                   ))}
+                  {dailyAttendance.length === 0 && (
+                    <tr><td colSpan={8} className="py-8 text-center text-slate-400">No daily attendance logs found.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -308,30 +313,30 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-bold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
-                    <th className="py-3 px-4">Employee</th>
-                    <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Total Days Recorded</th>
-                    <th className="py-3 px-4">Present Days</th>
-                    <th className="py-3 px-4">Absent Days</th>
-                    <th className="py-3 px-4">Late Arrivals</th>
-                    <th className="py-3 px-4">Average Hours</th>
+                    <th className="py-2 px-3">Employee</th>
+                    <th className="py-2 px-3">Department</th>
+                    <th className="py-2 px-3">Total Days Recorded</th>
+                    <th className="py-2 px-3">Present Days</th>
+                    <th className="py-2 px-3">Absent Days</th>
+                    <th className="py-2 px-3">Late Arrivals</th>
+                    <th className="py-2 px-3">Average Hours</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(monthlySummary.length > 0 ? monthlySummary : [
-                    { employee_name: "Rahul Sharma", employee_code: "EMP-101", department: "Engineering", total_days_recorded: 22, present_days: 21, absent_days: 1, late_days: 2, avg_hours: 8.8 },
-                    { employee_name: "Priya Singh", employee_code: "EMP-102", department: "HR", total_days_recorded: 22, present_days: 22, absent_days: 0, late_days: 0, avg_hours: 9.0 }
-                  ]).map((m, idx) => (
+                  {monthlySummary.map((m, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-4 font-bold text-slate-900">{m.employee_name}</td>
-                      <td className="py-3 px-4 text-slate-600">{m.department}</td>
-                      <td className="py-3 px-4 font-mono text-slate-700">{m.total_days_recorded}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-emerald-700">{m.present_days}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-rose-600">{m.absent_days}</td>
-                      <td className="py-3 px-4 font-mono text-amber-600">{m.late_days}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">{m.avg_hours} H</td>
+                      <td className="py-2 px-3 font-bold text-slate-900">{m.employee_name}</td>
+                      <td className="py-2 px-3 text-slate-600">{m.department}</td>
+                      <td className="py-2 px-3 font-mono text-slate-700">{m.total_days_recorded}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-emerald-700">{m.present_days}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-rose-600">{m.absent_days}</td>
+                      <td className="py-2 px-3 font-mono text-amber-600">{m.late_days}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-slate-900">{m.avg_hours} H</td>
                     </tr>
                   ))}
+                  {monthlySummary.length === 0 && (
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400">No monthly summary records found.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -342,34 +347,34 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-bold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Employee</th>
-                    <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Overtime Hours</th>
-                    <th className="py-3 px-4">Hourly Rate</th>
-                    <th className="py-3 px-4">Total Payout</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Employee</th>
+                    <th className="py-2 px-3">Department</th>
+                    <th className="py-2 px-3">Overtime Hours</th>
+                    <th className="py-2 px-3">Hourly Rate</th>
+                    <th className="py-2 px-3">Total Payout</th>
+                    <th className="py-2 px-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(overtime.length > 0 ? overtime : [
-                    { id: "1", date: "2026-11-20", employee_name: "Rohan Mehta", department: "Operations", overtime_hours: 3.5, hourly_rate: 250, total_amount: 875, status: "Approved" },
-                    { id: "2", date: "2026-11-21", employee_name: "Vikram Singh", department: "Engineering", overtime_hours: 2.0, hourly_rate: 300, total_amount: 600, status: "Approved" }
-                  ]).map((o) => (
+                  {overtime.map((o) => (
                     <tr key={o.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-4 text-slate-500 font-mono">{o.date}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">{o.employee_name}</td>
-                      <td className="py-3 px-4 text-slate-600">{o.department}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-blue-700">{o.overtime_hours} H</td>
-                      <td className="py-3 px-4 font-mono text-slate-600">₹{o.hourly_rate}</td>
-                      <td className="py-3 px-4 font-mono font-black text-emerald-700">₹{Number(o.total_amount || 0).toLocaleString()}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3 text-slate-500 font-mono">{o.date}</td>
+                      <td className="py-2 px-3 font-bold text-slate-900">{o.employee_name}</td>
+                      <td className="py-2 px-3 text-slate-600">{o.department}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-blue-700">{o.overtime_hours} H</td>
+                      <td className="py-2 px-3 font-mono text-slate-600">₹{o.hourly_rate}</td>
+                      <td className="py-2 px-3 font-mono font-black text-emerald-700">₹{Number(o.total_amount || 0).toLocaleString()}</td>
+                      <td className="py-2 px-3">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           {o.status || "Approved"}
                         </span>
                       </td>
                     </tr>
                   ))}
+                  {overtime.length === 0 && (
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400">No overtime records found.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -380,32 +385,32 @@ export default function FinanceAttendance({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-bold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
-                    <th className="py-3 px-4">Employee</th>
-                    <th className="py-3 px-4">Leave Type</th>
-                    <th className="py-3 px-4">Period</th>
-                    <th className="py-3 px-4">Days</th>
-                    <th className="py-3 px-4">Salary Impact</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-2 px-3">Employee</th>
+                    <th className="py-2 px-3">Leave Type</th>
+                    <th className="py-2 px-3">Period</th>
+                    <th className="py-2 px-3">Days</th>
+                    <th className="py-2 px-3">Salary Impact</th>
+                    <th className="py-2 px-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(leaveSummary.length > 0 ? leaveSummary : [
-                    { id: "1", employee_name: "Amit Verma", leave_type: "Casual Leave", period: "15-Nov to 16-Nov", days: 2, impact: "Paid Leave", status: "Approved" },
-                    { id: "2", employee_name: "Neha Patel", leave_type: "Loss of Pay (LOP)", period: "18-Nov to 19-Nov", days: 2, impact: "Deduction Applied (₹4,200)", status: "Deducted" }
-                  ]).map((l, i) => (
+                  {leaveSummary.map((l, i) => (
                     <tr key={i} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-4 font-bold text-slate-900">{l.employee_name || l.name || "Employee"}</td>
-                      <td className="py-3 px-4 text-slate-700">{l.leave_type || "Leave"}</td>
-                      <td className="py-3 px-4 text-slate-500">{l.period || "Nov 2026"}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-800">{l.days || 1} Days</td>
-                      <td className="py-3 px-4 font-medium text-rose-600">{l.impact || "LOP Deduction"}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3 font-bold text-slate-900">{l.employee_name || l.name || "Employee"}</td>
+                      <td className="py-2 px-3 text-slate-700">{l.leave_type || "Leave"}</td>
+                      <td className="py-2 px-3 text-slate-500">{l.period || "—"}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-slate-800">{l.days || 1} Days</td>
+                      <td className="py-2 px-3 font-medium text-rose-600">{l.impact || "LOP Deduction"}</td>
+                      <td className="py-2 px-3">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                           {l.status || "Approved"}
                         </span>
                       </td>
                     </tr>
                   ))}
+                  {leaveSummary.length === 0 && (
+                    <tr><td colSpan={6} className="py-8 text-center text-slate-400">No leave summary records found.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

@@ -4,7 +4,11 @@ const asyncHandler = require('../../utils/asyncHandler');
 const ApiError = require('../../utils/apiError');
 const { QueryTypes } = require('sequelize');
 
+const provisionedEmpDbs = new Set();
+
 const provisionEmployeeTables = async (tenantDb) => {
+  const dbKey = tenantDb?.config?.database || 'default';
+  if (provisionedEmpDbs.has(dbKey)) return;
   try {
     const targetColumnsList = [
       // Hero Card & Basic Identity
@@ -93,6 +97,7 @@ const provisionEmployeeTables = async (tenantDb) => {
         }
       }
     }
+    provisionedEmpDbs.add(dbKey);
   } catch (err) {
     console.warn('[table.controller] provisionEmployeeTables notice:', err.message);
   }
@@ -1524,127 +1529,6 @@ const provisionExpenseTables = async (tenantDb) => {
       if (!cols.includes('payment_reference')) await tenantDb.query("ALTER TABLE `expense_claims` ADD COLUMN `payment_reference` VARCHAR(100) NULL").catch(() => {});
     } catch (colErr) {}
 
-    // Check if table is empty, seed initial sample records if so
-    const countRows = await tenantDb.query("SELECT COUNT(*) as cnt FROM `expense_claims`", { type: QueryTypes.SELECT }).catch(() => [{ cnt: 0 }]);
-    const currentCnt = countRows && countRows[0] ? Number(countRows[0].cnt) : 0;
-    if (currentCnt === 0) {
-      const crypto = require('crypto');
-      const sampleClaims = [
-        {
-          id: crypto.randomUUID(),
-          claim_number: 'EXP-2026-088',
-          expense_name: 'Client Project Lunch & Strategy Meeting',
-          category: 'Meals & Dining',
-          amount: 3450.00,
-          expense_date: '2026-09-15',
-          employee_id: 'TVN2007',
-          employee_name: 'Yashwani',
-          department: 'IT',
-          approval_status: 'Approved',
-          reimbursement_status: 'Reimbursed',
-          receipt_url: '/uploads/sample_receipt_lunch.pdf',
-          description: 'Quarterly client milestone discussion and project planning lunch.',
-          approver: 'Finance Desk',
-          remarks: 'Approved per client entertainment budget policy.',
-          payment_date: '2026-09-17',
-          payment_reference: 'NEFT-AXIS-992140'
-        },
-        {
-          id: crypto.randomUUID(),
-          claim_number: 'EXP-2026-091',
-          expense_name: 'High-Speed Wireless Router & Cat6 Cables',
-          category: 'Hardware & Peripherals',
-          amount: 4890.00,
-          expense_date: '2026-09-12',
-          employee_id: 'TVN2007',
-          employee_name: 'Yashwani',
-          department: 'IT',
-          approval_status: 'Approved',
-          reimbursement_status: 'Processing',
-          receipt_url: '/uploads/sample_receipt_hardware.pdf',
-          description: 'Emergency network hardware procurement for server room testing.',
-          approver: 'IT Operations Lead',
-          remarks: 'Verified hardware serial and invoice submission.',
-          payment_date: null,
-          payment_reference: null
-        },
-        {
-          id: crypto.randomUUID(),
-          claim_number: 'EXP-2026-094',
-          expense_name: 'AWS Solutions Architect Exam Registration',
-          category: 'Training & Certification',
-          amount: 12500.00,
-          expense_date: '2026-09-10',
-          employee_id: 'TVN2007',
-          employee_name: 'Yashwani',
-          department: 'IT',
-          approval_status: 'Pending',
-          reimbursement_status: 'Pending',
-          receipt_url: '/uploads/sample_aws_cert.pdf',
-          description: 'Official certification voucher fee as approved under annual upskilling policy.',
-          approver: 'Department Manager',
-          remarks: 'Awaiting manager sign-off.',
-          payment_date: null,
-          payment_reference: null
-        },
-        {
-          id: crypto.randomUUID(),
-          claim_number: 'EXP-2026-097',
-          expense_name: 'Taxi Fare - Client Onsite Visit',
-          category: 'Travel & Lodging',
-          amount: 1420.00,
-          expense_date: '2026-09-08',
-          employee_id: 'TVN2007',
-          employee_name: 'Yashwani',
-          department: 'IT',
-          approval_status: 'Approved',
-          reimbursement_status: 'Reimbursed',
-          receipt_url: '/uploads/sample_uber_receipt.pdf',
-          description: 'Airport to partner development center cab fare.',
-          approver: 'Accounts Department',
-          remarks: 'Disbursed via corporate payroll reimbursement.',
-          payment_date: '2026-09-11',
-          payment_reference: 'UPI-HDFC-883412'
-        },
-        {
-          id: crypto.randomUUID(),
-          claim_number: 'EXP-2026-102',
-          expense_name: 'Team Brainstorming Refreshments & Stationeries',
-          category: 'Office Supplies',
-          amount: 1850.00,
-          expense_date: '2026-09-05',
-          employee_id: 'TVN2007',
-          employee_name: 'Yashwani',
-          department: 'IT',
-          approval_status: 'Pending',
-          reimbursement_status: 'Pending',
-          receipt_url: '/uploads/sample_stationery.pdf',
-          description: 'Whiteboard markers, sticky notes, and sprint planning snacks.',
-          approver: 'Department Manager',
-          remarks: 'Under verification.',
-          payment_date: null,
-          payment_reference: null
-        }
-      ];
-
-      for (const claim of sampleClaims) {
-        await tenantDb.query(`
-          INSERT INTO \`expense_claims\` (
-            claim_number, claim_id, expense_name, category, amount, expense_date, claim_date,
-            employee_id, employee_name, emp_name, department, approval_status, status,
-            reimbursement_status, receipt_url, description, approver,
-            remarks, payment_date, payment_reference
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, {
-          replacements: [
-            claim.claim_number, claim.claim_number, claim.expense_name, claim.category, claim.amount, claim.expense_date, claim.expense_date,
-            claim.employee_id, claim.employee_name, claim.employee_name, claim.department, claim.approval_status, claim.approval_status,
-            claim.reimbursement_status, claim.receipt_url, claim.description, claim.approver,
-            claim.remarks, claim.payment_date, claim.payment_reference
-          ]
-        }).catch((insErr) => { console.warn('[table.controller] Sample claim insert notice:', insErr.message); });
-      }
-    }
   } catch (err) {
     console.warn('[table.controller] provisionExpenseTables notice:', err.message);
   }
@@ -2178,7 +2062,17 @@ const getTableData = asyncHandler(async (req, res) => {
     const { provisionDocumentTables } = require('../../services/core/document.provisioner');
     await provisionDocumentTables(req.tenantDb);
 
-    if (tableName === 'documents') {
+    if (['tickets','helpdesk_tickets'].includes(tableName) && String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase() === 'employee') {
+    const [empRecord] = await req.tenantDb.query('SELECT * FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? LIMIT 1', {
+      replacements: [String(req.user.email || '').toLowerCase(), String(req.user.email || '').toLowerCase()], type: QueryTypes.SELECT
+    }).catch(() => [null]);
+    const ownKeys = [empRecord?.id,empRecord?.employeeCode,empRecord?.employee_id,empRecord?.employee_code,empRecord?.email,req.user.id,req.user.email]
+      .filter(Boolean).map(value => String(value).toLowerCase().trim());
+    rows = rows.filter(row => [row.employee_id,row.employeeId,row.employee_code,row.employeeCode,row.empId,row.user_id,row.userId,row.requester_id,row.requesterId,row.created_by,row.createdBy,row.email]
+      .filter(Boolean).some(value => ownKeys.includes(String(value).toLowerCase().trim())));
+  }
+
+  if (tableName === 'documents') {
       try {
         const empRows = await req.tenantDb.query(
           "SELECT id, employee_name, employeeName, employeeCode, emp_code, employeeId, email, department, profile_data FROM employees WHERE profile_data IS NOT NULL",
@@ -2281,7 +2175,9 @@ const getTableData = asyncHandler(async (req, res) => {
       'asset_allocation', 'asset_allocations', 'assets', 'asset_returns', 'inventory'
     ];
 
-    if (!sharedCompanyTables.includes(tableName)) {
+    const isPersonalExpenseQuery = tableName === 'expense_claims' && String(req.query.scope || '').toLowerCase() === 'my';
+
+    if (!sharedCompanyTables.includes(tableName) && !isPersonalExpenseQuery) {
       if (tableName === 'departments') {
         rows = rows.filter(r => !r.branch_id || String(r.branch_id).trim() === String(activeBranchId).trim());
       } else if (tableName === 'holidays') {
@@ -2445,6 +2341,16 @@ const getTableData = asyncHandler(async (req, res) => {
     }
   }
 
+  if (tableName === 'leave_requests' && String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase() === 'employee') {
+    const [empRecord] = await req.tenantDb.query(
+      'SELECT * FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? LIMIT 1',
+      { replacements: [String(req.user.email || '').toLowerCase(), String(req.user.email || '').toLowerCase()], type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+    const ownerKeys = [empRecord?.id, empRecord?.employeeCode, empRecord?.employee_id, empRecord?.employee_code, req.user.employee?.id, req.user.employee?.employeeCode]
+      .filter(Boolean).map(value => String(value).toLowerCase().trim());
+    rows = rows.filter(row => ownerKeys.includes(String(row.employee_id || row.employeeId || row.employee_code || row.employeeCode || row.empId || '').toLowerCase().trim()));
+  }
+
   const payrollTables = ['payroll_process', 'payslips', 'loan_management', 'esi_management', 'professional_tax', 'salary_structure', 'salary_payments', 'pf_contributions', 'reimbursements'];
   if (payrollTables.includes(tableName)) {
     const userRoleStr = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().trim();
@@ -2455,7 +2361,7 @@ const getTableData = asyncHandler(async (req, res) => {
 
   if (tableName === 'daily_attendance' || tableName === 'attendance_regularization' || tableName === 'biometric_logs' || tableName === 'asset_allocation' || payrollTables.includes(tableName)) {
     const userRoleStr = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().trim();
-    if (userRoleStr === 'employee' && req.query.all !== 'true' && req.query.scope !== 'all') {
+    if (userRoleStr === 'employee') {
       const [empRecord] = await req.tenantDb.query(
         "SELECT id, employeeCode FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? LIMIT 1",
         { replacements: [req.user.email.toLowerCase().trim(), req.user.email.toLowerCase().trim()], type: require('sequelize').QueryTypes.SELECT }
@@ -2554,8 +2460,7 @@ const getTableData = asyncHandler(async (req, res) => {
         req.user.employee?.id,
         req.user.id,
         req.user.email,
-        req.user.username,
-        'TVN2007'
+        req.user.username
       ].filter(Boolean).map(c => String(c).toLowerCase().trim());
 
       const empFullName = empRecord ? `${empRecord.firstName || ''} ${empRecord.lastName || ''}`.trim().toLowerCase() : '';
@@ -2563,17 +2468,46 @@ const getTableData = asyncHandler(async (req, res) => {
 
       rows = rows.filter(r => {
         const claimEmpId = String(r.employee_id || r.employeeId || '').toLowerCase().trim();
-        const claimEmpName = String(r.employee_name || r.employeeName || '').toLowerCase().trim();
+        const claimEmpName = String(r.employee_name || r.emp_name || r.employeeName || '').toLowerCase().trim();
         return empCodes.includes(claimEmpId) || 
                (empFullName && claimEmpName === empFullName) ||
-               (empName && claimEmpName === empName) ||
-               (empName && claimEmpName.includes(empName));
+               (empName && claimEmpName === empName);
       });
     }
   }
 
   if (tableName === 'departments') {
     rows = rows.filter(r => r.dept_code !== 'ADMIN' && r.deptCode !== 'ADMIN' && r.dept_name !== 'Administration' && r.deptName !== 'Administration');
+  }
+
+  // Department Heads and Managers may only see records owned by their assigned department.
+  const accessRole = String(typeof req.user.role === 'object' ? req.user.role?.name : req.user.role || '').toLowerCase().replace(/[\s_-]+/g, '');
+  const departmentScopedTables = new Set(['department','departments','employees','employee_profile','daily_attendance','attendance_regularization','biometric_logs','leave_requests','expense_claims','asset_allocation','asset_allocations','exit_requests','exit_clearances','overtime_requests','overtime_records','shift_assignments','performance_goals','performance_reviews','tickets','helpdesk_tickets']);
+  if (['manager','departmenthead','hod'].includes(accessRole) && departmentScopedTables.has(tableName)) {
+    const [head] = await req.tenantDb.query(
+      'SELECT id, department, department_id, employeeCode, employee_code, email FROM employees WHERE LOWER(email) = ? OR user_id = ? LIMIT 1',
+      { replacements: [String(req.user.email || '').toLowerCase(), req.user.id || ''], type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+    const departmentKeys = [head?.department_id, head?.department, req.user.departmentId, req.user.departmentName, req.user.department]
+      .filter(Boolean).map(value => String(value).toLowerCase().trim());
+    let members = [];
+    if (departmentKeys.length) {
+      members = await req.tenantDb.query('SELECT * FROM employees', { type: QueryTypes.SELECT }).catch(() => []);
+      members = members.filter(member => departmentKeys.includes(String(member.department_id || member.departmentId || member.department || '').toLowerCase().trim()));
+    }
+    const memberKeys = new Set(members.flatMap(member => [member.id,member.employeeCode,member.employee_code,member.employeeId,member.employee_id,member.emp_code,member.email,member.officialEmail,member.employeeName,member.employee_name,String(member.firstName || '') + ' ' + String(member.lastName || '')]
+      .filter(Boolean).map(value => String(value).toLowerCase().trim())));
+    if (!departmentKeys.length) {
+      rows = [];
+    } else {
+      rows = rows.filter(row => {
+        const rowDepartment = row.department_id || row.departmentId || row.department || row.dept_id || row.deptId || row.dept_name || row.deptName || row.dept_code || row.deptCode || row.name;
+        if (rowDepartment) return departmentKeys.includes(String(rowDepartment).toLowerCase().trim());
+        const ownerKeys = [row.employee_id,row.employeeId,row.employee_code,row.employeeCode,row.emp_id,row.empId,row.user_id,row.userId,row.email,row.employee_name,row.employeeName,row.emp_name,row.empName]
+          .filter(Boolean).map(value => String(value).toLowerCase().trim());
+        return ownerKeys.some(value => memberKeys.has(value));
+      });
+    }
   }
 
   // Recruitment RBAC secure filtering
@@ -3606,12 +3540,35 @@ const createTableRecord = asyncHandler(async (req, res) => {
         const hashedPassword = await require('bcryptjs').hash(rawPassword, 10);
         const userId = require('crypto').randomUUID();
 
-        // 1. Get standard Employee role ID from tenant database (or fallback)
+        // 1. Resolve requested Role ID from tenant database (create role if missing)
+        const requestedRoleRaw = String(rawData.role || rawData.userRole || rawData.roleName || 'Employee').trim();
+        const ROLE_NORMALIZE = {
+          hr: 'HR',
+          hradmin: 'HR',
+          accountant: 'Accountant',
+          finance: 'Accountant',
+          receptionist: 'Receptionist',
+          departmenthead: 'DepartmentHead',
+          departmenthr: 'DepartmentHR',
+          hod: 'DepartmentHead',
+          manager: 'Manager',
+          employee: 'Employee'
+        };
+        const resolvedRoleName = ROLE_NORMALIZE[requestedRoleRaw.toLowerCase().replace(/\s+/g, '')] || 'Employee';
+
         const [roles] = await req.tenantDb.query(
-          "SELECT id FROM roles WHERE LOWER(name) = 'employee' LIMIT 1",
-          { type: QueryTypes.SELECT }
+          "SELECT id FROM roles WHERE LOWER(name) = LOWER(?) LIMIT 1",
+          { replacements: [resolvedRoleName], type: QueryTypes.SELECT }
         ).catch(() => [null]);
-        const roleId = roles ? roles.id : require('crypto').randomUUID();
+
+        let roleId = roles ? roles.id : null;
+        if (!roleId) {
+          roleId = require('crypto').randomUUID();
+          await req.tenantDb.query(
+            `INSERT IGNORE INTO roles (id, name, description, created_at, updated_at) VALUES (?, ?, ?, NOW(), NOW())`,
+            { replacements: [roleId, resolvedRoleName, `${resolvedRoleName} portal access role.`] }
+          ).catch(() => {});
+        }
 
         // 2. Insert into tenant database users table
         const [existingUser] = await req.tenantDb.query(
@@ -3627,6 +3584,13 @@ const createTableRecord = asyncHandler(async (req, res) => {
           );
           rawData.user_id = userId;
         } else {
+          const hasSubmittedPassword = Boolean(rawData.password || rawData.hr_password || rawData.hrPassword);
+          if (hasSubmittedPassword) {
+            await req.tenantDb.query(
+              'UPDATE users SET password = ?, updated_at = NOW() WHERE id = ?',
+              { replacements: [hashedPassword, existingUser.id] }
+            );
+          }
           rawData.user_id = existingUser.id;
         }
       } catch (userErr) {
@@ -4325,6 +4289,27 @@ const updateTableRecord = asyncHandler(async (req, res) => {
           { replacements: { ...formattedData, id } }
         );
       }
+    } else if (tableName === 'departments') {
+      const [existingDept] = await req.tenantDb.query(
+        "SELECT dept_name, deptName FROM departments WHERE id = :id LIMIT 1",
+        { replacements: { id }, type: QueryTypes.SELECT }
+      ).catch(() => [null]);
+
+      await req.tenantDb.query(
+        `UPDATE \`${tableName}\` SET ${setClause} WHERE \`id\` = :id`,
+        { replacements: { ...formattedData, id } }
+      );
+
+      const oldDeptName = existingDept?.dept_name || existingDept?.deptName;
+      const newDeptName = formattedData.dept_name || formattedData.deptName || rawData.deptName || rawData.dept_name;
+      if (oldDeptName && newDeptName && String(oldDeptName).trim() !== String(newDeptName).trim()) {
+        const { cascadeDepartmentUpdate } = require('../../utils/departmentCascade');
+        await cascadeDepartmentUpdate(req.tenantDb, {
+          oldName: oldDeptName,
+          newName: newDeptName,
+          departmentId: id
+        });
+      }
     } else {
       await req.tenantDb.query(
         `UPDATE \`${tableName}\` SET ${setClause} WHERE \`id\` = :id`,
@@ -4484,6 +4469,123 @@ const updateTableRecord = asyncHandler(async (req, res) => {
       }
     } catch (shiftErr) {
       console.warn('[Shift Assignment Post-Update Notice]', shiftErr.message);
+    }
+  }
+
+  // Cross-module sync when an employee updates their profile/bank/department details
+  if (tableName === 'employees' || tableName === 'employee_profile') {
+    try {
+      const [freshEmp] = await req.tenantDb.query(
+        'SELECT * FROM `employees` WHERE id = ? LIMIT 1',
+        { replacements: [id], type: QueryTypes.SELECT }
+      ).catch(() => [null]);
+
+      if (freshEmp) {
+        const empDisplayName = freshEmp.employee_name || freshEmp.employeeName || [freshEmp.firstName, freshEmp.lastName].filter(Boolean).join(' ') || freshEmp.email || 'Employee';
+        const empDept = freshEmp.department || 'General';
+        const empDesig = freshEmp.designation || 'Staff';
+        const empBranch = freshEmp.branch || freshEmp.branchName || null;
+        const empCode = freshEmp.employeeCode || freshEmp.emp_code || null;
+
+        // 1. Sync metadata into employee_salary_structures (Accountant)
+        await req.tenantDb.query(
+          `UPDATE employee_salary_structures
+           SET employee_name = :empName, department = :dept, designation = :desig, branch = COALESCE(:branch, branch), updated_at = NOW()
+           WHERE (employee_id = :id OR (:code IS NOT NULL AND employee_code = :code)) AND deleted_at IS NULL`,
+          { replacements: { empName: empDisplayName, dept: empDept, desig: empDesig, branch: empBranch, id, code: empCode } }
+        ).catch(() => {});
+
+        // 2. Sync bank details into employee_bank_details (HR & Accountant)
+        const bankAcc = freshEmp.accountNumber || formattedData.accountNumber;
+        const bankNameVal = freshEmp.bankName || formattedData.bankName;
+        const ifscVal = freshEmp.ifscCode || formattedData.ifscCode;
+        if (bankAcc || bankNameVal) {
+          const [existingBank] = await req.tenantDb.query(
+            `SELECT id FROM employee_bank_details WHERE employee_id = :id AND deleted_at IS NULL LIMIT 1`,
+            { replacements: { id }, type: QueryTypes.SELECT }
+          ).catch(() => [null]);
+
+          if (existingBank?.id) {
+            await req.tenantDb.query(
+              `UPDATE employee_bank_details
+               SET employee_name = :empName, account_holder_name = COALESCE(:holder, account_holder_name),
+                   bank_name = COALESCE(:bankName, bank_name), account_number = COALESCE(:accNo, account_number),
+                   ifsc_code = COALESCE(:ifsc, ifsc_code), branch_name = COALESCE(:bankBranch, branch_name),
+                   updated_at = NOW()
+               WHERE id = :bankId`,
+              {
+                replacements: {
+                  empName: empDisplayName,
+                  holder: freshEmp.accountHolderName || empDisplayName,
+                  bankName: bankNameVal || null,
+                  accNo: bankAcc || null,
+                  ifsc: ifscVal || null,
+                  bankBranch: freshEmp.branchName || empBranch || null,
+                  bankId: existingBank.id
+                }
+              }
+            ).catch(() => {});
+          } else if (bankAcc) {
+            const crypto = require('crypto');
+            await req.tenantDb.query(
+              `INSERT INTO employee_bank_details
+               (id, employee_id, employee_name, account_holder_name, bank_name, account_number, ifsc_code, branch_name, account_type, verification_status, branch, created_at, updated_at)
+               VALUES (:bankId, :id, :empName, :holder, :bankName, :accNo, :ifsc, :bankBranch, 'Savings', 'Pending', :branch, NOW(), NOW())`,
+              {
+                replacements: {
+                  bankId: crypto.randomUUID(),
+                  id,
+                  empName: empDisplayName,
+                  holder: freshEmp.accountHolderName || empDisplayName,
+                  bankName: bankNameVal || 'Bank',
+                  accNo: bankAcc,
+                  ifsc: ifscVal || '',
+                  bankBranch: freshEmp.branchName || empBranch || 'Main Branch',
+                  branch: empBranch || 'Headquarters'
+                }
+              }
+            ).catch(() => {});
+          }
+        }
+        // 3. Hierarchy Notifications: notify Department Head, HR, Admin (and Accountant if bank details exist)
+        try {
+          await provisionNotificationsTable(req.tenantDb);
+          const crypto = require('crypto');
+          const roleUsers = await req.tenantDb.query(
+            `SELECT u.id as user_id, u.email, r.name as role_name, e.department as emp_dept
+             FROM users u
+             LEFT JOIN roles r ON u.role_id = r.id
+             LEFT JOIN employees e ON (u.id = e.user_id OR LOWER(u.email) = LOWER(e.email))
+             WHERE u.status = 'Active'`,
+            { type: QueryTypes.SELECT }
+          ).catch(() => []);
+
+          const recipientIds = new Set();
+          for (const ru of roleUsers) {
+            const rn = String(ru.role_name || '').toLowerCase();
+            if (rn === 'admin' || rn === 'hr' || rn === 'hradmin' || rn === 'departmenthr') {
+              if (ru.user_id) recipientIds.add(ru.user_id);
+            } else if ((rn === 'departmenthead' || rn === 'manager') && (!empDept || !ru.emp_dept || String(ru.emp_dept).toLowerCase().trim() === String(empDept).toLowerCase().trim())) {
+              if (ru.user_id) recipientIds.add(ru.user_id);
+            } else if ((rn === 'accountant' || rn === 'finance') && (bankAcc || bankNameVal)) {
+              if (ru.user_id) recipientIds.add(ru.user_id);
+            }
+          }
+
+          const notifTitle = `Employee Profile Updated: ${empDisplayName}`;
+          const notifMsg = `${empDisplayName}${empCode ? ` (${empCode})` : ''} • ${empDept} updated their profile details${bankAcc ? ' including Bank Account info' : ''}.`;
+          for (const recId of recipientIds) {
+            if (String(recId) === String(req.user?.id || '')) continue;
+            await req.tenantDb.query(
+              `INSERT INTO notifications (id, title, message, type, isRead, recipient_id, created_at, updated_at)
+               VALUES (:nid, :title, :msg, 'EmployeeUpdate', 0, :recId, NOW(), NOW())`,
+              { replacements: { nid: crypto.randomUUID(), title: notifTitle, msg: notifMsg, recId } }
+            ).catch(() => {});
+          }
+        } catch {}
+      }
+    } catch (syncErr) {
+      console.warn('[Employee Profile Cross-Module Sync Notice]', syncErr.message);
     }
   }
 

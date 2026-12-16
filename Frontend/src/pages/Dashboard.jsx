@@ -33,8 +33,7 @@ const Dashboard = () => {
     return <Navigate to="/receptionist/dashboard" replace />;
   }
   if (roleName === "departmenthr") {
-    const targetTab = user?.departmentName ? encodeURIComponent(user.departmentName) : "Department%20Dashboard";
-    return <Navigate to={`/hr-hub?category=DEPARTMENT&tab=${targetTab}`} replace />;
+    return <Navigate to="/department-head/dashboard" replace />;
   }
 
   // Employee routes to employee dashboard

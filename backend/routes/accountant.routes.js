@@ -25,6 +25,7 @@ router.delete('/salary-structures/:id', authorizeRole(accountantRoles), auditLog
 
 // Employee Salary Records
 router.get('/employee-salaries', authorizeRole(accountantRoles), financeEnterprise.getEmployeeSalaryRecords);
+router.post('/employee-salaries', authorizeRole(accountantRoles), auditLogger('Create Employee Salary Record'), financeEnterprise.createEmployeeSalaryRecord);
 router.put('/employee-salaries/:id', authorizeRole(accountantRoles), auditLogger('Update Employee Salary Record'), financeEnterprise.updateEmployeeSalaryRecord);
 
 // Monthly Payroll Batches & Processing
@@ -39,8 +40,9 @@ router.post('/payroll-batches/:id/disburse', authorizeRole(accountantRoles), aud
 router.get('/payslip-records', authorizeRole(accountantRoles), financeEnterprise.getPayslipRecords);
 router.get('/payroll-history', authorizeRole(accountantRoles), financeEnterprise.getPayrollHistory);
 
-// 1. Overview Analytics
+// 1. Overview Analytics & Branches
 router.get('/overview', authorizeRole(accountantRoles), accountantController.getAccountantOverviewStats);
+router.get('/branches', authorizeRole(accountantRoles), financeSubmodules.getBranches);
 
 // Loans & Advances
 router.get('/loans', authorizeRole(accountantRoles), financeSubmodules.getLoans);

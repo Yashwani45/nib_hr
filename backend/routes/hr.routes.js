@@ -30,6 +30,9 @@ router.post('/banks/:id/verify', authorizeRole(hrRoles), auditLogger('Verify Ban
 router.get('/attendance/daily', authorizeRole(hrRoles), hrEntController.getDailyAttendance);
 router.post('/attendance/check-in', authorizeRole(hrRoles), auditLogger('HR Manual Check-In'), hrEntController.recordManualCheckIn);
 router.post('/attendance/check-out', authorizeRole(hrRoles), auditLogger('HR Manual Check-Out'), hrEntController.recordManualCheckOut);
+router.get('/attendance/auto-punch', authorizeRole(hrRoles), hrEntController.getAutoPunchRules);
+router.post('/attendance/auto-punch', authorizeRole(hrRoles), auditLogger('Update Auto Punch Rule'), hrEntController.saveAutoPunchRule);
+router.post('/attendance/auto-punch/run', authorizeRole(hrRoles), auditLogger('Run Auto Punch Sync'), hrEntController.runAutoPunchNow);
 
 // 4. Salary & Finance
 router.get('/salary/process', authorizeRole(hrRoles), hrEntController.getSalaryProcessList);
@@ -72,8 +75,8 @@ router.post('/performance', authorizeRole(hrRoles), auditLogger('HR Save Perform
 // 11. Centralized Reports
 router.get('/reports', authorizeRole(hrRoles), hrEntController.getCentralizedReport);
 
-// 12. Settings
-router.get('/settings', authorizeRole(hrRoles), hrEntController.getHrSettings);
+// 12. Settings (Read-only GET available to all authenticated roles for document categories & policies)
+router.get('/settings', hrEntController.getHrSettings);
 router.put('/settings', authorizeRole(hrRoles), auditLogger('HR Update Settings'), hrEntController.updateHrSettings);
 
 module.exports = router;

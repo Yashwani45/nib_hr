@@ -305,11 +305,7 @@ export default function FinanceBank({ subTab, onNavigate, onShowToast }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(employeeBanks.length > 0 ? employeeBanks : [
-                    { id: "1", employee_name: "Rahul Sharma", bank_name: "HDFC Bank", account_number: "50100492817291", ifsc_code: "HDFC0001092", branch: "Bandra Branch", account_type: "Savings", status: "Active" },
-                    { id: "2", employee_name: "Priya Singh", bank_name: "ICICI Bank", account_number: "001928471928", ifsc_code: "ICIC0000019", branch: "Andheri Branch", account_type: "Salary", status: "Active" },
-                    { id: "3", employee_name: "Amit Verma", bank_name: "State Bank of India", account_number: "39102948192", ifsc_code: "SBIN0001920", branch: "Nariman Point", account_type: "Savings", status: "Active" }
-                  ]).map((eb) => (
+                  {employeeBanks.map((eb) => (
                     <tr key={eb.id} className="hover:bg-slate-50/70 transition">
                       <td className="py-3 px-4 font-bold text-slate-900">{eb.employee_name || "Staff"}</td>
                       <td className="py-3 px-4 text-slate-700">{eb.bank_name}</td>
@@ -324,6 +320,9 @@ export default function FinanceBank({ subTab, onNavigate, onShowToast }) {
                       </td>
                     </tr>
                   ))}
+                  {employeeBanks.length === 0 && (
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400">No employee bank accounts found.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>

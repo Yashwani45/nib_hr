@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { hrSchemas } from "../database/hrConsolidationData";
@@ -34,125 +34,125 @@ import {
   deleteTableRecord as reduxDeleteTableRecord,
   createTableRecord as reduxCreateTableRecord
 } from "../redux/hrSlice";
-import AdminDashboard from "./AdminDashboard";
-import EmployeeDashboard from "./EmployeeDashboard";
+const AdminDashboard = lazy(() => import("./AdminDashboard"));
+const EmployeeDashboard = lazy(() => import("./EmployeeDashboard"));
 import AccessDenied403 from "../components/AccessDenied403";
 
-import OrganizationDashboard from "../components/CoreSetup/OrganizationDashboard";
-import Company from "../components/CoreSetup/Company";
-import Branch from "../components/CoreSetup/Branch";
-import Department from "../components/CoreSetup/Department";
-import Designation from "../components/CoreSetup/Designation";
-import BusinessUnit from "../components/CoreSetup/BusinessUnit";
-import CostCenter from "../components/CoreSetup/CostCenter";
-import ReportingHierarchy from "../components/CoreSetup/ReportingHierarchy";
-import OrganizationalChart from "../components/CoreSetup/OrganizationalChart";
-import EmployeeProfile from "../components/CoreSetup/EmployeeProfile";
-import AssetAllocation from "../components/CoreSetup/AssetAllocation";
-import AssetAllocationDashboard from "../components/Assets/AssetAllocationDashboard";
+const OrganizationDashboard = lazy(() => import("../components/CoreSetup/OrganizationDashboard"));
+const Company = lazy(() => import("../components/CoreSetup/Company"));
+const Branch = lazy(() => import("../components/CoreSetup/Branch"));
+const Department = lazy(() => import("../components/CoreSetup/Department"));
+const Designation = lazy(() => import("../components/CoreSetup/Designation"));
+const BusinessUnit = lazy(() => import("../components/CoreSetup/BusinessUnit"));
+const CostCenter = lazy(() => import("../components/CoreSetup/CostCenter"));
+const ReportingHierarchy = lazy(() => import("../components/CoreSetup/ReportingHierarchy"));
+const OrganizationalChart = lazy(() => import("../components/CoreSetup/OrganizationalChart"));
+const EmployeeProfile = lazy(() => import("../components/CoreSetup/EmployeeProfile"));
+const AssetAllocation = lazy(() => import("../components/CoreSetup/AssetAllocation"));
+const AssetAllocationDashboard = lazy(() => import("../components/Assets/AssetAllocationDashboard"));
 
 import { useAuth } from "../auth/AuthProvider";
 import { updateUserProfile } from "../redux/authSlice";
 
 
 // Category: Department
-import DepartmentDashboard from "../components/Department/DepartmentDashboard";
+const DepartmentDashboard = lazy(() => import("../components/Department/DepartmentDashboard"));
 
 // Category: TalentLMS
-import JobRequisition from "../components/TalentLMS/JobRequisition";
-import CandidateDatabase from "../components/TalentLMS/CandidateDatabase";
-import ATSApplicantTracking from "../components/TalentLMS/ATSApplicantTracking";
-import KpiOkr from "../components/TalentLMS/KpiOkr";
-import PerformanceReviews from "../components/TalentLMS/PerformanceReviews";
-import Courses from "../components/TalentLMS/Courses";
-import LmsProgress from "../components/TalentLMS/LmsProgress";
-import LearningDashboard from "../components/TalentLMS/LearningDashboard";
-import PerformanceMaster from "../components/TalentLMS/PerformanceMaster";
-import PerformanceDashboard from "../components/TalentLMS/PerformanceDashboard";
-import PerformanceKpi from "../components/TalentLMS/PerformanceKpi";
-import PerformanceGoals from "../components/TalentLMS/PerformanceGoals";
-import PerformanceAppraisals from "../components/TalentLMS/PerformanceAppraisals";
-import PerformancePromotions from "../components/TalentLMS/PerformancePromotions";
-import PerformanceIncrements from "../components/TalentLMS/PerformanceIncrements";
-import PerformanceReports from "../components/TalentLMS/PerformanceReports";
-import RecruitmentDashboard from "../components/TalentLMS/RecruitmentDashboard";
-import JobPosting from "../components/TalentLMS/JobPosting";
-import ResumeParsing from "../components/TalentLMS/ResumeParsing";
-import Interview from "../components/TalentLMS/Interview";
-import OfferLetter from "../components/TalentLMS/OfferLetter";
-import Onboarding from "../components/TalentLMS/Onboarding";
-import Joining from "../components/TalentLMS/Joining";
+const JobRequisition = lazy(() => import("../components/TalentLMS/JobRequisition"));
+const CandidateDatabase = lazy(() => import("../components/TalentLMS/CandidateDatabase"));
+const ATSApplicantTracking = lazy(() => import("../components/TalentLMS/ATSApplicantTracking"));
+const KpiOkr = lazy(() => import("../components/TalentLMS/KpiOkr"));
+const PerformanceReviews = lazy(() => import("../components/TalentLMS/PerformanceReviews"));
+const Courses = lazy(() => import("../components/TalentLMS/Courses"));
+const LmsProgress = lazy(() => import("../components/TalentLMS/LmsProgress"));
+const LearningDashboard = lazy(() => import("../components/TalentLMS/LearningDashboard"));
+const PerformanceMaster = lazy(() => import("../components/TalentLMS/PerformanceMaster"));
+const PerformanceDashboard = lazy(() => import("../components/TalentLMS/PerformanceDashboard"));
+const PerformanceKpi = lazy(() => import("../components/TalentLMS/PerformanceKpi"));
+const PerformanceGoals = lazy(() => import("../components/TalentLMS/PerformanceGoals"));
+const PerformanceAppraisals = lazy(() => import("../components/TalentLMS/PerformanceAppraisals"));
+const PerformancePromotions = lazy(() => import("../components/TalentLMS/PerformancePromotions"));
+const PerformanceIncrements = lazy(() => import("../components/TalentLMS/PerformanceIncrements"));
+const PerformanceReports = lazy(() => import("../components/TalentLMS/PerformanceReports"));
+const RecruitmentDashboard = lazy(() => import("../components/TalentLMS/RecruitmentDashboard"));
+const JobPosting = lazy(() => import("../components/TalentLMS/JobPosting"));
+const ResumeParsing = lazy(() => import("../components/TalentLMS/ResumeParsing"));
+const Interview = lazy(() => import("../components/TalentLMS/Interview"));
+const OfferLetter = lazy(() => import("../components/TalentLMS/OfferLetter"));
+const Onboarding = lazy(() => import("../components/TalentLMS/Onboarding"));
+const Joining = lazy(() => import("../components/TalentLMS/Joining"));
 
 // Category: OperationsAssets
-import DailyAttendance from "../components/OperationsAssets/DailyAttendance";
-import MonthlyAttendance from "../components/OperationsAssets/MonthlyAttendance";
-import AttendanceDashboard from "../components/OperationsAssets/AttendanceDashboard";
-import AttendanceRegularizationAdmin from "../components/OperationsAssets/AttendanceRegularizationAdmin";
-import AttendanceReportsAdmin from "../components/OperationsAssets/AttendanceReportsAdmin";
-import ShiftMaster from "../components/OperationsAssets/ShiftMaster";
-import LeaveTypes from "../components/OperationsAssets/LeaveTypes";
-import LeaveRequests from "../components/OperationsAssets/LeaveRequests";
-import LeaveDashboard from "../components/OperationsAssets/LeaveDashboard";
-import LeaveReports from "../components/OperationsAssets/LeaveReports";
-import LeaveBalanceReports from "../components/OperationsAssets/LeaveBalanceReports";
-import Inventory from "../components/OperationsAssets/Inventory";
-import HolidayMaster from "../components/OperationsAssets/HolidayMaster";
-import DynamicCalendarMaster from "../components/OperationsAssets/DynamicCalendarMaster";
-import SuperAdminRbacMatrix from "../components/CoreSetup/SuperAdminRbacMatrix";
-import OvertimeMaster from "../components/OperationsAssets/OvertimeMaster";
-import FaceEnrollment from "../components/FaceRecognition/FaceEnrollment";
-import FaceAttendanceModal from "../components/FaceRecognition/FaceAttendanceModal";
-import OrgAttendanceConfig from "../components/Settings/OrgAttendanceConfig";
-import BiometricAttendanceTerminal from "../components/Biometric/BiometricAttendanceTerminal";
-import CompanyQrAdminConsole from "../components/Attendance/CompanyQrAdminConsole";
-import QrAttendanceAdminSection from "../components/Attendance/QrAttendanceAdminSection";
-import AdminEmployeeQrScannerPage from "./AdminEmployeeQrScannerPage";
+const DailyAttendance = lazy(() => import("../components/OperationsAssets/DailyAttendance"));
+const MonthlyAttendance = lazy(() => import("../components/OperationsAssets/MonthlyAttendance"));
+const AttendanceDashboard = lazy(() => import("../components/OperationsAssets/AttendanceDashboard"));
+const AttendanceRegularizationAdmin = lazy(() => import("../components/OperationsAssets/AttendanceRegularizationAdmin"));
+const AttendanceReportsAdmin = lazy(() => import("../components/OperationsAssets/AttendanceReportsAdmin"));
+const ShiftMaster = lazy(() => import("../components/OperationsAssets/ShiftMaster"));
+const LeaveTypes = lazy(() => import("../components/OperationsAssets/LeaveTypes"));
+const LeaveRequests = lazy(() => import("../components/OperationsAssets/LeaveRequests"));
+const LeaveDashboard = lazy(() => import("../components/OperationsAssets/LeaveDashboard"));
+const LeaveReports = lazy(() => import("../components/OperationsAssets/LeaveReports"));
+const LeaveBalanceReports = lazy(() => import("../components/OperationsAssets/LeaveBalanceReports"));
+const Inventory = lazy(() => import("../components/OperationsAssets/Inventory"));
+const HolidayMaster = lazy(() => import("../components/OperationsAssets/HolidayMaster"));
+const DynamicCalendarMaster = lazy(() => import("../components/OperationsAssets/DynamicCalendarMaster"));
+const SuperAdminRbacMatrix = lazy(() => import("../components/CoreSetup/SuperAdminRbacMatrix"));
+const OvertimeMaster = lazy(() => import("../components/OperationsAssets/OvertimeMaster"));
+const FaceEnrollment = lazy(() => import("../components/FaceRecognition/FaceEnrollment"));
+const FaceAttendanceModal = lazy(() => import("../components/FaceRecognition/FaceAttendanceModal"));
+const OrgAttendanceConfig = lazy(() => import("../components/Settings/OrgAttendanceConfig"));
+const BiometricAttendanceTerminal = lazy(() => import("../components/Biometric/BiometricAttendanceTerminal"));
+const CompanyQrAdminConsole = lazy(() => import("../components/Attendance/CompanyQrAdminConsole"));
+const QrAttendanceAdminSection = lazy(() => import("../components/Attendance/QrAttendanceAdminSection"));
+const AdminEmployeeQrScannerPage = lazy(() => import("./AdminEmployeeQrScannerPage"));
 
 // Category: FinanceCompliance
-import PayrollDashboard from "../components/FinanceCompliance/PayrollDashboard";
-import SalaryStructure from "../components/FinanceCompliance/SalaryStructure";
-import PayrollProcess from "../components/FinanceCompliance/PayrollProcess";
-import PayslipManagement from "../components/FinanceCompliance/PayslipManagement";
-import LoanManagement from "../components/FinanceCompliance/LoanManagement";
-import ESIManagement from "../components/FinanceCompliance/ESIManagement";
-import ProfessionalTax from "../components/FinanceCompliance/ProfessionalTax";
-import PayrollReports from "../components/FinanceCompliance/PayrollReports";
-import IncentivesClaims from "../components/FinanceCompliance/IncentivesClaims";
-import PfRegistry from "../components/FinanceCompliance/PfRegistry";
-import TaxDeclarations from "../components/FinanceCompliance/TaxDeclarations";
-import ExpenseReimbursementSection from "../components/Expenses/ExpenseReimbursementSection";
-import ExitLogs from "../components/FinanceCompliance/ExitLogs";
-import ApprovalsPending from "../components/FinanceCompliance/ApprovalsPending";
-import BonusMaster from "../components/FinanceCompliance/BonusMaster";
-import TdsMaster from "../components/FinanceCompliance/TdsMaster";
-import BankDetailsDashboard from "../components/FinanceCompliance/BankDetailsDashboard";
+const PayrollDashboard = lazy(() => import("../components/FinanceCompliance/PayrollDashboard"));
+const SalaryStructure = lazy(() => import("../components/FinanceCompliance/SalaryStructure"));
+const PayrollProcess = lazy(() => import("../components/FinanceCompliance/PayrollProcess"));
+const PayslipManagement = lazy(() => import("../components/FinanceCompliance/PayslipManagement"));
+const LoanManagement = lazy(() => import("../components/FinanceCompliance/LoanManagement"));
+const ESIManagement = lazy(() => import("../components/FinanceCompliance/ESIManagement"));
+const ProfessionalTax = lazy(() => import("../components/FinanceCompliance/ProfessionalTax"));
+const PayrollReports = lazy(() => import("../components/FinanceCompliance/PayrollReports"));
+const IncentivesClaims = lazy(() => import("../components/FinanceCompliance/IncentivesClaims"));
+const PfRegistry = lazy(() => import("../components/FinanceCompliance/PfRegistry"));
+const TaxDeclarations = lazy(() => import("../components/FinanceCompliance/TaxDeclarations"));
+const ExpenseReimbursementSection = lazy(() => import("../components/Expenses/ExpenseReimbursementSection"));
+const ExitLogs = lazy(() => import("../components/FinanceCompliance/ExitLogs"));
+const ApprovalsPending = lazy(() => import("../components/FinanceCompliance/ApprovalsPending"));
+const BonusMaster = lazy(() => import("../components/FinanceCompliance/BonusMaster"));
+const TdsMaster = lazy(() => import("../components/FinanceCompliance/TdsMaster"));
+const BankDetailsDashboard = lazy(() => import("../components/FinanceCompliance/BankDetailsDashboard"));
 
 // Category: SupportEngagement
-import DocumentLog from "../components/SupportEngagement/DocumentLog";
-import ExitWorkspace from "../components/SupportEngagement/ExitWorkspace";
-import AnnouncementsSurveys from "../components/SupportEngagement/AnnouncementsSurveys";
-import HrTickets from "../components/SupportEngagement/HrTickets";
-import ComplaintManagement from "../components/SupportEngagement/ComplaintManagement";
-import QueryResolution from "../components/SupportEngagement/QueryResolution";
-import ServiceRequests from "../components/SupportEngagement/ServiceRequests";
-import TicketTracking from "../components/SupportEngagement/TicketTracking";
-import Logs from "../components/SupportEngagement/Logs";
-import EmailNotifications from "../components/SupportEngagement/EmailNotifications";
-import SmsNotifications from "../components/SupportEngagement/SmsNotifications";
-import PushNotifications from "../components/SupportEngagement/PushNotifications";
-import ApprovalAlerts from "../components/SupportEngagement/ApprovalAlerts";
-import RbacRoles from "../components/SupportEngagement/RbacRoles";
-import AuditLogs from "../components/SupportEngagement/AuditLogs";
-import LoginHistory from "../components/SupportEngagement/LoginHistory";
+const DocumentLog = lazy(() => import("../components/SupportEngagement/DocumentLog"));
+const ExitWorkspace = lazy(() => import("../components/SupportEngagement/ExitWorkspace"));
+const AnnouncementsSurveys = lazy(() => import("../components/SupportEngagement/AnnouncementsSurveys"));
+const HrTickets = lazy(() => import("../components/SupportEngagement/HrTickets"));
+const ComplaintManagement = lazy(() => import("../components/SupportEngagement/ComplaintManagement"));
+const QueryResolution = lazy(() => import("../components/SupportEngagement/QueryResolution"));
+const ServiceRequests = lazy(() => import("../components/SupportEngagement/ServiceRequests"));
+const TicketTracking = lazy(() => import("../components/SupportEngagement/TicketTracking"));
+const Logs = lazy(() => import("../components/SupportEngagement/Logs"));
+const EmailNotifications = lazy(() => import("../components/SupportEngagement/EmailNotifications"));
+const SmsNotifications = lazy(() => import("../components/SupportEngagement/SmsNotifications"));
+const PushNotifications = lazy(() => import("../components/SupportEngagement/PushNotifications"));
+const ApprovalAlerts = lazy(() => import("../components/SupportEngagement/ApprovalAlerts"));
+const RbacRoles = lazy(() => import("../components/SupportEngagement/RbacRoles"));
+const AuditLogs = lazy(() => import("../components/SupportEngagement/AuditLogs"));
+const LoginHistory = lazy(() => import("../components/SupportEngagement/LoginHistory"));
 // Dedicated Enterprise Dashboards
-import ExitDashboard from "../components/Exit/ExitDashboard";
-import WorkflowDashboard from "../components/Workflow/WorkflowDashboard";
-import HelpdeskDashboard from "../components/Helpdesk/HelpdeskDashboard";
-import HierarchyTicketManagement from "../components/Tickets/HierarchyTicketManagement";
-import ReportsDashboard from "../components/Reports/ReportsDashboard";
-import NotificationsDashboard from "../components/Notifications/NotificationsDashboard";
-import SettingsDashboard from "../components/Settings/SettingsDashboard";
-import EngagementDashboard from "../components/Engagement/EngagementDashboard";
+const ExitDashboard = lazy(() => import("../components/Exit/ExitDashboard"));
+const WorkflowDashboard = lazy(() => import("../components/Workflow/WorkflowDashboard"));
+const HelpdeskDashboard = lazy(() => import("../components/Helpdesk/HelpdeskDashboard"));
+const HierarchyTicketManagement = lazy(() => import("../components/Tickets/HierarchyTicketManagement"));
+const ReportsDashboard = lazy(() => import("../components/Reports/ReportsDashboard"));
+const NotificationsDashboard = lazy(() => import("../components/Notifications/NotificationsDashboard"));
+const SettingsDashboard = lazy(() => import("../components/Settings/SettingsDashboard"));
+const EngagementDashboard = lazy(() => import("../components/Engagement/EngagementDashboard"));
 import {
   ShieldCheckIcon,
   AcademicCapIcon,
@@ -1271,7 +1271,7 @@ const HrConsolidationHub = () => {
       dispatch(setSelectedCategory(categoryParam));
       
       if (tabParam) {
-        const activeTab = tabParam === "Daily Attendance" ? "QR Attendance" : tabParam;
+        const activeTab = tabParam;
         dispatch(setSelectedTab(activeTab));
         
         // Special case mapping for shared tab name "Reports"
@@ -2146,6 +2146,7 @@ const HrConsolidationHub = () => {
 
 
   return (
+    <Suspense fallback={<div className="p-8 text-center text-xs font-medium text-[#718096]">Loading module...</div>}>
     <div className="min-h-screen text-gray-800 bg-gray-50/50 p-2">
       {/* Main Workspace */}
       <div className="w-full bg-white rounded-3xl border border-slate-200/80 shadow-xs p-6 font-sans">
@@ -2165,7 +2166,7 @@ const HrConsolidationHub = () => {
                 </p>
               </div>
 
-              {!isDynamicSubDept && currentTabs.length > 0 && isAuthorizedAdmin && selectedTab !== "Employee Profile" && selectedTab !== "Employee Dashboard" && selectedTab !== "Add Employee" && selectedTab !== "employees" && selectedTab !== "Shift Master" && selectedTab !== "Shift" && selectedTab !== "Overtime" && selectedTab !== "Overtime Master" && selectedTab !== "Attendance Dashboard" && selectedTab !== "Attendance" && selectedTab !== "Asset Allocation" && selectedTab !== "Asset Dashboard" && selectedTab !== "asset_allocations" && selectedTab !== "Asset Return" && selectedTab !== "Holiday Calendar" && selectedTab !== "Holiday Master" && (
+              {!isDynamicSubDept && currentTabs.length > 0 && isAuthorizedAdmin && selectedTab !== "Employee Profile" && selectedTab !== "Employee Dashboard" && selectedTab !== "Add Employee" && selectedTab !== "employees" && selectedTab !== "Shift Master" && selectedTab !== "Shift" && selectedTab !== "Overtime" && selectedTab !== "Overtime Master" && selectedTab !== "Attendance Dashboard" && selectedTab !== "Attendance" && selectedTab !== "Asset Allocation" && selectedTab !== "Asset Dashboard" && selectedTab !== "asset_allocations" && selectedTab !== "Asset Return" && selectedTab !== "Holiday Calendar" && selectedTab !== "Holiday Master" && selectedTab !== "Leave Types" && (
                 <div className="flex items-center gap-2">
                   {(selectedTab === "Company" || selectedTab === "Company Settings" || selectedTab?.toLowerCase().includes("company")) ? (
                     <div className="flex items-center gap-2.5">
@@ -2198,14 +2199,14 @@ const HrConsolidationHub = () => {
                         <span>Add Company Record</span>
                       </button>
                     </div>
-                  ) : (
+                  ) : selectedTab !== "Branch" ? (
                     <button
                       onClick={handleOpenCreate}
                       className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-1 px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition cursor-pointer"
                     >
                       <span>+ Add {selectedTab === "Department" ? "New Department" : selectedTab}</span>
                     </button>
-                  )}
+                  ) : null}
                 </div>
               )}
             </div>
@@ -2466,6 +2467,7 @@ const HrConsolidationHub = () => {
         </div>
       )}
     </div>
+    </Suspense>
   );
 };
 

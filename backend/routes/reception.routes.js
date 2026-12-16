@@ -5,6 +5,7 @@ const auditLogger = require('../middleware/audit.middleware');
 const { authorizeRole } = require('../middleware/role.middleware');
 const receptionController = require('../controllers/operations/reception.controller');
 const v2Controller = require('../controllers/operations/reception_enterprise_v2');
+const moduleController = require('../controllers/operations/reception_module.controller');
 
 const router = express.Router();
 
@@ -17,7 +18,8 @@ router.use(verifyJWT);
 // Restrict reception management routes to Receptionist, Admin, SuperAdmin, HR, and Department Heads
 const receptionRoles = ['Receptionist', 'Admin', 'SuperAdmin', 'HR', 'HRAdmin', 'Manager', 'DepartmentHead'];
 
-// 1. Overview Analytics
+// 1. Overview Analytics & Branches
+router.get('/branches', authorizeRole(receptionRoles), receptionController.getReceptionBranches);
 router.get('/overview', authorizeRole(receptionRoles), receptionController.getReceptionOverviewStats);
 
 // 2. Visits Management (Enterprise Lifecycle)
@@ -106,5 +108,40 @@ router.post('/couriers/:id/handover', authorizeRole(receptionRoles), auditLogger
 
 // 11. Safe Public Directory
 router.get('/directory', authorizeRole(receptionRoles), receptionController.getReceptionEmployeeDirectory);
+
+// 12. Receptionist Module Extended Endpoints (Dashboard, Leads, Mails, HR Reports, Requests, Dept Updates)
+router.get('/dashboard-summary', authorizeRole(receptionRoles), moduleController.getDashboardSummary);
+
+router.get('/leads', authorizeRole(receptionRoles), moduleController.getLeads);
+router.post('/leads', authorizeRole(receptionRoles), auditLogger('Create Lead'), moduleController.createLead);
+router.put('/leads/:id', authorizeRole(receptionRoles), auditLogger('Update Lead'), moduleController.updateLead);
+router.delete('/leads/:id', authorizeRole(receptionRoles), auditLogger('Delete Lead'), moduleController.deleteLead);
+
+router.put('/meetings/:id', authorizeRole(receptionRoles), auditLogger('Update Meeting'), moduleController.updateMeeting);
+router.patch('/meetings/:id/status', authorizeRole(receptionRoles), auditLogger('Update Meeting Status'), moduleController.updateMeetingStatusDirect);
+
+router.get('/mails', authorizeRole(receptionRoles), moduleController.getMails);
+router.post('/mails', authorizeRole(receptionRoles), auditLogger('Create Mail'), moduleController.createMail);
+router.post('/mails/:id/send', authorizeRole(receptionRoles), auditLogger('Send Email'), moduleController.sendMailNow);
+router.put('/mails/:id', authorizeRole(receptionRoles), auditLogger('Update Mail'), moduleController.updateMail);
+router.delete('/mails/:id', authorizeRole(receptionRoles), auditLogger('Delete Mail'), moduleController.deleteMail);
+
+router.put('/calls/:id', authorizeRole(receptionRoles), auditLogger('Update Call'), moduleController.updateCall);
+
+router.get('/hr-reports', authorizeRole(receptionRoles), moduleController.getHrReports);
+
+router.get('/requests/renewals', authorizeRole(receptionRoles), moduleController.getRenewals);
+router.post('/requests/renewals', authorizeRole(receptionRoles), auditLogger('Create Renewal'), moduleController.createRenewal);
+router.post('/requests/renewals/:id/forward', authorizeRole(receptionRoles), auditLogger('Forward Renewal'), moduleController.forwardRenewal);
+
+router.get('/requests/claims', authorizeRole(receptionRoles), moduleController.getClaimRequests);
+router.post('/requests/claims/:id/forward', authorizeRole(receptionRoles), auditLogger('Forward Claim'), moduleController.forwardClaimRequest);
+
+router.get('/requests/tickets', authorizeRole(receptionRoles), moduleController.getTicketRequests);
+router.post('/requests/tickets', authorizeRole(receptionRoles), auditLogger('Register Ticket'), moduleController.createTicketRequest);
+router.post('/requests/tickets/:id/forward', authorizeRole(receptionRoles), auditLogger('Forward Ticket'), moduleController.forwardTicketRequest);
+
+router.get('/department-updates', authorizeRole(receptionRoles), moduleController.getDepartmentUpdates);
+router.post('/department-updates', authorizeRole(['Admin', 'SuperAdmin', 'HR', 'HRAdmin', 'DepartmentHead', 'Manager']), auditLogger('Create Dept Update'), moduleController.createDepartmentUpdate);
 
 module.exports = router;

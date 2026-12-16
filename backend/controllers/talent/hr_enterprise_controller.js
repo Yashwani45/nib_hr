@@ -10,12 +10,30 @@ const bcrypt = require('bcryptjs');
  * Helper to build branch filter for HR operations
  */
 const getBranchFilter = (req, tableAlias = '') => {
-  const reqBranch = req.query?.branch || req.query?.branchId || req.headers['x-branch-id'];
-  const activeBranchId = (reqBranch && String(reqBranch).toUpperCase() === 'ALL')
+  const rawReqBranch = req.query?.branch || req.query?.branchId || req.headers['x-branch-id'];
+  const isAllRequested =
+    req.isAllBranches === true && (!req.user?.branchId || req.user?.hasCompanyWideAccess);
+  const activeBranchId = isAllRequested
     ? 'ALL'
-    : (reqBranch || req.user?.branchId || req.branchId);
-  const activeBranchName = req.query?.branchName || req.headers['x-branch-name'] || req.user?.branchName || req.branchName;
-  
+    : (
+        req.branchId ||
+        (rawReqBranch && String(rawReqBranch).toUpperCase() === 'ALL'
+          ? 'ALL'
+          : (rawReqBranch || req.user?.branchId))
+      );
+
+  let rawBranchName =
+    req.branchName ||
+    req.query?.branchName ||
+    req.headers['x-branch-name'] ||
+    req.user?.branchName;
+  if (typeof rawBranchName === 'string' && rawBranchName.includes('%')) {
+    try {
+      rawBranchName = decodeURIComponent(rawBranchName);
+    } catch {}
+  }
+  const activeBranchName = rawBranchName ? String(rawBranchName).trim() : null;
+
   if (!activeBranchId || String(activeBranchId).toUpperCase() === 'ALL') {
     return { sql: '', replacements: {} };
   }
@@ -24,7 +42,7 @@ const getBranchFilter = (req, tableAlias = '') => {
   return {
     branchId: activeBranchId,
     branchName: activeBranchName,
-    sql: `AND (${prefix}branch = :branchName OR ${prefix}branch = :branchId OR :branchName IS NULL OR ${prefix}branch IS NULL)`,
+    sql: `AND (${prefix}branch_id = :branchId OR ${prefix}branch = :branchName OR ${prefix}branch = :branchId OR :branchName IS NULL OR ${prefix}branch IS NULL)`,
     replacements: { branchId: activeBranchId, branchName: activeBranchName || activeBranchId }
   };
 };
@@ -64,12 +82,12 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
   // 2. Attendance & Leaves Today
   const [attCounts] = await req.tenantDb.query(`
     SELECT 
-      COUNT(DISTINCT CASE WHEN status IN ('Present', 'Half Day', 'Late', 'P') THEN empId END) as presentToday,
-      COUNT(DISTINCT CASE WHEN status = 'Late' OR lateComing > 0 OR late_minutes > 0 THEN empId END) as lateToday,
-      COUNT(DISTINCT CASE WHEN checkIn IS NOT NULL AND checkOut IS NULL THEN empId END) as missingPunches
+      COUNT(DISTINCT CASE WHEN COALESCE(status, attendance_status) IN ('Present', 'Half Day', 'Late', 'P') THEN COALESCE(empId, employeeId, name) END) as presentToday,
+      COUNT(DISTINCT CASE WHEN COALESCE(status, attendance_status) = 'Late' OR COALESCE(lateComing, 0) > 0 OR COALESCE(late_minutes, 0) > 0 THEN COALESCE(empId, employeeId, name) END) as lateToday,
+      COUNT(DISTINCT CASE WHEN COALESCE(checkIn, check_in_time) IS NOT NULL AND COALESCE(checkOut, check_out_time) IS NULL THEN COALESCE(empId, employeeId, name) END) as missingPunches
     FROM daily_attendance
-    WHERE date = :today ${branchFilter.sql}
-  `, { replacements, type: QueryTypes.SELECT }).catch(() => [[{ presentToday: 0, lateToday: 0, missingPunches: 0 }]]);
+    WHERE deleted_at IS NULL AND date = :today ${branchFilter.sql}
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => [{ presentToday: 0, lateToday: 0, missingPunches: 0 }]);
 
   const presentToday = parseInt(attCounts?.presentToday, 10) || 0;
   const lateToday = parseInt(attCounts?.lateToday, 10) || 0;
@@ -78,39 +96,78 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
   const [leaveCounts] = await req.tenantDb.query(`
     SELECT COUNT(*) as onLeaveToday
     FROM leave_requests
-    WHERE status = 'Approved' AND :today BETWEEN fromDate AND toDate
-  `, { replacements, type: QueryTypes.SELECT }).catch(() => [[{ onLeaveToday: 0 }]]);
+    WHERE deleted_at IS NULL AND LOWER(COALESCE(status, '')) LIKE '%approved%' AND :today BETWEEN COALESCE(fromDate, from_date) AND COALESCE(toDate, to_date)
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => [{ onLeaveToday: 0 }]);
 
   const employeesOnLeave = parseInt(leaveCounts?.onLeaveToday, 10) || 0;
   const absentToday = Math.max(0, activeEmployees - presentToday - employeesOnLeave);
   const attendancePercentage = activeEmployees > 0 ? Math.round((presentToday / activeEmployees) * 100) : 0;
 
-  // 3. Pending Approvals
+  // 3. Pending Approvals (Leaves, Expenses, Regularizations)
   const [pendingLeaves] = await req.tenantDb.query(`
-    SELECT COUNT(*) as cnt FROM leave_requests WHERE status = 'Pending'
-  `, { type: QueryTypes.SELECT }).catch(() => [[{ cnt: 0 }]]);
+    SELECT COUNT(*) as cnt FROM leave_requests WHERE deleted_at IS NULL AND LOWER(COALESCE(status, 'Pending')) LIKE '%pending%'
+  `, { type: QueryTypes.SELECT }).catch(() => [{ cnt: 0 }]);
 
   const [pendingExpenses] = await req.tenantDb.query(`
-    SELECT COUNT(*) as cnt FROM expense_claims WHERE status = 'Pending' OR approval_status = 'Pending'
-  `, { type: QueryTypes.SELECT }).catch(() => [[{ cnt: 0 }]]);
+    SELECT COUNT(*) as cnt FROM expense_claims WHERE deleted_at IS NULL AND LOWER(COALESCE(approval_status, status, 'Pending')) = 'pending'
+  `, { type: QueryTypes.SELECT }).catch(() => [{ cnt: 0 }]);
 
-  const [pendingHelpdesk] = await req.tenantDb.query(`
-    SELECT COUNT(*) as cnt FROM hr_tickets WHERE status IN ('New', 'Open', 'Pending', 'In Progress')
-  `, { type: QueryTypes.SELECT }).catch(() => [[{ cnt: 0 }]]);
+  const [pendingReg] = await req.tenantDb.query(`
+    SELECT COUNT(*) as cnt FROM attendance_regularization WHERE deleted_at IS NULL AND LOWER(COALESCE(status, 'Pending')) LIKE '%pending%'
+  `, { type: QueryTypes.SELECT }).catch(() => [{ cnt: 0 }]);
+
+  // Helpdesk breakdown (combine/prefer enterprise tickets table, fallback to hr_tickets)
+  const [ticketStats] = await req.tenantDb.query(`
+    SELECT
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'new' THEN 1 ELSE 0 END) as newTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('open', 'accepted', 'reopened', 'pending') THEN 1 ELSE 0 END) as openTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('in progress', 'in_progress') THEN 1 ELSE 0 END) as inProgressTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('resolved', 'closed') THEN 1 ELSE 0 END) as resolvedTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('open', 'new', 'in progress') AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) as overdueTickets
+    FROM tickets
+    WHERE deleted_at IS NULL
+  `, { type: QueryTypes.SELECT }).catch(() => [null]);
+
+  const [hrTicketFallback] = await req.tenantDb.query(`
+    SELECT
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'new' THEN 1 ELSE 0 END) as newTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('open', 'pending') THEN 1 ELSE 0 END) as openTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'in progress' THEN 1 ELSE 0 END) as inProgressTickets,
+      SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('resolved', 'closed') THEN 1 ELSE 0 END) as resolvedTickets
+    FROM hr_tickets
+    WHERE deleted_at IS NULL
+  `, { type: QueryTypes.SELECT }).catch(() => [{}]);
+
+  const newTickets = (parseInt(ticketStats?.newTickets, 10) || 0) + (parseInt(hrTicketFallback?.newTickets, 10) || 0);
+  const openTickets = (parseInt(ticketStats?.openTickets, 10) || 0) + (parseInt(hrTicketFallback?.openTickets, 10) || 0);
+  const inProgressTickets = (parseInt(ticketStats?.inProgressTickets, 10) || 0) + (parseInt(hrTicketFallback?.inProgressTickets, 10) || 0);
+  const resolvedTickets = (parseInt(ticketStats?.resolvedTickets, 10) || 0) + (parseInt(hrTicketFallback?.resolvedTickets, 10) || 0);
+  const overdueTickets = parseInt(ticketStats?.overdueTickets, 10) || 0;
+  const pendingHelpdeskCount = newTickets + openTickets + inProgressTickets;
 
   // 4. Salary & Finance Requests
   const currentMonth = new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  const [payrollStats] = await req.tenantDb.query(`
+    SELECT
+      COUNT(*) as totalSalaryRecords,
+      SUM(CASE WHEN LOWER(COALESCE(payrollStatus, '')) IN ('processed', 'calculated', 'approved', 'paid') OR LOWER(COALESCE(paymentStatus, '')) = 'paid' THEN 1 ELSE 0 END) as processedSalaries,
+      SUM(CASE WHEN LOWER(COALESCE(payrollStatus, '')) NOT IN ('processed', 'calculated', 'approved', 'paid') AND LOWER(COALESCE(paymentStatus, '')) <> 'paid' THEN 1 ELSE 0 END) as pendingSalaries
+    FROM payroll_process
+    WHERE deleted_at IS NULL
+  `, { type: QueryTypes.SELECT }).catch(() => [{ totalSalaryRecords: 0, processedSalaries: 0, pendingSalaries: 0 }]);
+
   const [finRequests] = await req.tenantDb.query(`
     SELECT 
       COUNT(*) as totalRequests,
-      SUM(CASE WHEN status IN ('Submitted', 'Under Finance Review') THEN 1 ELSE 0 END) as pendingFinance,
+      SUM(CASE WHEN status IN ('Submitted', 'Under Finance Review', 'Pending') THEN 1 ELSE 0 END) as pendingFinance,
       SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) as approvedFinance,
       SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completedFinance
     FROM hr_finance_requests
     WHERE deleted_at IS NULL ${branchFilter.sql}
-  `, { replacements, type: QueryTypes.SELECT }).catch(() => [[{ totalRequests: 0, pendingFinance: 0, approvedFinance: 0, completedFinance: 0 }]]);
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => [{ totalRequests: 0, pendingFinance: 0, approvedFinance: 0, completedFinance: 0 }]);
 
   const pendingFinanceRequests = parseInt(finRequests?.pendingFinance, 10) || 0;
+  const totalRequestsSent = parseInt(finRequests?.totalRequests, 10) || 0;
 
   // 5. Assets Count
   const [assetCounts] = await req.tenantDb.query(`
@@ -119,10 +176,18 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
       SUM(CASE WHEN status IN ('Assigned', 'In Use', 'Allocated') THEN 1 ELSE 0 END) as assignedAssets
     FROM inventory
     WHERE deleted_at IS NULL
-  `, { type: QueryTypes.SELECT }).catch(() => [[{ totalAssets: 0, assignedAssets: 0 }]]);
+  `, { type: QueryTypes.SELECT }).catch(() => [{ totalAssets: 0, assignedAssets: 0 }]);
 
   const totalAssets = parseInt(assetCounts?.totalAssets, 10) || 0;
   const assignedAssets = parseInt(assetCounts?.assignedAssets, 10) || 0;
+
+  // 5b. Exit Management active separations
+  const [exitCounts] = await req.tenantDb.query(`
+    SELECT COUNT(*) as activeExits
+    FROM exit_requests
+    WHERE deleted_at IS NULL AND LOWER(COALESCE(status, '')) NOT IN ('completed', 'closed', 'cancelled', 'rejected')
+  `, { type: QueryTypes.SELECT }).catch(() => [{ activeExits: 0 }]);
+  const activeExits = parseInt(exitCounts?.activeExits, 10) || 0;
 
   // 6. Department Breakdown
   const deptBreakdown = await req.tenantDb.query(`
@@ -145,6 +210,10 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
     LIMIT 10
   `, { type: QueryTypes.SELECT }).catch(() => []);
 
+  const pendingLeavesCnt = parseInt(pendingLeaves?.cnt, 10) || 0;
+  const pendingExpensesCnt = parseInt(pendingExpenses?.cnt, 10) || 0;
+  const otherHrCnt = parseInt(pendingReg?.cnt, 10) || 0;
+
   return res.status(200).json(new ApiResponse(200, {
     cards: {
       totalEmployees,
@@ -152,13 +221,14 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
       presentToday,
       absentToday,
       employeesOnLeave,
-      pendingLeaveApprovals: parseInt(pendingLeaves?.cnt, 10) || 0,
-      pendingExpenseApprovals: parseInt(pendingExpenses?.cnt, 10) || 0,
-      pendingHelpdeskRequests: parseInt(pendingHelpdesk?.cnt, 10) || 0,
+      pendingLeaveApprovals: pendingLeavesCnt,
+      pendingExpenseApprovals: pendingExpensesCnt,
+      pendingHelpdeskRequests: pendingHelpdeskCount,
       salaryProcessingStatus: pendingFinanceRequests > 0 ? 'Pending Finance' : 'Processed',
       pendingFinanceRequests,
       totalAssets,
-      assignedAssets
+      assignedAssets,
+      activeExits
     },
     sections: {
       attendanceOverview: {
@@ -177,16 +247,31 @@ const getHrOverviewStats = asyncHandler(async (req, res) => {
         departmentBreakdown: deptBreakdown
       },
       salaryOverview: {
+        currentPayrollMonth: currentMonth,
         currentMonth,
-        totalRequests: parseInt(finRequests?.totalRequests, 10) || 0,
+        totalSalaryRecords: parseInt(payrollStats?.totalSalaryRecords, 10) || 0,
+        processedSalaries: parseInt(payrollStats?.processedSalaries, 10) || 0,
+        pendingSalaries: parseInt(payrollStats?.pendingSalaries, 10) || 0,
+        requestsSentToFinance: totalRequestsSent,
+        totalRequests: totalRequestsSent,
         pendingFinance: pendingFinanceRequests,
         approvedFinance: parseInt(finRequests?.approvedFinance, 10) || 0,
-        completedFinance: parseInt(finRequests?.completedFinance, 10) || 0
+        completedFinance: parseInt(finRequests?.completedFinance, 10) || 0,
+        financeApprovalStatus: pendingFinanceRequests > 0 ? 'Pending Finance' : (totalRequestsSent > 0 ? 'Approved / Processed' : 'Up to Date')
       },
       pendingApprovals: {
-        leaves: parseInt(pendingLeaves?.cnt, 10) || 0,
-        expenses: parseInt(pendingExpenses?.cnt, 10) || 0,
-        helpdesk: parseInt(pendingHelpdesk?.cnt, 10) || 0
+        leaveRequests: pendingLeavesCnt,
+        leaves: pendingLeavesCnt,
+        expenseRequests: pendingExpensesCnt,
+        expenses: pendingExpensesCnt,
+        otherHrRequests: otherHrCnt
+      },
+      helpdeskOverview: {
+        newTickets,
+        openTickets,
+        inProgressTickets,
+        resolvedTickets,
+        overdueTickets
       },
       recentActivities
     }
@@ -364,26 +449,43 @@ const createEmployee = asyncHandler(async (req, res) => {
 
 const getAllEmployees = asyncHandler(async (req, res) => {
   const branchFilter = getBranchFilter(req);
-  const { search, department, status, shift, page = 1, limit = 100 } = req.query;
+  const { search, department, status, shift, page = 1, limit = 500 } = req.query;
+
+  const userRole = String(
+    typeof req.user?.role === 'object'
+      ? (req.user.role.name || req.user.role.roleName || '')
+      : (req.user?.role || '')
+  ).trim();
+  const userDept = String(req.user?.department || req.user?.departmentName || req.user?.employee?.department || '').trim();
+  const isCompanyWide = ['SuperAdmin', 'Admin', 'HRAdmin'].includes(userRole);
+  const scopedDept =
+    !isCompanyWide && userDept && !['all', 'administration', 'general'].includes(userDept.toLowerCase())
+      ? userDept
+      : null;
 
   let querySql = `
     SELECT 
-      e.id, e.employeeCode, e.employee_name, e.employeeName, e.firstName, e.lastName,
-      e.email, e.officialEmail, e.mobileNumber, e.department, e.designation,
-      e.branchName, e.branch, e.branch_id, e.dateOfJoining, e.shift,
+      e.*,
+      COALESCE(NULLIF(e.employee_name, ''), NULLIF(e.employeeName, ''), NULLIF(TRIM(CONCAT(COALESCE(e.firstName, ''), ' ', COALESCE(e.lastName, ''))), ''), e.email, 'Employee') as employee_name,
+      COALESCE(NULLIF(e.department, ''), 'General') as department,
+      COALESCE(NULLIF(e.designation, ''), 'Staff') as designation,
+      COALESCE(NULLIF(e.branch, ''), NULLIF(e.branchName, ''), 'Headquarters') as branch,
       COALESCE(e.employeeStatus, e.status, 'Active') as employeeStatus,
-      e.employeeType, e.photo, e.reportingManager, e.basicSalary, e.grossSalary
+      COALESCE(e.status, e.employeeStatus, 'Active') as status
     FROM employees e
     WHERE 1=1 ${branchFilter.sql}
   `;
   const replacements = { ...branchFilter.replacements };
 
-  if (department && department !== 'ALL') {
-    querySql += ` AND e.department = :department`;
+  if (scopedDept) {
+    querySql += ` AND LOWER(COALESCE(NULLIF(e.department, ''), 'General')) = LOWER(:scopedDept)`;
+    replacements.scopedDept = scopedDept;
+  } else if (department && department !== 'ALL') {
+    querySql += ` AND COALESCE(NULLIF(e.department, ''), 'General') = :department`;
     replacements.department = department;
   }
   if (status && status !== 'ALL') {
-    querySql += ` AND (e.employeeStatus = :status OR e.status = :status)`;
+    querySql += ` AND COALESCE(e.employeeStatus, e.status, 'Active') = :status`;
     replacements.status = status;
   }
   if (shift && shift !== 'ALL') {
@@ -393,22 +495,94 @@ const getAllEmployees = asyncHandler(async (req, res) => {
   if (search) {
     querySql += ` AND (
       LOWER(COALESCE(e.employee_name, '')) LIKE :search OR
+      LOWER(COALESCE(e.employeeName, '')) LIKE :search OR
+      LOWER(COALESCE(e.firstName, '')) LIKE :search OR
+      LOWER(COALESCE(e.lastName, '')) LIKE :search OR
       LOWER(COALESCE(e.employeeCode, '')) LIKE :search OR
       LOWER(COALESCE(e.email, '')) LIKE :search OR
       LOWER(COALESCE(e.officialEmail, '')) LIKE :search OR
       LOWER(COALESCE(e.mobileNumber, '')) LIKE :search OR
       LOWER(COALESCE(e.department, '')) LIKE :search OR
-      LOWER(COALESCE(e.designation, '')) LIKE :search
+      LOWER(COALESCE(e.designation, '')) LIKE :search OR
+      LOWER(COALESCE(e.branch, '')) LIKE :search OR
+      LOWER(COALESCE(e.branchName, '')) LIKE :search
     )`;
     replacements.search = `%${search.toLowerCase().trim()}%`;
   }
 
-  querySql += ` ORDER BY e.created_at DESC, e.employee_name ASC LIMIT :limit OFFSET :offset`;
-  replacements.limit = parseInt(limit, 10);
-  replacements.offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+  querySql += ` ORDER BY e.created_at DESC, employee_name ASC LIMIT :limit OFFSET :offset`;
+  const parsedLimit = Math.max(1, parseInt(limit, 10) || 500);
+  const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+  replacements.limit = parsedLimit;
+  replacements.offset = (parsedPage - 1) * parsedLimit;
 
-  const employees = await req.tenantDb.query(querySql, { replacements, type: QueryTypes.SELECT });
-  return res.status(200).json(new ApiResponse(200, employees, 'Employees retrieved successfully.'));
+  const [employees, allDocs] = await Promise.all([
+    req.tenantDb.query(querySql, { replacements, type: QueryTypes.SELECT }),
+    req.tenantDb.query(
+      'SELECT id, employee_id, employee_name, title, original_file_name, file_name, file_url, storage_key, status, issue_date, created_at FROM documents',
+      { type: QueryTypes.SELECT }
+    ).catch(() => [])
+  ]);
+
+  const enrichedEmployees = employees.map((emp) => {
+    const empKeys = [emp.id, emp.employeeCode, emp.employee_name, emp.employeeName, emp.email]
+      .filter(Boolean)
+      .map((v) => String(v).toLowerCase().trim());
+    const empFullName = String(emp.employee_name || emp.employeeName || '').toLowerCase().trim();
+    const empFirstName = String(emp.firstName || '').toLowerCase().trim();
+
+    const matchedDocs = (allDocs || []).filter((d) => {
+      const dId = String(d.employee_id || '').toLowerCase().trim();
+      const dName = String(d.employee_name || '').toLowerCase().trim();
+      const dTitle = String(d.title || '').toLowerCase().trim();
+      return (
+        (dId && empKeys.includes(dId)) ||
+        (empFullName && (dName === empFullName || dTitle.includes(empFullName))) ||
+        (empFirstName && (dName === empFirstName || dTitle.includes(`- ${empFirstName}`))) ||
+        empKeys.some((k) => k && dTitle.includes(k))
+      );
+    });
+
+    const docsList = matchedDocs.map((d) => ({
+      id: d.id,
+      title: d.title || 'Document',
+      fileName: d.original_file_name || d.file_name || (d.file_url ? String(d.file_url).split('/').pop() : 'Uploaded File'),
+      url: d.file_url || d.storage_key || '',
+      status: d.status || 'Pending Approval',
+      date: d.issue_date || (d.created_at ? String(d.created_at).slice(0, 10) : '')
+    }));
+
+    try {
+      const pData = typeof emp.profile_data === 'string' ? JSON.parse(emp.profile_data) : emp.profile_data;
+      if (pData?.documents && typeof pData.documents === 'object') {
+        Object.entries(pData.documents).forEach(([docType, url]) => {
+          if (!url) return;
+          const normType = docType.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const exists = docsList.some((x) => {
+            const xt = String(x.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            return xt.includes(normType) || normType.includes(xt);
+          });
+          if (!exists) {
+            docsList.push({
+              id: `pd-${docType}`,
+              title: docType,
+              fileName: String(url).split('/').pop(),
+              url,
+              status: 'Pending Approval',
+              date: ''
+            });
+          }
+        });
+      }
+    } catch {}
+
+    return {
+      ...emp,
+      uploaded_documents: docsList
+    };
+  });
+
+  return res.status(200).json(new ApiResponse(200, enrichedEmployees, 'Employees retrieved successfully.'));
 });
 
 const getEmployeeDetails = asyncHandler(async (req, res) => {
@@ -453,23 +627,48 @@ const getEmployeeDetails = asyncHandler(async (req, res) => {
 
 const updateEmployee = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const updates = req.body;
+  const updates = { ...(req.body || {}) };
+
+  // Keep alias columns in sync when edited from the HR modal
+  if (updates.employee_name && updates.employeeName === undefined) {
+    updates.employeeName = updates.employee_name;
+  } else if (updates.employeeName && updates.employee_name === undefined) {
+    updates.employee_name = updates.employeeName;
+  }
+  if (updates.employeeStatus !== undefined && updates.status === undefined) {
+    updates.status = updates.employeeStatus;
+  } else if (updates.status !== undefined && updates.employeeStatus === undefined) {
+    updates.employeeStatus = updates.status;
+  }
+  if (updates.branch !== undefined && updates.branchName === undefined) {
+    updates.branchName = updates.branch;
+  } else if (updates.branchName !== undefined && updates.branch === undefined) {
+    updates.branch = updates.branchName;
+  }
 
   const allowedFields = [
-    'employee_name', 'firstName', 'lastName', 'photo', 'dateOfBirth', 'gender',
-    'mobileNumber', 'email', 'officialEmail', 'department', 'designation',
-    'branchName', 'branch', 'employeeType', 'dateOfJoining', 'reportingManager',
-    'shift', 'employeeStatus', 'status', 'currentAddress', 'permanentAddress',
-    'highestDegree', 'prevCompany', 'prevDesignation', 'basicSalary', 'grossSalary'
+    'employeeCode', 'employee_name', 'employeeName', 'firstName', 'lastName', 'photo',
+    'dateOfBirth', 'gender', 'alternateMobile', 'mobileNumber', 'email', 'officialEmail',
+    'department', 'designation', 'branchName', 'branch', 'employeeType', 'dateOfJoining',
+    'reportingManager', 'shift', 'employeeStatus', 'status', 'currentAddress',
+    'permanentAddress', 'highestDegree', 'prevCompany', 'prevDesignation', 'basicSalary', 'grossSalary'
   ];
 
+  const nullableFields = new Set(['dateOfBirth', 'dateOfJoining', 'basicSalary', 'grossSalary']);
   const setClauses = [];
   const replacements = { id };
 
   for (const f of allowedFields) {
     if (updates[f] !== undefined) {
+      let val = updates[f];
+      if (nullableFields.has(f) && (val === '' || val === null)) {
+        val = null;
+      } else if ((f === 'basicSalary' || f === 'grossSalary') && val !== null) {
+        const num = Number(val);
+        val = Number.isFinite(num) ? num : null;
+      }
       setClauses.push(`${f} = :${f}`);
-      replacements[f] = updates[f];
+      replacements[f] = val;
     }
   }
 
@@ -479,23 +678,47 @@ const updateEmployee = asyncHandler(async (req, res) => {
 
   setClauses.push('updated_at = NOW()');
 
+  const [existing] = await req.tenantDb.query(
+    `SELECT id, employee_name FROM employees WHERE (id = :id OR employeeCode = :id) LIMIT 1`,
+    { replacements: { id }, type: QueryTypes.SELECT }
+  );
+
+  if (!existing) {
+    throw new ApiError(404, 'Employee not found.');
+  }
+
+  replacements.targetId = existing.id;
+
   await req.tenantDb.query(`
-    UPDATE employees SET ${setClauses.join(', ')} WHERE id = :id
+    UPDATE employees SET ${setClauses.join(', ')} WHERE id = :targetId
   `, { replacements });
+
+  const [updatedEmployee] = await req.tenantDb.query(`
+    SELECT 
+      e.id, e.employeeCode,
+      COALESCE(NULLIF(e.employee_name, ''), NULLIF(e.employeeName, ''), e.email, 'Employee') as employee_name,
+      e.employeeName, e.email, e.mobileNumber, e.department, e.designation,
+      COALESCE(NULLIF(e.branch, ''), NULLIF(e.branchName, ''), 'Headquarters') as branch,
+      e.dateOfJoining, e.shift,
+      COALESCE(e.employeeStatus, e.status, 'Active') as employeeStatus,
+      COALESCE(e.status, e.employeeStatus, 'Active') as status,
+      e.employeeType, e.reportingManager, e.basicSalary, e.grossSalary
+    FROM employees e WHERE e.id = :targetId LIMIT 1
+  `, { replacements: { targetId: existing.id }, type: QueryTypes.SELECT });
 
   // Log HR Activity
   await req.tenantDb.query(`
     INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
-    VALUES (UUID(), :name, :id, 'Employee Profile Updated', 'PROFILE_UPDATE', :performer, 'Completed', 'Details updated by HR', NOW())
+    VALUES (UUID(), :name, :targetId, 'Employee Profile Updated', 'PROFILE_UPDATE', :performer, 'Completed', 'Details updated by HR', NOW())
   `, {
     replacements: {
-      name: updates.employee_name || updates.name || 'Employee',
-      id,
+      name: updatedEmployee?.employee_name || updates.employee_name || existing.employee_name || 'Employee',
+      targetId: existing.id,
       performer: req.user?.name || req.user?.email || 'HR Operations'
     }
   }).catch(() => {});
 
-  return res.status(200).json(new ApiResponse(200, updates, 'Employee updated successfully.'));
+  return res.status(200).json(new ApiResponse(200, updatedEmployee || updates, 'Employee updated successfully.'));
 });
 
 // Bank Details Management
@@ -564,6 +787,9 @@ const verifyBankDetails = asyncHandler(async (req, res) => {
 // 3. ATTENDANCE MANAGEMENT
 // ==============================================================
 const getDailyAttendance = asyncHandler(async (req, res) => {
+  // Run throttled auto-punch sync so due office-timing punches appear automatically
+  await processAutoPunchForTenant(req.tenantDb, { throttled: true }).catch(() => {});
+
   const branchFilter = getBranchFilter(req, 'da');
   const { date, department, status, search } = req.query;
 
@@ -589,7 +815,7 @@ const getDailyAttendance = asyncHandler(async (req, res) => {
       COALESCE(da.department, e.department, 'General') as department, 
       COALESCE(da.branch, e.branch, 'Main Branch') as branch, 
       COALESCE(da.shift, e.shift, 'General Shift') as shift, 
-      da.remarks,
+      da.remarks, da.verification_method,
       e.employeeCode, e.photo
     FROM daily_attendance da
     LEFT JOIN employees e ON (da.empId = e.id OR da.empId = e.employeeCode OR da.employeeId = e.id OR da.employeeId = e.employeeCode)
@@ -1134,26 +1360,40 @@ const getAllLeaves = asyncHandler(async (req, res) => {
   const { status, department, search } = req.query;
   let sql = `
     SELECT 
-      lr.id, lr.leave_type, lr.from_date, lr.to_date, lr.total_days,
-      lr.fromDate, lr.toDate, lr.totalDays, lr.reason, lr.status,
-      COALESCE(lr.emp_name, lr.employee, e.employee_name) as employee_name,
-      e.employeeCode, e.department, e.photo
+      lr.id, lr.reqId,
+      COALESCE(lr.leaveType, lr.leave_type) as leaveType,
+      COALESCE(lr.leave_type, lr.leaveType) as leave_type,
+      COALESCE(lr.fromDate, lr.from_date) as fromDate,
+      COALESCE(lr.toDate, lr.to_date) as toDate,
+      COALESCE(lr.from_date, lr.fromDate) as from_date,
+      COALESCE(lr.to_date, lr.toDate) as to_date,
+      COALESCE(lr.totalDays, lr.total_days, lr.days) as totalDays,
+      COALESCE(lr.total_days, lr.totalDays, lr.days) as total_days,
+      lr.reason, lr.status,
+      COALESCE(lr.empName, lr.emp_name, lr.employee, e.employee_name, e.employeeName) as employee_name,
+      COALESCE(e.employeeCode, lr.employeeId, lr.employee_id) as employeeCode,
+      COALESCE(lr.department, e.department, 'General') as department,
+      e.photo
     FROM leave_requests lr
-    LEFT JOIN employees e ON (lr.employeeId = e.employeeCode OR lr.employee_id = e.id OR lr.employee = e.employee_name)
+    LEFT JOIN employees e ON (lr.employeeId = e.employeeCode OR lr.employee_id = e.employeeCode OR lr.employee_id = e.id OR lr.employee = e.employee_name)
     WHERE lr.deleted_at IS NULL
   `;
   const replacements = {};
 
   if (status && status !== 'ALL') {
-    sql += ` AND lr.status = :status`;
-    replacements.status = status;
+    if (String(status).toLowerCase() === 'pending') {
+      sql += ` AND LOWER(COALESCE(lr.status, 'Pending')) LIKE '%pending%'`;
+    } else {
+      sql += ` AND LOWER(lr.status) = LOWER(:status)`;
+      replacements.status = status;
+    }
   }
   if (department && department !== 'ALL') {
-    sql += ` AND e.department = :department`;
+    sql += ` AND COALESCE(lr.department, e.department) = :department`;
     replacements.department = department;
   }
   if (search) {
-    sql += ` AND (LOWER(COALESCE(lr.emp_name, lr.employee, '')) LIKE :search OR LOWER(COALESCE(e.employee_name, '')) LIKE :search)`;
+    sql += ` AND (LOWER(COALESCE(lr.empName, lr.emp_name, lr.employee, '')) LIKE :search OR LOWER(COALESCE(e.employee_name, '')) LIKE :search)`;
     replacements.search = `%${search.toLowerCase().trim()}%`;
   }
 
@@ -1167,6 +1407,11 @@ const approveLeave = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { remarks } = req.body;
   const performer = req.user?.name || req.user?.email || 'HR Operations';
+
+  const [leaveRow] = await req.tenantDb.query(
+    `SELECT COALESCE(empName, emp_name, employee, 'Employee') as empName, COALESCE(leaveType, leave_type, 'Leave') as leaveType FROM leave_requests WHERE id = :id OR reqId = :id LIMIT 1`,
+    { replacements: { id }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
 
   await req.tenantDb.query(`
     UPDATE \`leave_requests\` SET
@@ -1182,6 +1427,19 @@ const approveLeave = asyncHandler(async (req, res) => {
     WHERE id = :id OR reqId = :id
   `, { replacements: { id, performer, remarks: remarks || 'HR Final Approval Granted' } });
 
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), :name, :id, :act, 'LEAVE', :performer, 'Approved', :details, NOW())
+  `, {
+    replacements: {
+      name: leaveRow?.empName || 'Employee',
+      id: String(id),
+      act: `Approved ${leaveRow?.leaveType || 'Leave'} Request`,
+      performer,
+      details: remarks || 'HR Final Approval Granted'
+    }
+  }).catch(() => {});
+
   return res.status(200).json(new ApiResponse(200, { id, status: 'Approved' }, 'Leave approved successfully by HR.'));
 });
 
@@ -1189,6 +1447,11 @@ const rejectLeave = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { remarks } = req.body;
   const performer = req.user?.name || req.user?.email || 'HR Operations';
+
+  const [leaveRow] = await req.tenantDb.query(
+    `SELECT COALESCE(empName, emp_name, employee, 'Employee') as empName, COALESCE(leaveType, leave_type, 'Leave') as leaveType FROM leave_requests WHERE id = :id OR reqId = :id LIMIT 1`,
+    { replacements: { id }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
 
   await req.tenantDb.query(`
     UPDATE \`leave_requests\` SET
@@ -1201,6 +1464,19 @@ const rejectLeave = asyncHandler(async (req, res) => {
     WHERE id = :id OR reqId = :id
   `, { replacements: { id, performer, remarks: remarks || 'Rejected by HR' } });
 
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), :name, :id, :act, 'LEAVE', :performer, 'Rejected', :details, NOW())
+  `, {
+    replacements: {
+      name: leaveRow?.empName || 'Employee',
+      id: String(id),
+      act: `Rejected ${leaveRow?.leaveType || 'Leave'} Request`,
+      performer,
+      details: remarks || 'Rejected by HR'
+    }
+  }).catch(() => {});
+
   return res.status(200).json(new ApiResponse(200, { id, status: 'Rejected' }, 'Leave rejected by HR.'));
 });
 
@@ -1209,9 +1485,13 @@ const rejectLeave = asyncHandler(async (req, res) => {
 // ==============================================================
 const getPendingExpenses = asyncHandler(async (req, res) => {
   const expenses = await req.tenantDb.query(`
-    SELECT * FROM expense_claims
+    SELECT *,
+      COALESCE(employee_name, emp_name, employee, 'Employee') as employee_name,
+      COALESCE(approval_status, status, 'Pending') as status,
+      COALESCE(claim_number, claim_id, CONCAT('EXP-', id)) as claim_number
+    FROM expense_claims
     WHERE deleted_at IS NULL
-    ORDER BY created_at DESC
+    ORDER BY FIELD(LOWER(COALESCE(approval_status, status, 'Pending')), 'pending', 'approved', 'rejected'), created_at DESC
   `, { type: QueryTypes.SELECT });
   return res.status(200).json(new ApiResponse(200, expenses, 'Expense claims retrieved successfully.'));
 });
@@ -1220,6 +1500,11 @@ const approveExpense = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { remarks } = req.body;
   const performer = req.user?.name || req.user?.email || 'HR Operations';
+
+  const [expRow] = await req.tenantDb.query(
+    `SELECT COALESCE(employee_name, emp_name, 'Employee') as empName, expense_name, amount FROM expense_claims WHERE id = :id LIMIT 1`,
+    { replacements: { id }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
 
   await req.tenantDb.query(`
     UPDATE expense_claims SET
@@ -1231,6 +1516,18 @@ const approveExpense = asyncHandler(async (req, res) => {
     WHERE id = :id
   `, { replacements: { id, performer, remarks: remarks || null } });
 
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), :name, :id, 'Expense Claim Approved', 'EXPENSE', :performer, 'Approved', :details, NOW())
+  `, {
+    replacements: {
+      name: expRow?.empName || 'Employee',
+      id: String(id),
+      performer,
+      details: `${expRow?.expense_name || 'Expense'} (₹${expRow?.amount || 0}) approved by HR`
+    }
+  }).catch(() => {});
+
   return res.status(200).json(new ApiResponse(200, { id, status: 'Approved' }, 'Expense approved and forwarded to Finance.'));
 });
 
@@ -1238,6 +1535,11 @@ const rejectExpense = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { remarks } = req.body;
   const performer = req.user?.name || req.user?.email || 'HR Operations';
+
+  const [expRow] = await req.tenantDb.query(
+    `SELECT COALESCE(employee_name, emp_name, 'Employee') as empName, expense_name, amount FROM expense_claims WHERE id = :id LIMIT 1`,
+    { replacements: { id }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
 
   await req.tenantDb.query(`
     UPDATE expense_claims SET
@@ -1248,6 +1550,18 @@ const rejectExpense = asyncHandler(async (req, res) => {
       updated_at = NOW()
     WHERE id = :id
   `, { replacements: { id, performer, remarks: remarks || 'Rejected by HR' } });
+
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), :name, :id, 'Expense Claim Rejected', 'EXPENSE', :performer, 'Rejected', :details, NOW())
+  `, {
+    replacements: {
+      name: expRow?.empName || 'Employee',
+      id: String(id),
+      performer,
+      details: remarks || 'Rejected by HR'
+    }
+  }).catch(() => {});
 
   return res.status(200).json(new ApiResponse(200, { id, status: 'Rejected' }, 'Expense claim rejected.'));
 });
@@ -1304,11 +1618,11 @@ const getPerformanceRecords = asyncHandler(async (req, res) => {
       pa.id, pa.employee_id, pa.cycle_name, pa.review_period,
       pa.self_rating, pa.manager_rating, pa.hr_rating, pa.final_rating,
       pa.strengths, pa.improvement_areas, pa.hr_comments,
-      COALESCE(e.employee_name, e.employeeName) as employee_name,
+      COALESCE(e.employee_name, e.employeeName, CONCAT(COALESCE(e.firstName, ''), ' ', COALESCE(e.lastName, ''))) as employee_name,
       e.employeeCode, e.department, e.designation
     FROM performance_appraisals pa
     LEFT JOIN employees e ON (CONVERT(pa.employee_id USING utf8mb4) = CONVERT(e.id USING utf8mb4) COLLATE utf8mb4_unicode_ci OR CONVERT(pa.employee_id USING utf8mb4) = CONVERT(e.employeeCode USING utf8mb4) COLLATE utf8mb4_unicode_ci)
-    WHERE pa.deleted_at IS NULL
+    WHERE pa.deleted_at IS NULL AND pa.employee_id IS NOT NULL
   `;
   const replacements = {};
 
@@ -1317,7 +1631,7 @@ const getPerformanceRecords = asyncHandler(async (req, res) => {
     replacements.department = department;
   }
   if (search) {
-    sql += ` AND (LOWER(COALESCE(e.employee_name, '')) LIKE :search OR LOWER(COALESCE(e.employeeCode, '')) LIKE :search)`;
+    sql += ` AND (LOWER(COALESCE(e.employee_name, e.employeeName, '')) LIKE :search OR LOWER(COALESCE(e.employeeCode, '')) LIKE :search)`;
     replacements.search = `%${search.toLowerCase().trim()}%`;
   }
 
@@ -1352,14 +1666,25 @@ const savePerformanceReview = asyncHandler(async (req, res) => {
     replacements: {
       id,
       employee_id,
-      review_period: review_period || '2026-Q1',
+      review_period: review_period || 'Q4 2026',
       hr_rating: parseFloat(hr_rating) || 4.0,
       hr_comments: hr_comments || 'Good overall performance and reliability.',
       strengths: strengths || null,
       improvement_areas: improvement_areas || null,
-      final_rating: final_rating || 'Exceeds Expectations'
+      final_rating: final_rating || '4.0'
     }
   });
+
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), :empId, :empId, 'Performance Appraisal Recorded', 'PERFORMANCE', :performer, 'Completed', :details, NOW())
+  `, {
+    replacements: {
+      empId: String(employee_id),
+      performer: req.user?.name || req.user?.email || 'HR Operations',
+      details: `${review_period || 'Q4 2026'} Rating: ${final_rating || hr_rating || '4.0'}`
+    }
+  }).catch(() => {});
 
   return res.status(201).json(new ApiResponse(201, { id }, 'Performance review saved successfully.'));
 });
@@ -1368,51 +1693,73 @@ const savePerformanceReview = asyncHandler(async (req, res) => {
 // 11. CENTRALIZED REPORTS GENERATOR
 // ==============================================================
 const getCentralizedReport = asyncHandler(async (req, res) => {
-  const { reportType, fromDate, toDate, department, status } = req.query;
+  const { reportType, department } = req.query;
   const branchFilter = getBranchFilter(req);
 
   let data = [];
   const replacements = { ...branchFilter.replacements };
+  let deptClause = '';
+  if (department && department !== 'ALL') {
+    deptClause = ' AND department = :department';
+    replacements.department = department;
+  }
 
   if (reportType === 'employees') {
     data = await req.tenantDb.query(`
-      SELECT employeeCode, employee_name, department, designation, branchName, dateOfJoining, employeeStatus
-      FROM employees WHERE 1=1 ${branchFilter.sql} ORDER BY dateOfJoining DESC
+      SELECT employeeCode, COALESCE(employee_name, employeeName) as employee_name, department, designation, branchName, dateOfJoining, COALESCE(employeeStatus, status, 'Active') as status
+      FROM employees WHERE 1=1 ${branchFilter.sql} ${deptClause} ORDER BY dateOfJoining DESC
     `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'attendance') {
     data = await req.tenantDb.query(`
-      SELECT empId, name, date, checkIn, checkOut, workingHours, status, department
-      FROM daily_attendance WHERE deleted_at IS NULL ${branchFilter.sql} ORDER BY date DESC LIMIT 200
+      SELECT COALESCE(empId, employeeId) as empId, name, date, checkIn, checkOut, workingHours, COALESCE(status, attendance_status) as status, department
+      FROM daily_attendance WHERE deleted_at IS NULL ${branchFilter.sql} ${deptClause} ORDER BY date DESC LIMIT 200
     `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'salary') {
     data = await req.tenantDb.query(`
-      SELECT request_code, payroll_month, payroll_year, total_employees, total_gross_salary, total_deductions, total_net_payable, status
+      SELECT payrollId, employee, employeeCode, department, payrollMonth, payrollYear, grossSalary, totalDeductions, netSalary, payrollStatus, paymentStatus
+      FROM payroll_process WHERE deleted_at IS NULL ${deptClause} ORDER BY created_at DESC LIMIT 200
+    `, { replacements, type: QueryTypes.SELECT });
+  } else if (reportType === 'finance') {
+    data = await req.tenantDb.query(`
+      SELECT request_code, payroll_month, payroll_year, total_employees, total_gross_salary, total_deductions, total_net_payable, status, request_date
       FROM hr_finance_requests WHERE deleted_at IS NULL ${branchFilter.sql} ORDER BY created_at DESC
     `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'assets') {
     data = await req.tenantDb.query(`
-      SELECT assetCode, category, brand, model, status, employee, department
-      FROM inventory WHERE deleted_at IS NULL ORDER BY created_at DESC
-    `, { type: QueryTypes.SELECT });
+      SELECT COALESCE(assetCode, asset_code) as assetCode, category, brand, model, status, employee, department
+      FROM inventory WHERE deleted_at IS NULL ${deptClause} ORDER BY created_at DESC
+    `, { replacements, type: QueryTypes.SELECT });
+  } else if (reportType === 'shifts') {
+    data = await req.tenantDb.query(`
+      SELECT employeeCode, COALESCE(employee_name, employeeName) as employee_name, department, designation, COALESCE(shift, 'General Shift') as shift, branchName
+      FROM employees WHERE (employeeStatus = 'Active' OR status = 'Active' OR status IS NULL) ${branchFilter.sql} ${deptClause} ORDER BY department ASC
+    `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'leaves') {
     data = await req.tenantDb.query(`
-      SELECT emp_name, leave_type, fromDate, toDate, totalDays, status, reason
-      FROM leave_requests WHERE deleted_at IS NULL ORDER BY created_at DESC
-    `, { type: QueryTypes.SELECT });
+      SELECT COALESCE(empName, emp_name, employee) as employee_name, COALESCE(leaveType, leave_type) as leaveType, COALESCE(fromDate, from_date) as fromDate, COALESCE(toDate, to_date) as toDate, COALESCE(totalDays, total_days) as totalDays, status, reason
+      FROM leave_requests WHERE deleted_at IS NULL ${deptClause} ORDER BY created_at DESC
+    `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'expenses') {
     data = await req.tenantDb.query(`
-      SELECT claim_id, employee_name, category, amount, claim_date, status, description
-      FROM expense_claims WHERE deleted_at IS NULL ORDER BY created_at DESC
-    `, { type: QueryTypes.SELECT });
+      SELECT COALESCE(claim_number, claim_id) as claim_number, COALESCE(employee_name, emp_name) as employee_name, department, expense_name, category, amount, COALESCE(expense_date, claim_date) as expense_date, COALESCE(approval_status, status) as approval_status, reimbursement_status
+      FROM expense_claims WHERE deleted_at IS NULL ${deptClause} ORDER BY created_at DESC
+    `, { replacements, type: QueryTypes.SELECT });
   } else if (reportType === 'helpdesk') {
     data = await req.tenantDb.query(`
-      SELECT ticketNo, empName, category, subject, priority, status, assignedTo, created_at
-      FROM hr_tickets WHERE deleted_at IS NULL ORDER BY created_at DESC
+      SELECT ticket_number as ticketNo, raised_by_name as employee_name, raised_by_dept as department, category, subject, priority, status, assigned_to_name as assignedTo, created_at
+      FROM tickets WHERE deleted_at IS NULL ORDER BY created_at DESC
+    `, { type: QueryTypes.SELECT }).catch(() => []);
+  } else if (reportType === 'performance') {
+    data = await req.tenantDb.query(`
+      SELECT pa.employee_id, COALESCE(e.employee_name, e.employeeName) as employee_name, e.department, pa.review_period, pa.self_rating, pa.manager_rating, pa.hr_rating, pa.final_rating, pa.status
+      FROM performance_appraisals pa
+      LEFT JOIN employees e ON (CONVERT(pa.employee_id USING utf8mb4) = CONVERT(e.id USING utf8mb4) COLLATE utf8mb4_unicode_ci OR CONVERT(pa.employee_id USING utf8mb4) = CONVERT(e.employeeCode USING utf8mb4) COLLATE utf8mb4_unicode_ci)
+      WHERE pa.deleted_at IS NULL AND pa.employee_id IS NOT NULL ORDER BY pa.created_at DESC
     `, { type: QueryTypes.SELECT });
   } else {
     data = await req.tenantDb.query(`
-      SELECT employeeCode, employee_name, department, designation, basicSalary, grossSalary
-      FROM employees WHERE 1=1 ${branchFilter.sql} LIMIT 100
+      SELECT employeeCode, COALESCE(employee_name, employeeName) as employee_name, department, designation, basicSalary, grossSalary
+      FROM employees WHERE 1=1 ${branchFilter.sql} ${deptClause} LIMIT 100
     `, { replacements, type: QueryTypes.SELECT });
   }
 
@@ -1426,21 +1773,336 @@ const getHrSettings = asyncHandler(async (req, res) => {
   const configs = await req.tenantDb.query(`
     SELECT * FROM hr_configurations ORDER BY config_group ASC, config_key ASC
   `, { type: QueryTypes.SELECT }).catch(() => []);
-  return res.status(200).json(new ApiResponse(200, configs, 'HR configurations retrieved successfully.'));
+
+  const configMap = {};
+  (configs || []).forEach((row) => {
+    if (row.config_key) {
+      configMap[row.config_key] = row.config_value;
+    }
+  });
+
+  return res.status(200).json(new ApiResponse(200, configMap, 'HR configurations retrieved successfully.'));
 });
 
 const updateHrSettings = asyncHandler(async (req, res) => {
-  const { settings } = req.body; // array of { group, key, value }
-  if (Array.isArray(settings)) {
-    for (const s of settings) {
+  const body = req.body || {};
+  const groupByKey = {
+    leave_requires_hr_final: 'APPROVAL_CONFIG',
+    expense_auto_forward_finance: 'APPROVAL_CONFIG',
+    multi_level_approvals: 'APPROVAL_CONFIG',
+    payslip_dual_approval: 'APPROVAL_CONFIG',
+    expense_auto_approve_limit: 'APPROVAL_CONFIG',
+    custom_approval_workflows: 'APPROVAL_CONFIG',
+    email_alerts_leaves: 'NOTIFICATION_CONFIG',
+    email_alerts_expenses: 'NOTIFICATION_CONFIG',
+    email_alerts_finance: 'NOTIFICATION_CONFIG',
+    email_on_leave_apply: 'NOTIFICATION_CONFIG',
+    sms_on_salary_credit: 'NOTIFICATION_CONFIG',
+    employee_id_prefix: 'EMPLOYEE_CONFIG',
+    probation_period_days: 'EMPLOYEE_CONFIG',
+    probation_period_months: 'EMPLOYEE_CONFIG',
+    default_annual_leaves: 'EMPLOYEE_CONFIG',
+    notice_period_days: 'EMPLOYEE_CONFIG',
+    employee_custom_rules: 'EMPLOYEE_CONFIG',
+    document_categories: 'DOCUMENT_CONFIG'
+  };
+
+  const entries = Array.isArray(body.settings)
+    ? body.settings.map((s) => ({ group: s.group || groupByKey[s.key] || 'HR_CONFIG', key: s.key, value: s.value }))
+    : Object.entries(body)
+        .filter(([k]) => k && typeof k === 'string')
+        .map(([k, v]) => ({ group: groupByKey[k] || 'HR_CONFIG', key: k, value: v }));
+
+  for (const s of entries) {
+    const serialized =
+      s.value !== null && typeof s.value === 'object'
+        ? JSON.stringify(s.value)
+        : String(s.value ?? '');
+
+    const [existing] = await req.tenantDb.query(
+      `SELECT id FROM hr_configurations WHERE config_key = :key LIMIT 1`,
+      { replacements: { key: s.key }, type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+
+    if (existing?.id) {
+      await req.tenantDb.query(
+        `UPDATE hr_configurations SET config_value = :val, updated_at = NOW() WHERE id = :id`,
+        { replacements: { val: serialized, id: existing.id } }
+      );
+    } else {
       await req.tenantDb.query(`
         INSERT INTO hr_configurations (id, config_group, config_key, config_value, description, updated_at)
         VALUES (UUID(), :group, :key, :val, 'Configured via HR Settings', NOW())
-        ON DUPLICATE KEY UPDATE config_value = :val, updated_at = NOW()
-      `, { replacements: { group: s.group, key: s.key, val: String(s.value) } });
+      `, { replacements: { group: s.group, key: s.key, val: serialized } });
     }
   }
-  return res.status(200).json(new ApiResponse(200, settings, 'Settings updated successfully.'));
+
+  await req.tenantDb.query(`
+    INSERT INTO hr_activity_logs (id, employee_name, employee_id, activity, activity_type, performed_by, status, details, created_at)
+    VALUES (UUID(), 'HR Policy Engine', 'SYSTEM', 'HR Settings Updated', 'CONFIG_UPDATE', :performer, 'Completed', :details, NOW())
+  `, {
+    replacements: {
+      performer: req.user?.name || req.user?.email || 'HR Operations',
+      details: `Updated ${entries.length} HR configuration parameter(s)`
+    }
+  }).catch(() => {});
+
+  return res.status(200).json(new ApiResponse(200, body, 'Settings updated successfully.'));
+});
+
+// ==============================================================
+// 13. AUTO PUNCH-IN / AUTO PUNCH-OUT AT OFFICE TIMING
+// ==============================================================
+const AUTO_PUNCH_CONFIG_KEY = 'auto_punch_rules';
+const autoPunchLastRunMap = new Map();
+
+const parseTimeTo24H = (rawTime, fallback = '09:00:00') => {
+  if (!rawTime) return fallback;
+  const s = String(rawTime).trim().toUpperCase();
+  const m12 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/);
+  if (m12) {
+    let hh = parseInt(m12[1], 10);
+    const mm = m12[2];
+    const ss = m12[3] || '00';
+    const mer = m12[4];
+    if (mer === 'PM' && hh < 12) hh += 12;
+    if (mer === 'AM' && hh === 12) hh = 0;
+    return `${String(hh).padStart(2, '0')}:${mm}:${ss}`;
+  }
+  const m24 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m24) {
+    return `${String(parseInt(m24[1], 10)).padStart(2, '0')}:${m24[2]}:${m24[3] || '00'}`;
+  }
+  return fallback;
+};
+
+const resolveShiftTiming = (shiftStr, shiftMasters = []) => {
+  const s = String(shiftStr || '').trim();
+  const matched = shiftMasters.find((sm) => {
+    const n = String(sm.shiftName || sm.shift_name || '').toLowerCase();
+    const c = String(sm.shiftCode || sm.shift_code || '').toLowerCase();
+    return s && (s.toLowerCase().includes(n) || (c && s.toLowerCase() === c));
+  });
+  if (matched) {
+    return {
+      checkInTime: parseTimeTo24H(matched.startTime || matched.start_time, '09:00:00'),
+      checkOutTime: parseTimeTo24H(matched.endTime || matched.end_time, '18:00:00')
+    };
+  }
+  const rangeMatch = s.match(/(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*[-–]\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
+  if (rangeMatch) {
+    return {
+      checkInTime: parseTimeTo24H(rangeMatch[1], '09:00:00'),
+      checkOutTime: parseTimeTo24H(rangeMatch[2], '18:00:00')
+    };
+  }
+  return { checkInTime: '09:00:00', checkOutTime: '18:00:00' };
+};
+
+const readAutoPunchRules = async (tenantDb) => {
+  const [row] = await tenantDb.query(
+    `SELECT config_value FROM hr_configurations WHERE config_key = :key LIMIT 1`,
+    { replacements: { key: AUTO_PUNCH_CONFIG_KEY }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
+  if (!row?.config_value) return [];
+  try {
+    const parsed = JSON.parse(row.config_value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeAutoPunchRules = async (tenantDb, rules) => {
+  const serialized = JSON.stringify(rules);
+  const [existing] = await tenantDb.query(
+    `SELECT id FROM hr_configurations WHERE config_key = :key LIMIT 1`,
+    { replacements: { key: AUTO_PUNCH_CONFIG_KEY }, type: QueryTypes.SELECT }
+  ).catch(() => [null]);
+
+  if (existing?.id) {
+    await tenantDb.query(
+      `UPDATE hr_configurations SET config_value = :val, updated_at = NOW() WHERE id = :id`,
+      { replacements: { val: serialized, id: existing.id } }
+    );
+  } else {
+    await tenantDb.query(
+      `INSERT INTO hr_configurations (id, config_group, config_key, config_value, description, updated_at)
+       VALUES (UUID(), 'AUTO_ATTENDANCE', :key, :val, 'Per-employee automatic punch-in/out at office timing', NOW())`,
+      { replacements: { key: AUTO_PUNCH_CONFIG_KEY, val: serialized } }
+    );
+  }
+};
+
+const processAutoPunchForTenant = async (tenantDb, { throttled = false } = {}) => {
+  if (!tenantDb) return { checkedIn: 0, checkedOut: 0 };
+  const cacheKey = tenantDb.config?.database || 'default';
+  const nowMs = Date.now();
+  if (throttled && nowMs - (autoPunchLastRunMap.get(cacheKey) || 0) < 55000) {
+    return { checkedIn: 0, checkedOut: 0, skipped: true };
+  }
+  autoPunchLastRunMap.set(cacheKey, nowMs);
+
+  const rules = await readAutoPunchRules(tenantDb);
+  const activeRules = rules.filter((r) => r && r.enabled && (r.autoCheckIn || r.autoCheckOut));
+  if (activeRules.length === 0) return { checkedIn: 0, checkedOut: 0 };
+
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
+  const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+  let checkedIn = 0;
+  let checkedOut = 0;
+
+  for (const rule of activeRules) {
+    const [emp] = await tenantDb.query(
+      `SELECT id, employeeCode, COALESCE(NULLIF(employee_name, ''), employeeName, 'Employee') as employee_name, department, branch, branch_id, shift
+       FROM employees WHERE (id = :id OR employeeCode = :code) LIMIT 1`,
+      { replacements: { id: rule.employeeId || '', code: rule.employeeCode || '' }, type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+
+    if (!emp) continue;
+
+    const inTime = parseTimeTo24H(rule.checkInTime, '09:00:00');
+    const outTime = parseTimeTo24H(rule.checkOutTime, '18:00:00');
+
+    const [att] = await tenantDb.query(
+      `SELECT id, checkIn, checkOut FROM daily_attendance
+       WHERE (empId = :empId OR empId = :code OR employeeId = :empId OR employeeId = :code)
+         AND date = :todayStr AND deleted_at IS NULL LIMIT 1`,
+      { replacements: { empId: emp.id, code: emp.employeeCode || emp.id, todayStr }, type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+
+    // Auto Punch-In when current time >= office start time
+    if (rule.autoCheckIn && currentTimeStr >= inTime && (!att || !att.checkIn)) {
+      if (att?.id) {
+        await tenantDb.query(
+          `UPDATE daily_attendance SET checkIn = :inTime, status = 'Present', verification_method = 'Auto-Timing',
+             remarks = COALESCE(remarks, 'Auto Punch-In at Office Timing'), updated_at = NOW()
+           WHERE id = :id`,
+          { replacements: { inTime, id: att.id } }
+        );
+      } else {
+        await tenantDb.query(
+          `INSERT INTO daily_attendance (
+             empId, employeeId, name, date, checkIn, status,
+             department, branch, branch_id, shift, remarks, verification_method, created_at, updated_at
+           ) VALUES (
+             :code, :code, :name, :todayStr, :inTime, 'Present',
+             :dept, :branch, :branchId, :shift, 'Auto Punch-In at Office Timing', 'Auto-Timing', NOW(), NOW()
+           )`,
+          {
+            replacements: {
+              code: emp.employeeCode || emp.id,
+              name: emp.employee_name,
+              todayStr,
+              inTime,
+              dept: emp.department || 'General',
+              branch: emp.branch || 'NIB Corporate Headquarters',
+              branchId: emp.branch_id || null,
+              shift: emp.shift || 'General Shift'
+            }
+          }
+        );
+      }
+      checkedIn++;
+    }
+
+    // Auto Punch-Out when current time >= office end time
+    if (rule.autoCheckOut && currentTimeStr >= outTime) {
+      const [latestAtt] = await tenantDb.query(
+        `SELECT id, checkIn, checkOut FROM daily_attendance
+         WHERE (empId = :empId OR empId = :code OR employeeId = :empId OR employeeId = :code)
+           AND date = :todayStr AND deleted_at IS NULL LIMIT 1`,
+        { replacements: { empId: emp.id, code: emp.employeeCode || emp.id, todayStr }, type: QueryTypes.SELECT }
+      ).catch(() => [null]);
+
+      if (latestAtt?.id && latestAtt.checkIn && !latestAtt.checkOut) {
+        const [hIn, mIn] = String(latestAtt.checkIn).split(':').map(Number);
+        const [hOut, mOut] = String(outTime).split(':').map(Number);
+        const mins = Math.max(0, (hOut * 60 + mOut) - (hIn * 60 + mIn));
+        const workingHours = parseFloat((mins / 60).toFixed(2));
+        await tenantDb.query(
+          `UPDATE daily_attendance SET checkOut = :outTime, workingHours = :workingHours,
+             verification_method = COALESCE(NULLIF(verification_method, ''), 'Auto-Timing'),
+             remarks = COALESCE(remarks, 'Auto Punch-Out at Office Timing'), updated_at = NOW()
+           WHERE id = :id`,
+          { replacements: { outTime, workingHours, id: latestAtt.id } }
+        );
+        checkedOut++;
+      }
+    }
+  }
+
+  return { checkedIn, checkedOut, date: todayStr, time: currentTimeStr };
+};
+
+const getAutoPunchRules = asyncHandler(async (req, res) => {
+  const rules = await readAutoPunchRules(req.tenantDb);
+  const shifts = await req.tenantDb.query(`SELECT * FROM shift_master ORDER BY created_at ASC`, { type: QueryTypes.SELECT }).catch(() => []);
+  return res.status(200).json(new ApiResponse(200, { rules, shifts }, 'Auto punch rules retrieved successfully.'));
+});
+
+const saveAutoPunchRule = asyncHandler(async (req, res) => {
+  const { employeeId, employeeCode, autoCheckIn = true, autoCheckOut = true, checkInTime, checkOutTime, enabled = true } = req.body || {};
+  if (!employeeId && !employeeCode) {
+    throw new ApiError(400, 'Employee ID or Employee Code is required.');
+  }
+
+  const [emp] = await req.tenantDb.query(
+    `SELECT id, employeeCode, COALESCE(NULLIF(employee_name, ''), employeeName, 'Employee') as employee_name, department, branch, shift
+     FROM employees WHERE (id = :id OR employeeCode = :code) LIMIT 1`,
+    { replacements: { id: employeeId || '', code: employeeCode || employeeId || '' }, type: QueryTypes.SELECT }
+  );
+
+  if (!emp) {
+    throw new ApiError(404, 'Employee not found.');
+  }
+
+  const shifts = await req.tenantDb.query(`SELECT * FROM shift_master ORDER BY created_at ASC`, { type: QueryTypes.SELECT }).catch(() => []);
+  const defaults = resolveShiftTiming(emp.shift, shifts);
+
+  const nextRule = {
+    employeeId: emp.id,
+    employeeCode: emp.employeeCode,
+    employeeName: emp.employee_name,
+    department: emp.department || 'General',
+    branch: emp.branch || 'NIB Corporate Headquarters',
+    shift: emp.shift || 'General Shift',
+    checkInTime: parseTimeTo24H(checkInTime, defaults.checkInTime),
+    checkOutTime: parseTimeTo24H(checkOutTime, defaults.checkOutTime),
+    autoCheckIn: Boolean(autoCheckIn),
+    autoCheckOut: Boolean(autoCheckOut),
+    enabled: Boolean(enabled),
+    updatedBy: req.user?.name || req.user?.email || 'HR Operations',
+    updatedAt: new Date().toISOString()
+  };
+
+  const rules = await readAutoPunchRules(req.tenantDb);
+  const idx = rules.findIndex((r) => String(r.employeeId) === String(emp.id) || (emp.employeeCode && r.employeeCode === emp.employeeCode));
+  if (idx >= 0) {
+    rules[idx] = nextRule;
+  } else {
+    rules.push(nextRule);
+  }
+
+  await writeAutoPunchRules(req.tenantDb, rules);
+
+  // If enabled, run immediate check for this tenant so due punches apply right away
+  let syncResult = { checkedIn: 0, checkedOut: 0 };
+  if (nextRule.enabled) {
+    syncResult = await processAutoPunchForTenant(req.tenantDb, { throttled: false }).catch(() => ({ checkedIn: 0, checkedOut: 0 }));
+  }
+
+  return res.status(200).json(new ApiResponse(200, { rule: nextRule, rules, syncResult }, 'Auto punch-in/out rule saved successfully.'));
+});
+
+const runAutoPunchNow = asyncHandler(async (req, res) => {
+  const result = await processAutoPunchForTenant(req.tenantDb, { throttled: false });
+  return res.status(200).json(new ApiResponse(200, result, `Auto-punch sync completed (${result.checkedIn} check-in, ${result.checkedOut} check-out).`));
 });
 
 module.exports = {
@@ -1454,6 +2116,10 @@ module.exports = {
   getDailyAttendance,
   recordManualCheckIn,
   recordManualCheckOut,
+  getAutoPunchRules,
+  saveAutoPunchRule,
+  runAutoPunchNow,
+  processAutoPunchForTenant,
   getSalaryProcessList,
   submitFinanceRequest,
   getFinanceRequests,

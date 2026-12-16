@@ -218,46 +218,94 @@ const getOverview = asyncHandler(async (req, res) => {
 // 2. MY PROFILE
 // ============================================================
 const getProfile = asyncHandler(async (req, res) => {
-  const user = req.user;
+  const tenantDb = req.tenantDb;
+  const user = req.user || {};
+  const [employee] = await tenantDb.query(
+    `SELECT * FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1`,
+    { replacements: [user.employee?.id || user.id || "", user.email || ""], type: QueryTypes.SELECT }
+  );
+
+  let profileData = {};
+  try {
+    const rawProfile = employee?.profile_data || employee?.profileData;
+    profileData = typeof rawProfile === "string" ? JSON.parse(rawProfile) : (rawProfile || {});
+  } catch (e) {
+    profileData = {};
+  }
+
+  const fullName = profileData.fullName || employee?.employeeName || employee?.employee_name ||
+    `${employee?.firstName || employee?.first_name || user.employee?.first_name || ""} ${employee?.lastName || employee?.last_name || user.employee?.last_name || ""}`.trim();
+  const department = employee?.department || profileData.department || user.department || user.departmentName || "";
+  let teamSizeSupervised = 0;
+  if (department) {
+    const [teamCount] = await tenantDb.query(
+      `SELECT COUNT(*) AS total FROM employees WHERE LOWER(department) = LOWER(?)`,
+      { replacements: [department], type: QueryTypes.SELECT }
+    );
+    teamSizeSupervised = Number(teamCount?.total || 0);
+  }
+
+  const documents = Array.isArray(profileData.documents) ? profileData.documents.map((doc, index) => ({
+    id: doc.id || doc.documentId || `doc-${index}`,
+    name: doc.name || doc.fileName || doc.file_name || doc.documentName || "",
+    type: doc.type || doc.docType || doc.documentType || "",
+    date: doc.date || doc.uploadDate || doc.uploadedAt || ""
+  })).filter(doc => doc.name) : [];
+
   res.status(200).json(new ApiResponse(200, {
     personal: {
-      fullName: user?.name || "Dr. Rajesh Kulkarni",
-      designation: "Head of Department (Engineering & Operations)",
-      employeeCode: "HOD-ENG-001",
-      dateOfJoining: "2021-04-15",
-      bloodGroup: "O+Positive",
-      gender: "Male"
+      fullName,
+      designation: profileData.designation || employee?.designation || "",
+      employeeCode: profileData.employeeCode || employee?.employeeCode || employee?.emp_code || employee?.employee_code || "",
+      dateOfJoining: profileData.dateOfJoining || profileData.date_of_joining || employee?.dateOfJoining || employee?.date_of_joining || "",
+      bloodGroup: profileData.bloodGroup || employee?.bloodGroup || employee?.blood_group || "",
+      gender: profileData.gender || employee?.gender || ""
     },
     contact: {
-      officialEmail: user?.email || "rajesh.kulkarni@nib.com",
-      personalEmail: "rajesh.k@gmail.com",
-      phone: "+91 98200 45678",
-      emergencyContact: "+91 98200 99887",
-      officeLocation: "Corporate Tower, 6th Floor, Mumbai"
+      officialEmail: employee?.email || employee?.officialEmail || profileData.officialEmail || user.email || "",
+      personalEmail: profileData.personalEmail || employee?.personalEmail || employee?.personal_email || "",
+      phone: profileData.phone || profileData.mobileNumber || employee?.phone || employee?.mobileNumber || employee?.mobile_number || "",
+      emergencyContact: profileData.emergencyContact || employee?.emergencyContact || employee?.emergency_contact || "",
+      officeLocation: profileData.workLocation || profileData.officeLocation || employee?.workLocation || employee?.work_location || employee?.branchName || ""
     },
     professional: {
-      department: "Engineering & IT Operations",
-      reportingTo: "Chief Operating Officer (COO)",
-      qualifications: "M.Tech in Computer Science, PMP Certified",
-      experienceYears: "14 Years",
-      teamSizeSupervised: 28
+      department,
+      reportingTo: profileData.reportingManager || employee?.reportingManager || employee?.reporting_manager || "",
+      qualifications: profileData.qualifications || profileData.education || "",
+      experienceYears: profileData.experienceYears || "",
+      teamSizeSupervised
     },
-    documents: [
-      { id: "1", name: "Appointment Letter.pdf", type: "Offer & Appointment", date: "2021-04-10" },
-      { id: "2", name: "ID & Address Proof.pdf", type: "KYC Document", date: "2021-04-15" },
-      { id: "3", name: "PMP Certification.pdf", type: "Professional Credential", date: "2023-01-20" },
-      { id: "4", name: "Executive Non-Disclosure Agreement.pdf", type: "Legal Agreement", date: "2021-04-15" }
-    ]
+    documents
   }, "Profile loaded successfully"));
 });
 
 const updateProfile = asyncHandler(async (req, res) => {
-  res.status(200).json(new ApiResponse(200, req.body, "Profile updated successfully"));
-});
+  const tenantDb = req.tenantDb;
+  const user = req.user || {};
+  const [employee] = await tenantDb.query(
+    `SELECT id, profile_data FROM employees WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1`,
+    { replacements: [user.employee?.id || user.id || "", user.email || ""], type: QueryTypes.SELECT }
+  );
+  if (!employee) throw new ApiError(404, "Employee profile not found.");
 
-// ============================================================
-// 3. MY PERFORMANCE (Goals, KPIs, Self Assessment, Reviews)
-// ============================================================
+  let profileData = {};
+  try {
+    profileData = typeof employee.profile_data === "string" ? JSON.parse(employee.profile_data) : (employee.profile_data || {});
+  } catch (e) {
+    profileData = {};
+  }
+  const updatedProfile = {
+    ...profileData,
+    fullName: req.body.fullName ?? profileData.fullName ?? "",
+    phone: req.body.phone ?? profileData.phone ?? "",
+    personalEmail: req.body.personalEmail ?? profileData.personalEmail ?? "",
+    emergencyContact: req.body.emergencyContact ?? profileData.emergencyContact ?? ""
+  };
+  await tenantDb.query(`UPDATE employees SET profile_data = ? WHERE id = ?`, {
+    replacements: [JSON.stringify(updatedProfile), employee.id]
+  });
+  res.status(200).json(new ApiResponse(200, updatedProfile, "Profile updated successfully"));
+});
 const getPerformance = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
   await ensureDepartmentHeadTables(tenantDb);
@@ -336,47 +384,75 @@ const createReview = asyncHandler(async (req, res) => {
 // ============================================================
 // 4. EMPLOYEE MANAGEMENT (Directory, Details, Assignments, Performance)
 // ============================================================
+const resolveScopedDepartment = async (req, tenantDb) => {
+  const rawRole = req.user?.role;
+  const roleName = typeof rawRole === 'object' ? (rawRole?.name || rawRole?.roleName || '') : (rawRole || '');
+  const isGlobalAdmin = ['admin', 'superadmin', 'hr', 'hradmin'].includes(String(roleName).toLowerCase().trim());
+
+  let userDept = req.user?.departmentName || req.user?.department || '';
+  if (!userDept && (req.user?.id || req.user?.email)) {
+    const [empRow] = await tenantDb.query(
+      'SELECT department FROM employees WHERE id = ? OR user_id = ? OR LOWER(email) = LOWER(?) LIMIT 1',
+      { replacements: [req.user.id || '', req.user.id || '', req.user.email || ''], type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+    if (empRow?.department) userDept = empRow.department;
+  }
+  if (!userDept && req.user?.email) {
+    const [deptRow] = await tenantDb.query(
+      'SELECT dept_name FROM departments WHERE LOWER(hr_email) = LOWER(?) LIMIT 1',
+      { replacements: [req.user.email], type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+    if (deptRow?.dept_name) userDept = deptRow.dept_name;
+  }
+  if (!userDept && !isGlobalAdmin) {
+    const [setRow] = await tenantDb.query(
+      'SELECT department_name FROM department_settings WHERE deleted_at IS NULL LIMIT 1',
+      { type: QueryTypes.SELECT }
+    ).catch(() => [null]);
+    userDept = setRow?.department_name || 'Engineering & IT Operations';
+  }
+
+  const reqDept = req.query?.department?.trim();
+  const effectiveDept = isGlobalAdmin
+    ? (reqDept && reqDept.toUpperCase() !== 'ALL' ? reqDept : 'ALL')
+    : (userDept || 'Engineering & IT Operations');
+
+  return { isGlobalAdmin, userDept: userDept || effectiveDept, effectiveDept };
+};
+
+const buildDeptWhereCondition = (targetDept, replacements) => {
+  if (!targetDept || targetDept.toUpperCase() === 'ALL') return '';
+  if (targetDept.toLowerCase().includes('it') || targetDept.toLowerCase().includes('information technology') || targetDept.toLowerCase().includes('engineer')) {
+    return " AND (LOWER(department) IN ('information technology', 'it', 'engineering') OR LOWER(department) LIKE '%tech%' OR LOWER(department) LIKE '%engineer%' OR LOWER(department) LIKE '%it %')";
+  }
+  replacements.push(targetDept, `%${targetDept}%`);
+  return " AND (LOWER(department) = LOWER(?) OR LOWER(department) LIKE LOWER(?))";
+};
+
 const getEmployees = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
   await ensureDepartmentHeadTables(tenantDb);
 
-  // 1. Fetch all distinct departments in the company
+  const { isGlobalAdmin, effectiveDept } = await resolveScopedDepartment(req, tenantDb);
+  const targetDept = effectiveDept;
+
+  // Build query with strict department scoping
+  let whereClause = "WHERE 1=1";
+  const replacements = [];
+  whereClause += buildDeptWhereCondition(targetDept, replacements);
+
+  // Fetch department breakdown (scoped to own department for HOD)
+  const deptWhere = isGlobalAdmin ? "WHERE department IS NOT NULL AND department != ''" : whereClause;
+  const deptReplacements = isGlobalAdmin ? [] : [...replacements];
   const departmentCounts = await tenantDb.query(`
     SELECT 
       COALESCE(NULLIF(department, ''), 'General') as department,
       COUNT(*) as count
     FROM employees
-    WHERE department IS NOT NULL AND department != ''
+    ${deptWhere}
     GROUP BY department
     ORDER BY department ASC
-  `, { type: QueryTypes.SELECT }).catch(() => []);
-
-  // 2. Resolve target department
-  const user = req.user;
-  const userDept = user?.departmentName || user?.department || '';
-  let targetDept = req.query.department?.trim();
-
-  if (!targetDept) {
-    if (userDept && !['all', 'general', 'company'].includes(userDept.toLowerCase())) {
-      targetDept = userDept;
-    } else {
-      // Default department head scope (IT & Engineering)
-      targetDept = 'Information Technology';
-    }
-  }
-
-  // 3. Build query with resilient department filtering
-  let whereClause = "WHERE 1=1";
-  const replacements = [];
-
-  if (targetDept && targetDept.toUpperCase() !== 'ALL') {
-    if (targetDept.toLowerCase().includes('it') || targetDept.toLowerCase().includes('information technology') || targetDept.toLowerCase().includes('engineer')) {
-      whereClause += " AND (LOWER(department) IN ('information technology', 'it', 'engineering') OR LOWER(department) LIKE '%tech%' OR LOWER(department) LIKE '%engineer%')";
-    } else {
-      whereClause += " AND (LOWER(department) = LOWER(?) OR LOWER(department) LIKE LOWER(?))";
-      replacements.push(targetDept, `%${targetDept}%`);
-    }
-  }
+  `, { replacements: deptReplacements, type: QueryTypes.SELECT }).catch(() => []);
 
   let employees = [];
   try {
@@ -437,7 +513,8 @@ const getEmployees = asyncHandler(async (req, res) => {
     assignments,
     departments: departmentCounts.map(dc => (typeof dc === 'object' && dc !== null ? dc.department : dc)).filter(Boolean),
     departmentCounts,
-    currentDepartment: targetDept || 'All Departments'
+    currentDepartment: targetDept === 'ALL' ? 'All Departments' : targetDept,
+    isDepartmentLocked: !isGlobalAdmin
   }, "Department employees loaded successfully"));
 });
 
@@ -509,18 +586,10 @@ const createEmployee = asyncHandler(async (req, res) => {
 const getDepartmentAssets = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
 
-  const targetDept = req.query.department?.trim();
+  const { effectiveDept } = await resolveScopedDepartment(req, tenantDb);
   let whereClause = "WHERE (deleted_at IS NULL OR deleted_at = '0000-00-00 00:00:00')";
   const replacements = [];
-
-  if (targetDept && targetDept.toUpperCase() !== 'ALL') {
-    if (targetDept.toLowerCase().includes('it') || targetDept.toLowerCase().includes('information technology') || targetDept.toLowerCase().includes('engineer')) {
-      whereClause += " AND (LOWER(department) IN ('it', 'information technology', 'software engineering', 'engineering') OR LOWER(department) LIKE '%tech%')";
-    } else {
-      whereClause += " AND (LOWER(department) = LOWER(?) OR LOWER(department) LIKE LOWER(?))";
-      replacements.push(targetDept, `%${targetDept}%`);
-    }
-  }
+  whereClause += buildDeptWhereCondition(effectiveDept, replacements);
 
   let assets = [];
   try {
@@ -642,45 +711,71 @@ const getReports = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
   await ensureDepartmentHeadTables(tenantDb);
 
-  const targetDept = req.query.department?.trim();
+  const { isGlobalAdmin, effectiveDept } = await resolveScopedDepartment(req, tenantDb);
   let whereClause = "WHERE 1=1";
   const replacements = [];
-  if (targetDept && targetDept.toUpperCase() !== 'ALL') {
-    if (targetDept.toLowerCase().includes('it') || targetDept.toLowerCase().includes('information technology') || targetDept.toLowerCase().includes('engineer')) {
-      whereClause += " AND (LOWER(department) IN ('information technology', 'it', 'engineering') OR LOWER(department) LIKE '%tech%')";
-    } else {
-      whereClause += " AND (LOWER(department) = LOWER(?) OR LOWER(department) LIKE LOWER(?))";
-      replacements.push(targetDept, `%${targetDept}%`);
-    }
-  }
+  whereClause += buildDeptWhereCondition(effectiveDept, replacements);
 
   const employees = await tenantDb.query(`
     SELECT 
-      id,
-      COALESCE(NULLIF(employeeName, ''), CONCAT_WS(' ', firstName, lastName), employee_name, 'Staff Member') AS name,
-      firstName AS first_name,
-      lastName AS last_name,
-      COALESCE(NULLIF(employeeCode, ''), emp_code, employeeId, id) AS employee_code,
+      COALESCE(NULLIF(employeeCode, ''), emp_code, employeeId, CAST(id AS CHAR)) AS employee_code,
+      COALESCE(NULLIF(employeeName, ''), CONCAT_WS(' ', firstName, lastName), employee_name, 'Staff Member') AS employee_name,
       COALESCE(NULLIF(designation, ''), 'Associate') AS designation,
       COALESCE(NULLIF(department, ''), 'General') AS department,
-      COALESCE(NULLIF(officialEmail, ''), email, personalEmail, '') AS email,
+      COALESCE(NULLIF(officialEmail, ''), email, personalEmail, '—') AS email,
+      COALESCE(NULLIF(branch, ''), 'NIB Corporate Headquarters') AS branch,
       COALESCE(NULLIF(status, ''), employeeStatus, 'Active') AS status
     FROM employees
     ${whereClause}
-    LIMIT 50
+    ORDER BY COALESCE(NULLIF(department, ''), 'General') ASC, employee_name ASC
+    LIMIT 100
   `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
-  const attendance = await tenantDb.query("SELECT * FROM attendance ORDER BY date DESC LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
+  const attendance = await tenantDb.query(`
+    SELECT
+      COALESCE(NULLIF(empId, ''), NULLIF(employeeId, ''), emp_id, CAST(id AS CHAR)) AS employee_code,
+      COALESCE(NULLIF(name, ''), 'Staff Member') AS employee_name,
+      COALESCE(NULLIF(department, ''), 'General') AS department,
+      COALESCE(NULLIF(branch, ''), 'NIB Corporate Headquarters') AS branch,
+      COALESCE(date, attendance_date) AS date,
+      COALESCE(NULLIF(checkIn, ''), check_in, '09:00:00') AS check_in,
+      COALESCE(NULLIF(status, ''), attendance_status, 'Present') AS status
+    FROM daily_attendance
+    ${whereClause}
+      AND deleted_at IS NULL
+    ORDER BY COALESCE(date, attendance_date) DESC, id DESC
+    LIMIT 100
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
+
   const performance = await tenantDb.query("SELECT * FROM department_reviews WHERE deleted_at IS NULL LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
-  const payroll = await tenantDb.query("SELECT * FROM payslips ORDER BY created_at DESC LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
-  const expenses = await tenantDb.query("SELECT * FROM expenses ORDER BY created_at DESC LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
+  const payroll = await tenantDb.query("SELECT * FROM payslips WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
+  let expenses = await tenantDb.query(`
+    SELECT
+      COALESCE(NULLIF(claim_number, ''), NULLIF(claim_id, ''), NULLIF(claimId, ''), CONCAT('CLM-', id)) AS claim_code,
+      COALESCE(NULLIF(employee_name, ''), NULLIF(emp_name, ''), empName, employee, 'Staff Member') AS employee_name,
+      COALESCE(NULLIF(department, ''), 'General') AS department,
+      COALESCE(NULLIF(category, ''), 'General') AS category,
+      COALESCE(amount, 0) AS amount,
+      COALESCE(expense_date, claim_date, submitted_date, DATE(created_at)) AS expense_date,
+      COALESCE(NULLIF(status, ''), approval_status, 'Pending') AS status
+    FROM expense_claims
+    ${whereClause}
+      AND deleted_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 50
+  `, { replacements, type: QueryTypes.SELECT }).catch((e) => { console.warn('Dept expense report query error:', e.message); return []; });
+  if (!expenses.length) {
+    expenses = await tenantDb.query("SELECT * FROM expenses ORDER BY created_at DESC LIMIT 50", { type: QueryTypes.SELECT }).catch(() => []);
+  }
 
   res.status(200).json(new ApiResponse(200, {
     employee: employees,
     attendance,
     performance,
     payroll,
-    expense: expenses
+    expense: expenses,
+    currentDepartment: effectiveDept === 'ALL' ? 'All Departments' : effectiveDept,
+    isDepartmentLocked: !isGlobalAdmin
   }, "Internal departmental reports loaded successfully"));
 });
 
@@ -830,48 +925,135 @@ const createAnnouncement = asyncHandler(async (req, res) => {
 // ============================================================
 // 9. DEPARTMENT SETTINGS (Department Info, Team Structure, Approval Rules)
 // ============================================================
+const ensureDeptSettingsColumns = async (tenantDb) => {
+  const colsRows = await tenantDb.query('SHOW COLUMNS FROM department_settings', { type: QueryTypes.SELECT }).catch(() => []);
+  const colNames = colsRows.map(c => c.Field.toLowerCase());
+  if (!colNames.includes('department_email')) {
+    await tenantDb.query('ALTER TABLE department_settings ADD COLUMN department_email VARCHAR(150) NULL').catch(() => {});
+  }
+  if (!colNames.includes('cost_center')) {
+    await tenantDb.query('ALTER TABLE department_settings ADD COLUMN cost_center VARCHAR(60) NULL').catch(() => {});
+  }
+  if (!colNames.includes('facility_branch')) {
+    await tenantDb.query('ALTER TABLE department_settings ADD COLUMN facility_branch VARCHAR(150) NULL').catch(() => {});
+  }
+  if (!colNames.includes('module_preferences_json')) {
+    await tenantDb.query('ALTER TABLE department_settings ADD COLUMN module_preferences_json LONGTEXT NULL').catch(() => {});
+  }
+};
+
 const getSettings = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
   await ensureDepartmentHeadTables(tenantDb);
+  await ensureDeptSettingsColumns(tenantDb);
 
   const settings = await tenantDb.query("SELECT * FROM department_settings WHERE deleted_at IS NULL LIMIT 1", { type: QueryTypes.SELECT });
   const rules = await tenantDb.query("SELECT * FROM department_approval_rules WHERE deleted_at IS NULL ORDER BY created_at DESC", { type: QueryTypes.SELECT });
+  const branches = await tenantDb.query(
+    "SELECT id, branch_code, branch_name, city, status FROM branches WHERE deleted_at IS NULL AND status = 'Active' ORDER BY branch_name ASC",
+    { type: QueryTypes.SELECT }
+  ).catch(() => []);
+
+  const infoRow = settings[0] || {};
+  let modulePrefs = {};
+  try {
+    if (infoRow.module_preferences_json) modulePrefs = JSON.parse(infoRow.module_preferences_json);
+  } catch {}
+
+  const [empCntRow] = await tenantDb.query(
+    "SELECT COUNT(*) as cnt FROM employees WHERE status = 'Active' OR employeeStatus = 'Active' OR status IS NULL",
+    { type: QueryTypes.SELECT }
+  ).catch(() => [{ cnt: 0 }]);
 
   res.status(200).json(new ApiResponse(200, {
-    info: settings[0] || {
-      department_name: "Engineering & IT Operations",
-      hod_name: "Dr. Rajesh Kulkarni",
-      annual_budget: 7500000,
-      team_size: 28,
-      description: "Core technical development, cloud infrastructure, and internal enterprise systems.",
-      policy_notes: "Standard 5-day week, 2-tier approval for expenses above ₹25,000."
+    info: {
+      department_name: infoRow.department_name || "Engineering & IT Operations",
+      hod_name: infoRow.hod_name || "Dr. Rajesh Kulkarni",
+      department_email: infoRow.department_email || "engineering@nibinsurance.com",
+      cost_center: infoRow.cost_center || "CC-ENG-401",
+      facility_branch: infoRow.facility_branch || branches[0]?.branch_name || "NIB Corporate Headquarters",
+      annual_budget: infoRow.annual_budget || 7500000,
+      team_size: infoRow.team_size || empCntRow?.cnt || 12,
+      description: infoRow.description || "Engineering, Core Cloud Infrastructure, Security and Software Systems",
+      policy_notes: infoRow.policy_notes || "Standard 5-day week, 2-tier approval for expenses above ₹25,000."
     },
-    rules
+    module_preferences: modulePrefs,
+    rules,
+    branches
   }, "Department settings loaded successfully"));
 });
 
 const updateSettings = asyncHandler(async (req, res) => {
   const tenantDb = req.tenantDb;
   await ensureDepartmentHeadTables(tenantDb);
+  await ensureDeptSettingsColumns(tenantDb);
 
-  const { department_name, hod_name, annual_budget, team_size, description, policy_notes } = req.body;
+  const {
+    department_name,
+    hod_name,
+    department_email,
+    cost_center,
+    facility_branch,
+    annual_budget,
+    team_size,
+    description,
+    policy_notes,
+    module_preferences
+  } = req.body;
   const existing = await tenantDb.query("SELECT id FROM department_settings LIMIT 1", { type: QueryTypes.SELECT });
+  const prefsJson = module_preferences ? JSON.stringify(module_preferences) : null;
 
   if (existing.length > 0) {
     await tenantDb.query(`
       UPDATE department_settings
-      SET department_name = ?, hod_name = ?, annual_budget = ?, team_size = ?, description = ?, policy_notes = ?, updated_at = NOW()
+      SET department_name = COALESCE(?, department_name),
+          hod_name = COALESCE(?, hod_name),
+          department_email = COALESCE(?, department_email),
+          cost_center = COALESCE(?, cost_center),
+          facility_branch = COALESCE(?, facility_branch),
+          annual_budget = COALESCE(?, annual_budget),
+          team_size = COALESCE(?, team_size),
+          description = COALESCE(?, description),
+          policy_notes = COALESCE(?, policy_notes),
+          module_preferences_json = COALESCE(?, module_preferences_json),
+          updated_at = NOW()
       WHERE id = ?
     `, {
-      replacements: [department_name, hod_name, annual_budget, team_size, description, policy_notes, existing[0].id]
+      replacements: [
+        department_name || null,
+        hod_name || null,
+        department_email || null,
+        cost_center || null,
+        facility_branch || null,
+        annual_budget !== undefined ? annual_budget : null,
+        team_size !== undefined ? team_size : null,
+        description || null,
+        policy_notes || null,
+        prefsJson,
+        existing[0].id
+      ]
     });
   } else {
     const id = crypto.randomUUID();
     await tenantDb.query(`
-      INSERT INTO department_settings (id, department_name, hod_name, annual_budget, team_size, description, policy_notes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+      INSERT INTO department_settings (
+        id, department_name, hod_name, department_email, cost_center, facility_branch,
+        annual_budget, team_size, description, policy_notes, module_preferences_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
     `, {
-      replacements: [id, department_name, hod_name, annual_budget, team_size, description, policy_notes]
+      replacements: [
+        id,
+        department_name || "Engineering & IT Operations",
+        hod_name || "Dr. Rajesh Kulkarni",
+        department_email || "engineering@nibinsurance.com",
+        cost_center || "CC-ENG-401",
+        facility_branch || "NIB Corporate Headquarters",
+        annual_budget || 7500000,
+        team_size || 12,
+        description || "",
+        policy_notes || "",
+        prefsJson
+      ]
     });
   }
 

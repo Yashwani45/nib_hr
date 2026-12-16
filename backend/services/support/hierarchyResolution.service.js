@@ -125,6 +125,42 @@ class HierarchyResolutionService {
   }
 
   /**
+   * Resolves an Admin recipient from employees or falls back to Corporate Admin
+   */
+  async getAdminFallback(tenantDb, excludeIds = []) {
+    try {
+      const cleanExclude = (excludeIds || []).filter(Boolean);
+      const excludeClause = cleanExclude.length > 0 ? `AND id NOT IN (:excludeIds)` : '';
+      const [adminRow] = await tenantDb.query(
+        `SELECT * FROM employees
+         WHERE (designation LIKE '%Admin%' OR designation LIKE '%Director%' OR department LIKE '%Administration%')
+           ${excludeClause}
+         ORDER BY CASE WHEN designation LIKE '%Admin%' THEN 1 ELSE 2 END ASC
+         LIMIT 1`,
+        { replacements: { excludeIds: cleanExclude }, type: QueryTypes.SELECT }
+      );
+      if (adminRow) {
+        return {
+          id: adminRow.id,
+          name: adminRow.employee_name || `${adminRow.firstName || ''} ${adminRow.lastName || ''}`.trim() || 'Corporate Admin',
+          email: adminRow.email || adminRow.officialEmail || 'admin@nib.com',
+          role: adminRow.designation || 'Admin',
+          department: adminRow.department || 'Administration',
+          designation: adminRow.designation || 'Administrator'
+        };
+      }
+    } catch (err) {}
+    return {
+      id: 'sys-admin-desk',
+      name: 'Corporate Admin',
+      email: 'admin@nib.com',
+      role: 'Admin',
+      department: 'Administration',
+      designation: 'Administrator'
+    };
+  }
+
+  /**
    * Resolves initial hierarchy assignment when ticket is first created
    * Follows: Employee → Reporting Manager → Department Head → Authorized HR/Admin
    */
@@ -413,15 +449,98 @@ class HierarchyResolutionService {
       };
     }
 
+    if (assignedToId === 'sys-admin-desk') {
+      const adminFallback = await this.getAdminFallback(tenantDb);
+      return {
+        assigneeId: adminFallback.id,
+        assigneeName: adminFallback.name,
+        assigneeEmail: adminFallback.email,
+        assigneeRole: adminFallback.role,
+        hierarchyLevel: 1,
+        hierarchyStep: `${empName} → ${adminFallback.name} (Admin)`
+      };
+    }
+
     return null;
   }
 
   /**
    * Returns the entire available hierarchy options for an employee so they can see / select exactly who to send to
    */
-  async resolveHierarchyOptions({ employee, category, tenantDb }) {
+  async resolveHierarchyOptions({ employee, user, category, tenantDb }) {
     const chain = [];
     const empId = employee?.id;
+    const rawRole = typeof user?.role === 'object' ? user?.role?.name : (user?.role || '');
+    const roleStr = `${rawRole} ${employee?.designation || ''}`.toLowerCase();
+    const isDeptHead = roleStr.includes('head') || roleStr.includes('hod') || roleStr.includes('departmenthead');
+
+    if (isDeptHead) {
+      const hrTarget = await this.getAuthorizedHrAdminFallback(tenantDb, [empId]);
+      const adminTarget = await this.getAdminFallback(tenantDb, [empId, hrTarget?.id]);
+      const empName = employee ? (employee.employee_name || `${employee.firstName || ''} ${employee.lastName || ''}`.trim()) : (user?.name || 'Department Head');
+
+      if (hrTarget) {
+        chain.push({
+          id: hrTarget.id,
+          name: hrTarget.name,
+          role: hrTarget.role || 'HR Manager',
+          email: hrTarget.email,
+          level: 1,
+          label: `HR: ${hrTarget.name} (${hrTarget.designation || 'HR'})`,
+          isDefault: true
+        });
+      }
+      if (adminTarget && adminTarget.id !== hrTarget?.id) {
+        chain.push({
+          id: adminTarget.id,
+          name: adminTarget.name,
+          role: adminTarget.role || 'Admin',
+          email: adminTarget.email,
+          level: 2,
+          label: `Admin: ${adminTarget.name} (${adminTarget.designation || 'Admin'})`,
+          isDefault: false
+        });
+      }
+
+      let availableManagers = [];
+      try {
+        const mgrRows = await tenantDb.query(
+          `SELECT id, employee_name, firstName, lastName, designation, department, email 
+           FROM employees 
+           WHERE (designation LIKE '%HR%' 
+              OR designation LIKE '%Admin%' 
+              OR department LIKE '%Human Resources%'
+              OR designation LIKE '%Director%')
+             AND id != :empId
+           ORDER BY employee_name ASC
+           LIMIT 20`,
+          { replacements: { empId: empId || '' }, type: QueryTypes.SELECT }
+        );
+        availableManagers = (mgrRows || []).map(m => ({
+          id: m.id,
+          name: m.employee_name || `${m.firstName || ''} ${m.lastName || ''}`.trim(),
+          role: m.designation || m.department || 'HR/Admin',
+          email: m.email,
+          department: m.department
+        }));
+      } catch (e) {}
+
+      const initialTarget = hrTarget ? {
+        assigneeId: hrTarget.id,
+        assigneeName: hrTarget.name,
+        assigneeEmail: hrTarget.email,
+        assigneeRole: hrTarget.role || 'HR',
+        hierarchyLevel: 1,
+        hierarchyStep: `${empName} (Department Head) → ${hrTarget.name} (HR / Admin)`
+      } : null;
+
+      return {
+        isDeptHead: true,
+        hierarchyChain: chain,
+        targetAssignee: initialTarget,
+        availableManagers
+      };
+    }
 
     // 1. Direct Reporting Manager
     const initial = await this.resolveInitialAssignee({ employee, category, tenantDb });

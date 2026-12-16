@@ -14,13 +14,20 @@ import {
   CheckCircleIcon
 } from "@heroicons/react/24/outline";
 import { fetchDepartmentHeadEndpoint, postDepartmentHeadEndpoint } from "../../services/hrApi";
+import { useAuth } from "../../auth/AuthProvider";
 
 export default function DeptEmployeeModule({ subTab, onNavigate, onShowToast }) {
+  const { user: authUser } = useAuth();
+  const rawRole = typeof authUser?.role === "object" ? (authUser?.role?.name || authUser?.role?.roleName) : authUser?.role;
+  const isGlobalAdmin = ["admin", "superadmin", "hr", "hradmin"].includes(String(rawRole || "").toLowerCase().trim());
+  const userOwnDept = authUser?.department || authUser?.departmentName || "";
+
   const [currentView, setCurrentView] = useState(() => subTab || "directory");
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [selectedDept, setSelectedDept] = useState("All");
+  const [selectedDept, setSelectedDept] = useState(() => (isGlobalAdmin ? "All" : (userOwnDept || "MY_DEPT")));
   const [departmentList, setDepartmentList] = useState([]);
+  const [isDepartmentLocked, setIsDepartmentLocked] = useState(!isGlobalAdmin);
 
   // Data collections
   const [employees, setEmployees] = useState([]);
@@ -83,23 +90,29 @@ export default function DeptEmployeeModule({ subTab, onNavigate, onShowToast }) 
   const loadData = async (dept = selectedDept) => {
     try {
       setLoading(true);
-      const queryParams = dept && dept !== "All" ? { department: dept } : {};
+      const queryParams = dept && dept !== "All" && dept !== "MY_DEPT" ? { department: dept } : {};
 
       // Load employees and assignments
       const empRes = await fetchDepartmentHeadEndpoint("employees", queryParams);
       if (empRes?.success && empRes?.data) {
         setEmployees(empRes.data.employees || []);
         setAssignments(empRes.data.assignments || []);
+        if (typeof empRes.data.isDepartmentLocked === "boolean") {
+          setIsDepartmentLocked(empRes.data.isDepartmentLocked);
+        }
+        const resolvedDept = empRes.data.currentDepartment;
+        if (resolvedDept && resolvedDept !== "All Departments" && (!isGlobalAdmin || selectedDept === "MY_DEPT")) {
+          setSelectedDept(resolvedDept);
+        }
         if (Array.isArray(empRes.data.departments) && empRes.data.departments.length > 0) {
           const normalized = empRes.data.departments
             .map((d) => (typeof d === "object" && d !== null ? d.department : d))
             .filter(Boolean);
           setDepartmentList(normalized);
-          if (!empForm.department && normalized[0]) {
-            setEmpForm((prev) => ({ ...prev, department: normalized[0] }));
-          }
-          if (!assetForm.department && normalized[0]) {
-            setAssetForm((prev) => ({ ...prev, department: normalized[0] }));
+          const defaultDept = (resolvedDept && resolvedDept !== "All Departments") ? resolvedDept : normalized[0];
+          if (defaultDept) {
+            setEmpForm((prev) => ({ ...prev, department: prev.department || defaultDept }));
+            setAssetForm((prev) => ({ ...prev, department: prev.department || defaultDept }));
           }
         }
       }
@@ -363,26 +376,33 @@ export default function DeptEmployeeModule({ subTab, onNavigate, onShowToast }) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Department Filter Dropdown */}
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-2xl px-2.5 py-1.5 text-xs">
-              <BuildingOffice2Icon className="w-4 h-4 text-slate-500 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-500 shrink-0">Dept:</span>
-              <select
-                value={selectedDept}
-                onChange={handleDeptFilterChange}
-                className="bg-transparent font-bold text-slate-800 text-xs focus:outline-hidden cursor-pointer"
-              >
-                <option value="All">All Departments</option>
-                {departmentList.map((d) => {
-                  const name = typeof d === "object" && d !== null ? d.department : String(d);
-                  return (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            {/* Department Scope (Locked to logged-in HOD department unless Admin/HR) */}
+            {isDepartmentLocked || departmentList.length <= 1 ? (
+              <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-2xl px-3 py-1.5 text-xs font-bold text-blue-800">
+                <BuildingOffice2Icon className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>{selectedDept && selectedDept !== "All" && selectedDept !== "MY_DEPT" ? selectedDept : (departmentList[0] || userOwnDept || "My Department")}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-2xl px-2.5 py-1.5 text-xs">
+                <BuildingOffice2Icon className="w-4 h-4 text-slate-500 shrink-0" />
+                <span className="text-[11px] font-bold text-slate-500 shrink-0">Dept:</span>
+                <select
+                  value={selectedDept}
+                  onChange={handleDeptFilterChange}
+                  className="bg-transparent font-bold text-slate-800 text-xs focus:outline-hidden cursor-pointer"
+                >
+                  <option value="All">All Departments</option>
+                  {departmentList.map((d) => {
+                    const name = typeof d === "object" && d !== null ? d.department : String(d);
+                    return (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             {/* View-specific Action Buttons */}
             {currentView === "directory" && (
@@ -556,6 +576,15 @@ export default function DeptEmployeeModule({ subTab, onNavigate, onShowToast }) 
             </div>
             {selectedEmployee ? (
               <div className="space-y-4">
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEmployee(null)}
+                    className="text-xs font-bold text-slate-600 hover:text-blue-600 bg-slate-100 hover:bg-blue-50 px-3 py-1.5 rounded-xl cursor-pointer transition"
+                  >
+                    ← View Department-Wise Employees
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                   <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
                     <span className="text-slate-400 block font-semibold text-[10px] uppercase">Employee Code</span>
@@ -627,11 +656,69 @@ export default function DeptEmployeeModule({ subTab, onNavigate, onShowToast }) 
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="p-8 text-center text-slate-400">
-                Please select an employee from the Directory to view their dossier.
-              </div>
-            )}
+            ) : (() => {
+              const groupedByDept = filteredEmployees.reduce((acc, emp) => {
+                const dept = emp.department || "General";
+                if (!acc[dept]) acc[dept] = [];
+                acc[dept].push(emp);
+                return acc;
+              }, {});
+              const deptEntries = Object.entries(groupedByDept).sort(([a], [b]) => a.localeCompare(b));
+
+              return deptEntries.length === 0 ? (
+                <div className="p-8 text-center text-slate-400">
+                  No employees found for the selected department/filter.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 text-xs">
+                    <span className="font-bold text-slate-700">
+                      Department-Wise Employee Breakdown ({filteredEmployees.length} Staff across {deptEntries.length} {deptEntries.length === 1 ? "Department" : "Departments"})
+                    </span>
+                    <span className="text-[11px] text-slate-500">Click any employee to view full personnel dossier & assets</span>
+                  </div>
+
+                  {deptEntries.map(([deptName, members]) => (
+                    <div key={deptName} className="border border-slate-200 rounded-2xl overflow-hidden">
+                      <div className="bg-slate-50/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <BuildingOffice2Icon className="w-4 h-4 text-blue-600" />
+                          <span className="text-xs font-extrabold text-slate-900">{deptName}</span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">
+                          {members.length} {members.length === 1 ? "Employee" : "Employees"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 p-3">
+                        {members.map((emp) => (
+                          <button
+                            key={emp.id}
+                            type="button"
+                            onClick={() => setSelectedEmployee(emp)}
+                            className="text-left p-3 rounded-xl border border-slate-200/80 hover:border-blue-300 hover:bg-blue-50/40 transition cursor-pointer flex items-start justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 truncate">
+                                {emp.name || `${emp.first_name || ""} ${emp.last_name || ""}`.trim() || "Staff Member"}
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate">
+                                {emp.designation || "Associate"}
+                              </div>
+                              <div className="text-[10px] font-mono font-bold text-blue-600 mt-1">
+                                {emp.employee_code || `EMP-${String(emp.id).slice(0, 5)}`}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                              {emp.status || "Active"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         )}
 

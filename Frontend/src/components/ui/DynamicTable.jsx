@@ -39,8 +39,8 @@ const DynamicTable = ({
       return <ChevronUpIcon className="h-3.5 w-3.5 text-slate-400 opacity-60" />;
     }
     return sortDirection === 'asc' 
-      ? <ChevronUpIcon className="h-3.5 w-3.5 text-blue-600 font-bold" />
-      : <ChevronDownIcon className="h-3.5 w-3.5 text-blue-600 font-bold" />;
+      ? <ChevronUpIcon className="h-3.5 w-3.5 text-[#F26522] font-bold" />
+      : <ChevronDownIcon className="h-3.5 w-3.5 text-[#F26522] font-bold" />;
   };
 
   const renderCellValue = (row, column) => {
@@ -59,10 +59,10 @@ const DynamicTable = ({
   };
 
   return (
-    <div className={`bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden ${className}`}>
+    <div className={`bg-white border border-[#EDEDED] rounded-[10px] shadow-[0_1px_2px_rgba(17,24,39,0.03)] overflow-hidden ${className}`}>
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-100 text-left border-collapse">
-          <thead className="bg-slate-50/70 border-b border-slate-200/80">
+        <table className="min-w-full divide-y divide-[#EDEDED] text-left border-collapse">
+          <thead className="bg-[#F8F9FA] border-b border-[#EDEDED]">
             <tr>
               {selectable && (
                 <th className="w-10 px-4 py-3.5 text-center">
@@ -70,7 +70,7 @@ const DynamicTable = ({
                     type="checkbox"
                     checked={selectedRows.length === data.length && data.length > 0}
                     onChange={onSelectAll}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="rounded border-slate-300 text-[#F26522] focus:ring-[#F26522] cursor-pointer"
                   />
                 </th>
               )}
@@ -78,7 +78,7 @@ const DynamicTable = ({
                 <th
                   key={column.key}
                   onClick={() => handleSort(column)}
-                  className={`px-4 py-3.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider ${column.sortable !== false ? 'cursor-pointer hover:text-slate-900 transition-colors select-none' : ''}`}
+                  className={`px-4 py-3.5 text-[12px] font-semibold text-[#202C4B] tracking-wide ${column.sortable !== false ? 'cursor-pointer hover:text-[#F26522] transition-colors select-none' : ''}`}
                   style={{ width: column.width }}
                 >
                   <div className="flex items-center gap-1.5">

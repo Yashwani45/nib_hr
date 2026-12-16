@@ -339,6 +339,15 @@ const createTenant = asyncHandler(async (req, res) => {
     throw new ApiError(400, 'Branches per Company must be a valid number between 0 and 50.');
   }
 
+  // Parse selected organization attendance methods (QR, BIOMETRIC, FACE)
+  const VALID_ATTENDANCE_METHODS = ['QR', 'BIOMETRIC', 'FACE'];
+  let selectedAttendanceMethods = Array.isArray(req.body.attendanceMethods)
+    ? req.body.attendanceMethods.map(m => String(m).trim().toUpperCase()).filter(m => VALID_ATTENDANCE_METHODS.includes(m))
+    : [];
+  if (selectedAttendanceMethods.length === 0) {
+    selectedAttendanceMethods = ['QR'];
+  }
+
   // 1. Concurrency lock to prevent race conditions during database provisioning
   let lockAcquired = false;
   try {
@@ -486,14 +495,22 @@ const createTenant = asyncHandler(async (req, res) => {
         const adminRoleId = crypto.randomUUID();
         const managerRoleId = crypto.randomUUID();
         const employeeRoleId = crypto.randomUUID();
+        const hrRoleId = crypto.randomUUID();
+        const accountantRoleId = crypto.randomUUID();
+        const receptionistRoleId = crypto.randomUUID();
+        const deptHeadRoleId = crypto.randomUUID();
 
         await tenantSequelize.query(`
           INSERT IGNORE INTO roles (id, name, description, created_at, updated_at)
           VALUES 
             (?, 'Admin', 'System administrator with complete access rights.', NOW(), NOW()),
+            (?, 'HR', 'Human Resources manager with workforce & payroll permissions.', NOW(), NOW()),
+            (?, 'Accountant', 'Finance and accounting portal access.', NOW(), NOW()),
+            (?, 'Receptionist', 'Front desk, visitor & attendance portal access.', NOW(), NOW()),
+            (?, 'DepartmentHead', 'Department head with team approvals and analytics.', NOW(), NOW()),
             (?, 'Manager', 'Department manager with administrative privileges.', NOW(), NOW()),
             (?, 'Employee', 'Standard employee with employee portal rights.', NOW(), NOW())
-        `, { replacements: [adminRoleId, managerRoleId, employeeRoleId] });
+        `, { replacements: [adminRoleId, hrRoleId, accountantRoleId, receptionistRoleId, deptHeadRoleId, managerRoleId, employeeRoleId] });
 
         // Seed Branches: ONLY the requested number of branches!
         // If numBranches === 0, company operates with only headquarters and 0 branch records.
@@ -551,12 +568,7 @@ const createTenant = asyncHandler(async (req, res) => {
           DELETE FROM departments WHERE dept_code = 'ADMIN' OR dept_name = 'Administration' OR dept_code = 'DEPT-GEN' OR dept_name = 'General Administration'
         `).catch(() => {});
 
-        // Seed Default Designation
-        const defaultDesignationId = crypto.randomUUID();
-        await tenantSequelize.query(`
-          INSERT IGNORE INTO designations (id, desig_code, desig_name, status, created_at, updated_at)
-          VALUES (?, 'CEO', 'Chief Executive Officer', 'Active', NOW(), NOW())
-        `, { replacements: [defaultDesignationId] });
+        // Do not auto-seed default designations; Admin creates Designation Master records as needed
 
         // Seed Default Shift
         await tenantSequelize.query(`
@@ -619,6 +631,42 @@ const createTenant = asyncHandler(async (req, res) => {
           INSERT IGNORE INTO employees (id, employee_name, email, user_id, department, designation, branch_id, branchName, created_at, updated_at)
           VALUES (?, ?, ?, ?, 'Administration', ?, ?, ?, NOW(), NOW())
         `, { replacements: [newEmployeeId, ownerFullName, currAdminEmail, newAdminUserId, adminDesignation || 'Managing Director', firstBranchId, firstBranchName] }).catch(() => {});
+
+        // Seed Organization Attendance Configuration & Selected Methods (QR / BIOMETRIC / FACE)
+        const attendanceConfigId = crypto.randomUUID();
+        const methodSettingsMap = {
+          QR: { rotationSeconds: 60, requireDynamic: true, kioskScreenUrl: '/kiosk-attendance' },
+          BIOMETRIC: { devices: [], syncMode: 'SDK_BRIDGE', autoSyncIntervalMinutes: 5 },
+          FACE: { provider: 'local-vision', minConfidenceScore: 0.85, livenessRequired: true, maxAttempts: 3 },
+          GEO: { locations: [], blockMockGps: true },
+          MANUAL: {}
+        };
+        const allMethodTypes = ['QR', 'BIOMETRIC', 'FACE', 'GEO', 'MANUAL'];
+
+        for (const targetConn of [tenantSequelize, masterSequelize]) {
+          await targetConn.query('ALTER TABLE org_attendance_methods MODIFY COLUMN method_type VARCHAR(50) NOT NULL').catch(() => {});
+          if (targetConn === tenantSequelize) {
+            await targetConn.query('DELETE FROM org_attendance_methods').catch(() => {});
+            await targetConn.query('DELETE FROM org_attendance_configs').catch(() => {});
+          }
+          await targetConn.query(
+            `INSERT INTO org_attendance_configs (id, company_id, company_code, company_name, is_active)
+             VALUES (?, ?, ?, ?, 1)
+             ON DUPLICATE KEY UPDATE company_code = VALUES(company_code), company_name = VALUES(company_name), is_active = 1`,
+            { replacements: [attendanceConfigId, tenantDbName, tenantDbName, currCompanyName] }
+          ).catch(() => {});
+
+          for (const mType of allMethodTypes) {
+            const isEnabled = selectedAttendanceMethods.includes(mType) ? 1 : 0;
+            const mSettings = JSON.stringify(methodSettingsMap[mType] || {});
+            await targetConn.query(
+              `INSERT INTO org_attendance_methods (id, config_id, method_type, is_enabled, settings)
+               VALUES (?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE is_enabled = VALUES(is_enabled), settings = VALUES(settings)`,
+              { replacements: [crypto.randomUUID(), attendanceConfigId, mType, isEnabled, mSettings] }
+            ).catch(() => {});
+          }
+        }
       });
 
     } catch (provisionErr) {
@@ -686,6 +734,7 @@ const createTenant = asyncHandler(async (req, res) => {
         database: tenantDbName,
         adminEmail: currAdminEmail,
         branchesCount: numBranches,
+        attendanceMethods: selectedAttendanceMethods,
         status: status || 'Active'
       });
 

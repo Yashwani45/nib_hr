@@ -55,8 +55,7 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
     if (roleName === "accountant" || roleName === "finance") return <Navigate to="/accountant/dashboard" replace />;
     if (roleName === "receptionist") return <Navigate to="/receptionist/dashboard" replace />;
     if (roleName === "departmenthr") {
-      const targetTab = user?.departmentName ? encodeURIComponent(user.departmentName) : "Department%20Dashboard";
-      return <Navigate to={`/hr-hub?category=DEPARTMENT&tab=${targetTab}`} replace />;
+      return <Navigate to="/department-head/dashboard" replace />;
     }
     return <Navigate to="/employee/dashboard" replace />;
   }
@@ -93,7 +92,7 @@ const AppRoutes = () => {
               
               {/* Secure role-restricted dashboard paths */}
               <Route path="super-admin/dashboard" element={
-                <ProtectedRoute allowedRoles={["SuperAdmin", "Admin"]}>
+                <ProtectedRoute allowedRoles={["SuperAdmin"]}>
                   <SuperAdminDashboard />
                 </ProtectedRoute>
               } />
@@ -102,29 +101,29 @@ const AppRoutes = () => {
               <Route path="superadmin/dashboard" element={<Navigate to="/super-admin/dashboard" replace />} />
 
               <Route path="admin/dashboard" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "Manager", "DepartmentHR"]}>
+                <ProtectedRoute allowedRoles={["Admin"]}>
                   <AdminDashboard />
                 </ProtectedRoute>
               } />
               <Route path="admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="manager/dashboard" element={
-                <ProtectedRoute allowedRoles={["Manager", "DepartmentHead", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["Manager", "DepartmentHead", "DepartmentHR"]}>
                   <DepartmentHeadDashboard />
                 </ProtectedRoute>
               } />
               <Route path="department-head" element={<Navigate to="/department-head/dashboard" replace />} />
               <Route path="department-head/dashboard" element={
-                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "DepartmentHR"]}>
                   <DepartmentHeadDashboard />
                 </ProtectedRoute>
               } />
               <Route path="department-head/*" element={
-                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["DepartmentHead", "Manager", "DepartmentHR"]}>
                   <DepartmentHeadDashboard />
                 </ProtectedRoute>
               } />
               <Route path="employee/dashboard" element={
-                <ProtectedRoute allowedRoles={["Employee", "Admin", "SuperAdmin", "DepartmentHR"]}>
+                <ProtectedRoute allowedRoles={["Employee"]}>
                   <EmployeeDashboard />
                 </ProtectedRoute>
               } />
@@ -132,12 +131,12 @@ const AppRoutes = () => {
               {/* Functional HR Dashboard Routes */}
               <Route path="hr" element={<Navigate to="/hr/dashboard" replace />} />
               <Route path="hr/dashboard" element={
-                <ProtectedRoute allowedRoles={["HR", "HRAdmin", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["HR", "HRAdmin"]}>
                   <HrDashboard />
                 </ProtectedRoute>
               } />
               <Route path="hr/*" element={
-                <ProtectedRoute allowedRoles={["HR", "HRAdmin", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["HR", "HRAdmin"]}>
                   <HrDashboard />
                 </ProtectedRoute>
               } />
@@ -145,12 +144,12 @@ const AppRoutes = () => {
               {/* Functional Accountant Dashboard Routes */}
               <Route path="accountant" element={<Navigate to="/accountant/dashboard" replace />} />
               <Route path="accountant/dashboard" element={
-                <ProtectedRoute allowedRoles={["Accountant", "Finance", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["Accountant", "Finance"]}>
                   <AccountantDashboard />
                 </ProtectedRoute>
               } />
               <Route path="accountant/*" element={
-                <ProtectedRoute allowedRoles={["Accountant", "Finance", "Admin", "SuperAdmin"]}>
+                <ProtectedRoute allowedRoles={["Accountant", "Finance"]}>
                   <AccountantDashboard />
                 </ProtectedRoute>
               } />
@@ -158,66 +157,66 @@ const AppRoutes = () => {
               {/* Functional Receptionist Dashboard Routes */}
               <Route path="receptionist" element={<Navigate to="/receptionist/dashboard" replace />} />
               <Route path="receptionist/dashboard" element={
-                <ProtectedRoute allowedRoles={["Receptionist", "Admin", "SuperAdmin", "HR", "HRAdmin"]}>
+                <ProtectedRoute allowedRoles={["Receptionist"]}>
                   <ReceptionistDashboard />
                 </ProtectedRoute>
               } />
               <Route path="receptionist/*" element={
-                <ProtectedRoute allowedRoles={["Receptionist", "Admin", "SuperAdmin", "HR", "HRAdmin"]}>
+                <ProtectedRoute allowedRoles={["Receptionist"]}>
                   <ReceptionistDashboard />
                 </ProtectedRoute>
               } />
               
               {/* HR modules access restricted to Admin, Super Admin, or Department HR */}
               <Route path="hr-hub" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <HrConsolidationHub />
                 </ProtectedRoute>
               } />
               <Route path="payroll" element={<Navigate to="/payroll/dashboard" replace />} />
               <Route path="payroll/dashboard" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="dashboard" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/salary-structure" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="salary-structure" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/process" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="process" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/payslips" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="payslips" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/loan-advance" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="loan-advance" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/esi" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="esi" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/pt" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="pt" />
                 </ProtectedRoute>
               } />
               <Route path="payroll/reports" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <PayrollPage subpage="reports" />
                 </ProtectedRoute>
               } />
 
               <Route path="admin/consolidation" element={
-                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "DepartmentHR", "Manager"]}>
+                <ProtectedRoute allowedRoles={["Admin", "SuperAdmin", "HR", "HRAdmin", "DepartmentHR"]}>
                   <HrConsolidationHub />
                 </ProtectedRoute>
               } />

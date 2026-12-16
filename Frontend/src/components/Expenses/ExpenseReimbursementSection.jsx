@@ -30,12 +30,14 @@ import {
   TagIcon,
   GlobeAltIcon,
   UserIcon,
-  CheckIcon
+  CheckIcon,
+  TrashIcon,
+  PencilSquareIcon
 } from "@heroicons/react/24/outline";
 import { apiFetch, uploadEmployeeFile } from "../../services/hrApi";
 import { useAuth } from "../../auth/AuthProvider";
 
-export const resolveFileUrl = (url) => {
+const resolveFileUrl = (url) => {
   if (!url) return "";
   if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("blob:") || url.startsWith("data:")) return url;
   const base = import.meta.env.VITE_API_BASE || "http://localhost:5000";
@@ -44,15 +46,19 @@ export const resolveFileUrl = (url) => {
 
 const CATEGORIES = [
   "Travel",
+  "Local Conveyance & Cab",
+  "Flight / Train / Bus",
   "Food & Meals",
-  "Accommodation",
-  "Fuel",
+  "Client Entertainment",
+  "Accommodation / Hotel",
+  "Fuel & Mileage",
+  "Mobile & Internet",
+  "Medical & Wellness",
   "Office Supplies",
-  "Communication",
   "Hardware & Peripherals",
-  "Software & Tools",
+  "Software & Subscriptions",
   "Training & Certification",
-  "Medical & Health",
+  "Relocation & Moving",
   "Miscellaneous"
 ];
 
@@ -77,7 +83,7 @@ const PAYMENT_METHODS = [
   "Cash"
 ];
 
-export const normalizeCategory = (category) => {
+const normalizeCategory = (category) => {
   const s = String(category || "").trim().toLowerCase();
   if (s.includes("travel") || s.includes("flight") || s.includes("cab") || s.includes("transport")) return "Travel";
   if (s.includes("food") || s.includes("meal") || s.includes("din") || s.includes("lunch") || s.includes("restaurant")) return "Food & Meals";
@@ -86,7 +92,7 @@ export const normalizeCategory = (category) => {
   if (s.includes("suppl") || s.includes("stationery") || s.includes("office")) return "Office Supplies";
   if (s.includes("communicat") || s.includes("internet") || s.includes("phone") || s.includes("mobile") || s.includes("broadband")) return "Communication";
   if (s.includes("hardw") || s.includes("peripher") || s.includes("device") || s.includes("router")) return "Hardware & Peripherals";
-  if (s.includes("softw") || s.includes("tool") || s.includes("license")) return "Software & Tools";
+  if (s.includes("softw") || s.includes("tool") || s.includes("license") || s.includes("cloud") || s.includes("tech") || s.includes("subscript")) return "Software & Tools";
   if (s.includes("train") || s.includes("certif") || s.includes("course") || s.includes("learn")) return "Training & Certification";
   if (s.includes("medic") || s.includes("health")) return "Medical & Health";
   return category || "Miscellaneous";
@@ -215,14 +221,16 @@ const ExpenseReimbursementSection = ({
   ).toLowerCase().trim();
 
   const isAdminOrHr = ["superadmin", "admin", "hr", "hradmin"].includes(userRoleStr);
-  const isDeptHead = userRoleStr.includes("head") || userRoleStr.includes("manager") || userRoleStr.includes("lead");
+  const isCompanyWideRole = ["superadmin", "admin", "hr", "hradmin", "accountant", "finance"].includes(userRoleStr);
+  const isDeptHead = userRoleStr.includes("head") || userRoleStr.includes("manager") || userRoleStr.includes("lead") || userRoleStr === "departmenthr";
+  const isDepartmentScopedUser = isDeptHead && !isCompanyWideRole;
   const isPrivileged = canManageEmployees || isAdminOrHr || isDeptHead || dashboardViewMode === "workforce";
 
-  const effectiveEmpId = employeeProfile?.employeeCode || employeeProfile?.emp_code || employeeProfile?.id || effectiveUser?.employeeCode || effectiveUser?.employee?.employeeCode || effectiveUser?.id || "EMP-001";
+  const effectiveEmpId = employeeProfile?.employeeCode || employeeProfile?.emp_code || employeeProfile?.id || effectiveUser?.employeeCode || effectiveUser?.employee?.employeeCode || effectiveUser?.id || "";
   const effectiveEmpName = employeeProfile?.firstName 
     ? `${employeeProfile.firstName} ${employeeProfile.lastName || ''}`.trim() 
-    : (employeeProfile?.employeeName || effectiveUser?.name || effectiveUser?.employeeName || "User");
-  const effectiveDept = employeeProfile?.department || effectiveUser?.departmentName || effectiveUser?.department || "Information Technology";
+    : (employeeProfile?.employeeName || effectiveUser?.name || effectiveUser?.employeeName || "");
+  const effectiveDept = employeeProfile?.department || effectiveUser?.departmentName || effectiveUser?.department || "";
 
   // Scope: Privileged users default to "overall", regular employees default to "my"
   const [viewScope, setViewScope] = useState(() => {
@@ -231,14 +239,17 @@ const ExpenseReimbursementSection = ({
   });
 
   const isPersonalScope = !isPrivileged ? true : viewScope === "my";
+  const canSelectDepartment = isCompanyWideRole && !isPersonalScope && dashboardViewMode !== "personal";
 
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [employeesList, setEmployeesList] = useState([]);
 
   // Modals state
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
+  const [editingClaimId, setEditingClaimId] = useState(null);
   const [selectedExpense, setSelectedExpense] = useState(null);
   const [rejectModalClaim, setRejectModalClaim] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
@@ -256,9 +267,10 @@ const ExpenseReimbursementSection = ({
   const [toDate, setToDate] = useState(`${currentYear}-12-31`);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [deptFilter, setDeptFilter] = useState(selectedDeptFilter || "All Departments");
+  const [deptFilter, setDeptFilter] = useState(() => (
+    isDepartmentScopedUser ? effectiveDept : (selectedDeptFilter || "All Departments")
+  ));
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeFiltersApplied, setActiveFiltersApplied] = useState(false);
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
@@ -297,10 +309,31 @@ const ExpenseReimbursementSection = ({
     }
   }, [isPrivileged]);
 
+  // Lock department filter for department-scoped users (Dept Head / Dept HR / Personal)
+  useEffect(() => {
+    if (isDepartmentScopedUser && effectiveDept) {
+      setDeptFilter(effectiveDept);
+    }
+  }, [isDepartmentScopedUser, effectiveDept]);
+
+  // Sync default submission profile when employeeProfile resolves asynchronously
+  useEffect(() => {
+    if (!isSubmitOpen) {
+      setFormState((prev) => ({
+        ...prev,
+        employee_id: effectiveEmpId,
+        employee_name: effectiveEmpName,
+        department: effectiveDept,
+        department_project: `${effectiveDept} - Operations`
+      }));
+    }
+  }, [effectiveEmpId, effectiveEmpName, effectiveDept, isSubmitOpen]);
+
   // Load claims directly from database
   const fetchExpenses = async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     else setRefreshing(true);
+    setLoadError("");
 
     try {
       const endpoint = isPersonalScope
@@ -310,24 +343,24 @@ const ExpenseReimbursementSection = ({
       const res = await apiFetch(endpoint);
       const backendData = Array.isArray(res) ? res : res?.data;
       if (Array.isArray(backendData)) {
-        let mappedBackend = backendData.map((exp, idx) => ({
+        let mappedBackend = backendData.filter(exp => !exp?.is_demo).map((exp, idx) => ({
           id: exp.id || `EXP-${idx + 1}`,
-          claim_number: exp.claim_number || exp.claim_id || exp.claimNumber || `EXP-2026-${String(idx + 1).padStart(4, "0")}`,
-          expense_name: exp.expense_name || exp.expense_title || exp.title || exp.description || "Expense Claim",
+          claim_number: exp.claim_number || exp.claim_id || exp.claimNumber || "",
+          expense_name: exp.expense_name || exp.expense_title || exp.title || exp.description || "",
           category: normalizeCategory(exp.category),
           amount: Number(exp.amount ?? exp.total_amount ?? 0),
-          expense_date: exp.expense_date || exp.date || exp.claim_date || new Date().toISOString().split("T")[0],
+          expense_date: exp.expense_date || exp.date || exp.claim_date || "",
           submitted_date: exp.submitted_date || exp.created_at || exp.expense_date,
           employee_id: exp.employee_id || exp.employeeId || "",
-          employee_name: exp.employee_name || exp.employeeName || "",
+          employee_name: exp.employee_name || exp.emp_name || exp.employeeName || "",
           department: exp.department || "",
-          project: exp.project || exp.department || "Corporate Project",
-          payment_method: exp.payment_method || "Corporate Card",
-          approval_status: exp.approval_status || exp.status || "Pending",
-          reimbursement_status: exp.reimbursement_status || "Pending",
+          project: exp.project || exp.department || "",
+          payment_method: exp.payment_method || "",
+          approval_status: exp.approval_status || exp.status || "",
+          reimbursement_status: exp.reimbursement_status || "",
           receipt_url: exp.receipt_url || "",
           description: exp.description || exp.expense_name || "",
-          approver: exp.approver || "Department Manager / Accounts",
+          approver: exp.approver || "",
           remarks: exp.remarks || "",
           payment_date: exp.payment_date || null,
           payment_reference: exp.payment_reference || null
@@ -335,8 +368,18 @@ const ExpenseReimbursementSection = ({
 
         // Personal Scope Frontend Guard:
         if (isPersonalScope) {
-          const myEmpId = String(effectiveEmpId || "").toLowerCase().trim();
-          const myUserId = String(effectiveUser?.id || "").toLowerCase().trim();
+          const validIds = new Set(
+            [
+              effectiveEmpId,
+              employeeProfile?.id,
+              employeeProfile?.employeeCode,
+              employeeProfile?.emp_code,
+              effectiveUser?.id,
+              effectiveUser?.employeeCode
+            ]
+              .map((v) => String(v || "").toLowerCase().trim())
+              .filter(Boolean)
+          );
           const myName = String(effectiveEmpName || "").toLowerCase().trim();
 
           mappedBackend = mappedBackend.filter((claim) => {
@@ -344,19 +387,19 @@ const ExpenseReimbursementSection = ({
             const claimEmpName = String(claim.employee_name || "").toLowerCase().trim();
 
             return (
-              (claimEmpId && (claimEmpId === myEmpId || claimEmpId === myUserId)) ||
-              (claimEmpName && (claimEmpName === myName || (myName.includes(claimEmpName) && claimEmpName.length > 2)))
+              (claimEmpId && validIds.has(claimEmpId)) ||
+              (claimEmpName && myName && claimEmpName === myName)
             );
           });
         }
 
         setExpenses(mappedBackend);
       } else {
-        setExpenses([]);
+        throw new Error("The expense claims response was not a list.");
       }
     } catch (err) {
       console.warn("Expense fetch error:", err.message);
-      setExpenses([]);
+      setLoadError(err?.message || "Unable to load expense claims.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -365,7 +408,27 @@ const ExpenseReimbursementSection = ({
 
   useEffect(() => {
     fetchExpenses();
-  }, [viewScope, deptFilter]);
+  }, [viewScope, deptFilter, effectiveEmpId, employeeProfile?.id, isPersonalScope]);
+
+  // Action: Withdraw / Delete Pending Claim
+  const handleDeleteClaim = async (claim) => {
+    if (!claim?.id) return;
+    if (!window.confirm(`Withdraw expense claim "${claim.expense_name}" (${claim.claim_number})?`)) {
+      return;
+    }
+    try {
+      await apiFetch(`/api/table/expense_claims/${claim.id}`, {
+        method: "DELETE"
+      });
+      if (selectedExpense && selectedExpense.id === claim.id) {
+        setSelectedExpense(null);
+      }
+      await fetchExpenses(true);
+    } catch (err) {
+      console.error("Delete claim error:", err);
+      alert(err?.message || "Failed to delete claim.");
+    }
+  };
 
   // Action: Quick Approve
   const handleApproveClaim = async (claimId) => {
@@ -526,7 +589,7 @@ const ExpenseReimbursementSection = ({
     return { total, list };
   }, [expenses]);
 
-  // Filtered Claims
+  // Filtered Claims (instant live filtering across Search, Status, Category, and Workforce Date/Dept)
   const filteredExpenses = useMemo(() => {
     return expenses.filter((item) => {
       const itemDate = String(item.expense_date || item.date || item.claim_date || item.created_at || "").split("T")[0];
@@ -544,36 +607,40 @@ const ExpenseReimbursementSection = ({
         }
       }
 
-      // Department filter
-      if (deptFilter !== "All Departments") {
+      // Department filter (workforce or department-scoped roles)
+      if (!isPersonalScope && (isDepartmentScopedUser || deptFilter !== "All Departments")) {
+        const targetDeptRaw = isDepartmentScopedUser ? effectiveDept : deptFilter;
         const itemDept = String(item.department || item.project || "").toLowerCase();
-        const target = deptFilter.toLowerCase();
-        if (!itemDept.includes(target) && !target.includes(itemDept)) {
+        const target = String(targetDeptRaw || "").toLowerCase();
+        if (target && (!itemDept || (!itemDept.includes(target) && !target.includes(itemDept)))) {
           return false;
         }
       }
 
-      // Active filters applied
-      if (activeFiltersApplied) {
-        if (fromDate && itemDate && itemDate < fromDate) return false;
-        if (toDate && itemDate && itemDate > toDate) return false;
+      // Date range filter
+      if (fromDate && itemDate && itemDate < fromDate) return false;
+      if (toDate && itemDate && itemDate > toDate) return false;
 
-        if (statusFilter !== "ALL") {
-          const appMatch = String(item.approval_status || item.status || "").toLowerCase() === statusFilter.toLowerCase();
-          const reimbMatch = String(item.reimbursement_status || "").toLowerCase() === statusFilter.toLowerCase();
-          if (!appMatch && !reimbMatch) return false;
-        }
+      if (statusFilter !== "ALL") {
+        const appMatch = String(item.approval_status || item.status || "").toLowerCase() === statusFilter.toLowerCase();
+        const reimbMatch = String(item.reimbursement_status || "").toLowerCase() === statusFilter.toLowerCase();
+        if (!appMatch && !reimbMatch) return false;
+      }
 
-        if (categoryFilter !== "ALL") {
-          const cat = normalizeCategory(item.category).toLowerCase();
-          const targetCat = categoryFilter.toLowerCase();
-          if (cat !== targetCat && !cat.includes(targetCat)) return false;
-        }
+      if (categoryFilter !== "ALL") {
+        const cat = normalizeCategory(item.category).toLowerCase();
+        const targetCat = categoryFilter.toLowerCase();
+        if (cat !== targetCat && !cat.includes(targetCat)) return false;
       }
 
       return true;
     });
-  }, [expenses, fromDate, toDate, statusFilter, categoryFilter, deptFilter, searchQuery, activeFiltersApplied]);
+  }, [expenses, fromDate, toDate, statusFilter, categoryFilter, deptFilter, searchQuery, isPersonalScope]);
+
+  // Reset pagination whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, categoryFilter, deptFilter, fromDate, toDate, viewScope]);
 
   // Paginated Expenses
   const paginatedExpenses = useMemo(() => {
@@ -583,21 +650,56 @@ const ExpenseReimbursementSection = ({
 
   const totalPages = Math.ceil(filteredExpenses.length / pageSize) || 1;
 
-  // Filter Actions
-  const handleApplyFilters = () => {
-    setActiveFiltersApplied(true);
-    setCurrentPage(1);
-  };
-
   const handleResetFilters = () => {
     setFromDate(`${currentYear}-01-01`);
     setToDate(`${currentYear}-12-31`);
     setStatusFilter("ALL");
     setCategoryFilter("ALL");
-    setDeptFilter("All Departments");
+    setDeptFilter(isDepartmentScopedUser ? effectiveDept : "All Departments");
     setSearchQuery("");
-    setActiveFiltersApplied(false);
     setCurrentPage(1);
+  };
+
+  const handleOpenCreateModal = () => {
+    setEditingClaimId(null);
+    setFormError("");
+    setFormState({
+      employee_id: effectiveEmpId,
+      employee_name: effectiveEmpName,
+      department: effectiveDept,
+      expense_name: "",
+      category: "Travel",
+      amount: "",
+      expense_date: new Date().toISOString().split("T")[0],
+      department_project: `${effectiveDept} - Operations`,
+      payment_method: "Corporate Card",
+      description: "",
+      receipt_file: null,
+      receipt_url: ""
+    });
+    setIsSubmitOpen(true);
+  };
+
+  const handleOpenEditModal = (claim) => {
+    if (!claim) return;
+    setEditingClaimId(claim.id);
+    setFormError("");
+    setFormState({
+      employee_id: claim.employee_id || effectiveEmpId,
+      employee_name: claim.employee_name || effectiveEmpName,
+      department: claim.department || effectiveDept,
+      expense_name: claim.expense_name || "",
+      category: normalizeCategory(claim.category) || "Travel",
+      amount: String(claim.amount ?? ""),
+      expense_date: String(claim.expense_date || "").split("T")[0] || new Date().toISOString().split("T")[0],
+      department_project: claim.project || claim.department || `${effectiveDept} - Operations`,
+      payment_method: claim.payment_method || "Corporate Card",
+      description: claim.description || "",
+      receipt_file: null,
+      receipt_url: claim.receipt_url || ""
+    });
+    setSelectedExpense(null);
+    setIsSubmitOpen(true);
   };
 
   // CSV Report Downloader
@@ -634,7 +736,8 @@ const ExpenseReimbursementSection = ({
       `"${(exp.remarks || "").replace(/"/g, '""')}"`
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const csvRows = [headers.join(","), ...rows.map((e) => e.join(","))];
+    const csvContent = "data:text/csv;charset=utf-8," + csvRows.join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
@@ -694,29 +797,35 @@ const ExpenseReimbursementSection = ({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("folder", "expense-receipts");
+      formData.append("documentType", "Expense Receipt");
+      formData.append("companyName", employeeProfile?.company || effectiveUser?.companyName || "");
+      formData.append("department", formState.department || effectiveDept || "General");
+      formData.append("employeeId", formState.employee_id || effectiveEmpId || "EMP");
+      formData.append("employeeName", formState.employee_name || effectiveEmpName || "Employee");
 
       const uploadRes = await uploadEmployeeFile(formData);
-      const uploadedUrl = uploadRes?.url || uploadRes?.file_url || uploadRes?.data?.file_url || "";
+      const uploadedUrl = typeof uploadRes === "string"
+        ? uploadRes
+        : (uploadRes?.url || uploadRes?.file_url || uploadRes?.data?.file_url || uploadRes?.data || "");
+
+      if (!uploadedUrl) {
+        throw new Error("Upload did not return a valid file path.");
+      }
 
       setFormState((prev) => ({
         ...prev,
         receipt_file: file,
-        receipt_url: uploadedUrl || URL.createObjectURL(file)
+        receipt_url: uploadedUrl
       }));
     } catch (uploadErr) {
-      const tempUrl = URL.createObjectURL(file);
-      setFormState((prev) => ({
-        ...prev,
-        receipt_file: file,
-        receipt_url: tempUrl
-      }));
+      console.error("Receipt upload failed:", uploadErr);
+      setFormError(uploadErr?.message || "Failed to upload receipt. Please try again.");
     } finally {
       setUploadProgress(false);
     }
   };
 
-  // Submit New Expense Claim
+  // Submit New or Update Pending Expense Claim
   const handleSubmitExpense = async (e) => {
     e.preventDefault();
 
@@ -739,45 +848,68 @@ const ExpenseReimbursementSection = ({
     setFormSubmitting(true);
     setFormError("");
 
-    const randomSuffix = String(Math.floor(1000 + Math.random() * 9000));
-    const newClaimNumber = `EXP-2026-${randomSuffix}`;
-
-    const newRecord = {
-      claim_number: newClaimNumber,
-      claim_id: newClaimNumber,
-      expense_name: formState.expense_name.trim(),
-      expense_title: formState.expense_name.trim(),
-      category: formState.category,
-      amount: amt,
-      expense_date: formState.expense_date,
-      date: formState.expense_date,
-      submitted_date: new Date().toISOString(),
-      created_at: new Date().toISOString(),
-      employee_id: formState.employee_id || effectiveEmpId,
-      employee_name: formState.employee_name || effectiveEmpName,
-      department: formState.department || effectiveDept,
-      project: formState.department_project.trim(),
-      payment_method: formState.payment_method,
-      approval_status: "Pending",
-      reimbursement_status: "Pending",
-      receipt_url: formState.receipt_url || "",
-      description: formState.description.trim() || formState.expense_name.trim(),
-      remarks: "Claim submitted for manager and finance review.",
-      approver: "Department Manager / Accounts",
-      payment_date: null,
-      payment_reference: null
-    };
+    const mysqlNow = new Date().toISOString().slice(0, 19).replace("T", " ");
+    const targetEmpName = formState.employee_name || effectiveEmpName;
+    const targetDept = formState.department || effectiveDept;
+    const cleanReceiptUrl = formState.receipt_url && !formState.receipt_url.startsWith("blob:")
+      ? formState.receipt_url
+      : "";
 
     try {
-      await apiFetch("/api/table/expense_claims", {
-        method: "POST",
-        body: JSON.stringify(newRecord)
-      });
+      if (editingClaimId) {
+        await apiFetch(`/api/table/expense_claims/${editingClaimId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            expense_name: formState.expense_name.trim(),
+            category: formState.category,
+            amount: amt,
+            expense_date: formState.expense_date,
+            claim_date: formState.expense_date,
+            project: formState.department_project.trim() || targetDept,
+            payment_method: formState.payment_method,
+            receipt_url: cleanReceiptUrl,
+            description: formState.description.trim() || formState.expense_name.trim()
+          })
+        });
+      } else {
+        const randomSuffix = String(Math.floor(1000 + Math.random() * 9000));
+        const newClaimNumber = `EXP-${new Date().getFullYear()}-${randomSuffix}`;
+        const newRecord = {
+          claim_number: newClaimNumber,
+          claim_id: newClaimNumber,
+          expense_name: formState.expense_name.trim(),
+          category: formState.category,
+          amount: amt,
+          expense_date: formState.expense_date,
+          claim_date: formState.expense_date,
+          submitted_date: mysqlNow,
+          employee_id: formState.employee_id || effectiveEmpId,
+          employee_name: targetEmpName,
+          emp_name: targetEmpName,
+          department: targetDept,
+          branch: employeeProfile?.branch || effectiveUser?.branch || null,
+          branch_id: employeeProfile?.branch_id || effectiveUser?.branch_id || null,
+          project: formState.department_project.trim() || targetDept,
+          payment_method: formState.payment_method,
+          status: "Pending",
+          approval_status: "Pending",
+          reimbursement_status: "Pending",
+          receipt_url: cleanReceiptUrl,
+          description: formState.description.trim() || formState.expense_name.trim(),
+          remarks: "Claim submitted for manager and finance review.",
+          approver: "Department Manager / Accounts",
+          payment_date: null,
+          payment_reference: null
+        };
+
+        await apiFetch("/api/table/expense_claims", {
+          method: "POST",
+          body: JSON.stringify(newRecord)
+        });
+      }
+
       await fetchExpenses(true);
-    } catch (err) {
-      console.warn("Backend save failed, keeping in local view:", err);
-      setExpenses((prev) => [newRecord, ...prev]);
-    } finally {
+      setEditingClaimId(null);
       setFormState({
         employee_id: effectiveEmpId,
         employee_name: effectiveEmpName,
@@ -786,32 +918,36 @@ const ExpenseReimbursementSection = ({
         category: "Travel",
         amount: "",
         expense_date: new Date().toISOString().split("T")[0],
-        department_project: `${effectiveDept} - Client Delivery`,
+        department_project: `${effectiveDept} - Operations`,
         payment_method: "Corporate Card",
         description: "",
         receipt_file: null,
         receipt_url: ""
       });
-      setFormSubmitting(false);
       setIsSubmitOpen(false);
+    } catch (err) {
+      console.error("Failed to save expense claim:", err);
+      setFormError(err?.message || "Failed to save expense claim to database. Please try again.");
+    } finally {
+      setFormSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn pb-12 font-sans">
+    <div className="smarthr-page-layout space-y-4 animate-fadeIn pb-12 font-sans">
       {/* 0. VIEW SCOPE SWITCHER & HEADER TOOLBAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="smarthr-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-[5px] border border-[#EDEDED] shadow-xs">
         <div className="flex items-center gap-3">
           {isPrivileged ? (
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Scope:</span>
-              <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <div className="inline-flex p-1 bg-[#F8F9FA] rounded-[5px] border border-[#EDEDED]">
                 <button
                   type="button"
                   onClick={() => setViewScope("overall")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-[5px] text-xs font-bold transition cursor-pointer ${
                     viewScope === "overall"
-                      ? "bg-white text-blue-600 shadow-2xs font-black"
+                      ? "bg-[#F26522] text-white shadow-2xs font-black"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -820,9 +956,9 @@ const ExpenseReimbursementSection = ({
                 <button
                   type="button"
                   onClick={() => setViewScope("my")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-[5px] text-xs font-bold transition cursor-pointer ${
                     viewScope === "my"
-                      ? "bg-white text-blue-600 shadow-2xs font-black"
+                      ? "bg-[#F26522] text-white shadow-2xs font-black"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -843,7 +979,7 @@ const ExpenseReimbursementSection = ({
             type="button"
             onClick={() => fetchExpenses(false)}
             disabled={loading || refreshing}
-            className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition flex items-center justify-center cursor-pointer"
+            className="p-2 rounded-[5px] border border-[#EDEDED] text-slate-600 hover:bg-[#F8F9FA] transition flex items-center justify-center cursor-pointer"
             title="Refresh Claims"
           >
             <ArrowPathIcon className={`h-4 w-4 ${loading || refreshing ? "animate-spin text-blue-600" : ""}`} />
@@ -851,8 +987,8 @@ const ExpenseReimbursementSection = ({
 
           <button
             type="button"
-            onClick={() => setIsSubmitOpen(true)}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white rounded-xl text-xs font-extrabold transition shadow-xs shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer"
+            onClick={handleOpenCreateModal}
+            className="px-4 py-2 bg-[#F26522] hover:bg-[#E05615] text-white rounded-[5px] text-xs font-extrabold transition shadow-xs shadow-[#F26522]/25 flex items-center gap-1.5 cursor-pointer"
           >
             <PlusIcon className="h-4 w-4 stroke-[3]" />
             <span>Submit Claim</span>
@@ -861,12 +997,12 @@ const ExpenseReimbursementSection = ({
       </div>
 
       {/* 1. SUMMARY METRIC CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Card 1: Total Claimed */}
-        <div className="bg-[#f0f7ff] border border-blue-100 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all duration-300 group">
+        <div className="smarthr-kpi-card p-5 group">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-600">Total Claimed</span>
-            <div className="w-9 h-9 rounded-xl bg-blue-100/80 text-blue-600 flex items-center justify-center group-hover:scale-110 transition">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-9 h-9 group-hover:scale-110 transition">
               <DocumentTextIcon className="h-5 w-5 stroke-[2]" />
             </div>
           </div>
@@ -878,16 +1014,16 @@ const ExpenseReimbursementSection = ({
           <div className="mt-3 pt-2.5 border-t border-blue-100/60 flex items-center justify-between text-[11px] font-semibold text-blue-700">
             <span>{metrics.totalClaimedCount} Claims Recorded</span>
             <span className="flex items-center text-blue-500 font-bold">
-              {isPersonalScope ? "Personal" : "All Departments"}
+              {isPersonalScope ? "Personal" : (canSelectDepartment ? (deptFilter || "All Departments") : effectiveDept)}
             </span>
           </div>
         </div>
 
         {/* Card 2: Pending Approval */}
-        <div className="bg-[#fffbeb] border border-amber-100 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all duration-300 group">
+        <div className="smarthr-kpi-card p-5 group">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-600">Pending Approval</span>
-            <div className="w-9 h-9 rounded-xl bg-amber-100/80 text-amber-600 flex items-center justify-center group-hover:scale-110 transition">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-9 h-9 group-hover:scale-110 transition">
               <ClockIcon className="h-5 w-5 stroke-[2]" />
             </div>
           </div>
@@ -945,135 +1081,270 @@ const ExpenseReimbursementSection = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* LEFT COLUMN: Filters + Table (8 Cols) */}
         <div className="xl:col-span-8 space-y-6">
-          {/* ADVANCED FILTER CARD */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-            {/* Row 1: Search + Department */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Search Claims
-                </label>
-                <div className="relative">
-                  <MagnifyingGlassIcon className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by ID, title, employee, or category..."
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
-                  />
+          {/* FILTER CARD */}
+          {isPersonalScope ? (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Search Claims
+                  </label>
+                  <div className="relative">
+                    <MagnifyingGlassIcon className="h-4 w-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search by title, ID, or category..."
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
+                {canSelectDepartment && !isPersonalScope && !isRegularEmployee && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Department
+                  </label>
+                  <div className="relative">
+                    <BuildingOfficeIcon className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                    <select
+                      value={deptFilter}
+                      onChange={(e) => setDeptFilter(e.target.value)}
+                      style={{ colorScheme: "light" }}
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                    >
+                      {DEPARTMENTS.map((dept) => (
+                        <option key={dept} value={dept}>{dept}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Department
-                </label>
-                <div className="relative">
-                  <BuildingOfficeIcon className="h-4 w-4 text-slate-400 absolute left-3.5 top-3" />
-                  <select
-                    value={deptFilter}
-                    onChange={(e) => setDeptFilter(e.target.value)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
                     style={{ colorScheme: "light" }}
-                    className="w-full pl-10 pr-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                    className="w-full px-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3 py-2 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
                   >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept} className="text-slate-900 bg-white">
-                        {dept}
+                    <option value="ALL">All Status</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Reimbursed">Reimbursed</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3 py-2 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
-            </div>
 
-            {/* Row 2: Date Range + Status + Category */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  From Date
-                </label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                  style={{ colorScheme: "light" }}
-                  className="w-full pl-3.5 pr-2.5 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  To Date
-                </label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                  style={{ colorScheme: "light" }}
-                  className="w-full pl-3.5 pr-2.5 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Status
-                </label>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  style={{ colorScheme: "light" }}
-                  className="w-full px-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="py-2 px-4 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition shadow-2xs cursor-pointer"
                 >
-                  <option value="ALL">All Status</option>
-                  <option value="Approved">Approved</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Rejected">Rejected</option>
-                  <option value="Reimbursed">Reimbursed</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Category
-                </label>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  style={{ colorScheme: "light" }}
-                  className="w-full px-3 py-2.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentPage(1);
+                    fetchExpenses(true);
+                  }}
+                  disabled={loading || refreshing}
+                  className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition shadow-xs cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  <option value="ALL">All Categories</option>
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                  <FunnelIcon className="h-3.5 w-3.5" />
+                  Apply Filters
+                </button>
               </div>
             </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-xs space-y-2.5">
+              {/* Row 1: Search + (Department only for company-wide roles) */}
+              <div className={`grid grid-cols-1 ${canSelectDepartment ? "sm:grid-cols-2" : ""} gap-2.5`}>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Search Claims
+                  </label>
+                  <div className="relative">
+                    <MagnifyingGlassIcon className="h-4 w-4 text-slate-400 absolute left-3 top-2" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search by ID, title, employee, or category..."
+                      className="w-full pl-9 pr-3 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-semibold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                    />
+                  </div>
+                </div>
 
-            {/* Filter Action Buttons */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-4 py-2 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition shadow-2xs cursor-pointer"
-              >
-                Reset
-              </button>
-              <button
-                type="button"
-                onClick={handleApplyFilters}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer"
-              >
-                <FunnelIcon className="h-3.5 w-3.5" />
-                <span>Apply Filters</span>
-              </button>
+                {canSelectDepartment && !isPersonalScope && !isRegularEmployee && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                      Department
+                    </label>
+                    <div className="relative">
+                      <BuildingOfficeIcon className="h-4 w-4 text-slate-400 absolute left-3 top-2" />
+                      <select
+                        value={deptFilter}
+                        onChange={(e) => setDeptFilter(e.target.value)}
+                        style={{ colorScheme: "light" }}
+                        className="w-full pl-9 pr-3 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                      >
+                        {DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept} className="text-slate-900 bg-white">
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Row 2: Date Range + Status + Category */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    From Date
+                  </label>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full pl-3 pr-2 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    To Date
+                  </label>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full pl-3 pr-2 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                  >
+                    <option value="ALL">All Status</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Rejected">Rejected</option>
+                    <option value="Reimbursed">Reimbursed</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3 py-1.5 bg-slate-50/90 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition cursor-pointer"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Filter Action Buttons */}
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold transition shadow-2xs cursor-pointer"
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCurrentPage(1);
+                    fetchExpenses(true);
+                  }}
+                  disabled={loading || refreshing}
+                  className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold transition shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <FunnelIcon className="h-3.5 w-3.5" />
+                  Apply Filters
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* RECENT EXPENSE CLAIMS TABLE CARD */}
           <div id="expense-claims-table" className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
             {/* Table Header */}
             <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -1084,7 +1355,7 @@ const ExpenseReimbursementSection = ({
                 <p className="text-xs text-slate-400 font-medium">
                   {isPersonalScope 
                     ? `Showing ${filteredExpenses.length} claims submitted by ${effectiveEmpName}` 
-                    : `Showing ${filteredExpenses.length} claims across ${deptFilter || 'All Departments'}`}
+                    : `Showing ${filteredExpenses.length} claims across ${canSelectDepartment ? (deptFilter || 'All Departments') : effectiveDept}`}
                 </p>
               </div>
 
@@ -1100,6 +1371,12 @@ const ExpenseReimbursementSection = ({
                 </button>
               </div>
             </div>
+
+            {loadError && (
+              <div role="alert" className="mx-5 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                Could not load claims: {loadError}.
+              </div>
+            )}
 
             {/* Table Content */}
             <div className="overflow-x-auto">
@@ -1121,7 +1398,24 @@ const ExpenseReimbursementSection = ({
                   {paginatedExpenses.length === 0 ? (
                     <tr>
                       <td colSpan={!isPersonalScope ? 9 : 8} className="py-16 text-center text-slate-400">
-                        {expenses.length === 0 ? (
+                        {loading && expenses.length === 0 ? (
+                          <div className="flex items-center justify-center gap-2 text-slate-500">
+                            <ArrowPathIcon className="h-4 w-4 animate-spin text-blue-600" />
+                            <span className="font-semibold">Loading claims...</span>
+                          </div>
+                        ) : loadError && expenses.length === 0 ? (
+                          <div role="alert" className="flex flex-col items-center justify-center gap-2">
+                            <p className="font-bold text-rose-700">Could not load expense claims</p>
+                            <p className="text-xs text-slate-500">{loadError}</p>
+                            <button
+                              type="button"
+                              onClick={() => fetchExpenses(false)}
+                              className="mt-1 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        ) : expenses.length === 0 ? (
                           <div className="flex flex-col items-center justify-center space-y-3">
                             <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shadow-xs">
                               <DocumentTextIcon className="h-7 w-7 stroke-[1.8]" />
@@ -1136,7 +1430,7 @@ const ExpenseReimbursementSection = ({
                             </div>
                             <button
                               type="button"
-                              onClick={() => setIsSubmitOpen(true)}
+                              onClick={handleOpenCreateModal}
                               className="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-wider transition shadow-xs cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <PlusIcon className="h-4 w-4 stroke-[3]" />
@@ -1275,7 +1569,7 @@ const ExpenseReimbursementSection = ({
                               )}
 
                               {/* Quick Settle / Reimburse for Privileged Users */}
-                              {isPrivileged && isApproved && !isReimbursed && (
+                              {isPrivileged && isApproved && !isReimbursed && !exp.is_demo && (
                                 <button
                                   type="button"
                                   onClick={() => setReimburseModalClaim(exp)}
@@ -1285,6 +1579,28 @@ const ExpenseReimbursementSection = ({
                                   <BanknotesIcon className="h-3.5 w-3.5" />
                                   <span>Settle</span>
                                 </button>
+                              )}
+
+                              {/* Edit & Withdraw Pending Claim */}
+                              {isPendingApproval && !exp.is_demo && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditModal(exp)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition border border-transparent hover:border-blue-200 cursor-pointer"
+                                    title="Edit Pending Claim"
+                                  >
+                                    <PencilSquareIcon className="h-4 w-4 stroke-[2]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteClaim(exp)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition border border-transparent hover:border-rose-200 cursor-pointer"
+                                    title="Withdraw Pending Claim"
+                                  >
+                                    <TrashIcon className="h-4 w-4 stroke-[2]" />
+                                  </button>
+                                </>
                               )}
 
                               {/* View Details */}
@@ -1349,47 +1665,47 @@ const ExpenseReimbursementSection = ({
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Quick Actions + Expense by Category + Need Help? (4 Cols) */}
+        {/* RIGHT COLUMN: Quick Actions (Workforce) + Expense by Category + Policy (4 Cols) */}
         <div className="xl:col-span-4 space-y-6">
           {/* CARD 1: QUICK ACTIONS */}
           <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3.5">
-            <div className="flex items-center gap-2 text-slate-900 pb-2 border-b border-slate-100">
-              <BoltIcon className="h-4 w-4 text-blue-600" />
-              <h4 className="font-extrabold text-sm">Quick Actions</h4>
-            </div>
+              <div className="flex items-center gap-2 text-slate-900 pb-2 border-b border-slate-100">
+                <BoltIcon className="h-4 w-4 text-blue-600" />
+                <h4 className="font-extrabold text-sm">Quick Actions</h4>
+              </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => setIsSubmitOpen(true)}
-                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-              >
-                <PlusIcon className="h-4 w-4 stroke-[3]" />
-                <span>Submit New Expense</span>
-              </button>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenCreateModal}
+                  className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                >
+                  <PlusIcon className="h-4 w-4 stroke-[3]" />
+                  <span>Submit New Expense</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  handleResetFilters();
-                  const el = document.getElementById("expense-claims-table");
-                  if (el) el.scrollIntoView({ behavior: "smooth" });
-                }}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
-              >
-                <DocumentTextIcon className="h-4 w-4 text-slate-500" />
-                <span>View All Claims</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleResetFilters();
+                    const el = document.getElementById("expense-claims-table");
+                    if (el) el.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+                >
+                  <DocumentTextIcon className="h-4 w-4 text-slate-500" />
+                  <span>View All Claims</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadReport}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
-              >
-                <ArrowDownTrayIcon className="h-4 w-4 text-slate-500" />
-                <span>Download CSV Audit Report</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadReport}
+                  className="w-full py-2.5 px-4 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-2 shadow-2xs cursor-pointer"
+                >
+                  <ArrowDownTrayIcon className="h-4 w-4 text-slate-500" />
+                  <span>Download CSV Audit Report</span>
+                </button>
+              </div>
           </div>
 
           {/* CARD 2: EXPENSE BY CATEGORY (SVG DONUT CHART) */}
@@ -1449,7 +1765,7 @@ const ExpenseReimbursementSection = ({
                     {formatCurrency(categoryBreakdown.total)}
                   </span>
                   <span className="text-[10px] font-bold text-slate-400 mt-0.5 uppercase tracking-wider">
-                    Total Disbursed
+                    Total Claimed
                   </span>
                 </div>
               </div>
@@ -1511,15 +1827,22 @@ const ExpenseReimbursementSection = ({
                   <PlusIcon className="h-5 w-5 stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Submit Expense Claim</h3>
+                  <h3 className="text-base font-black text-slate-900">
+                    {editingClaimId ? "Edit Expense Claim" : "Submit Expense Claim"}
+                  </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Record out-of-pocket expenses for supervisor review and company reimbursement.
+                    {editingClaimId
+                      ? "Update your pending expense claim details before review."
+                      : "Record out-of-pocket expenses for supervisor review and company reimbursement."}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsSubmitOpen(false)}
+                onClick={() => {
+                  setIsSubmitOpen(false);
+                  setEditingClaimId(null);
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               >
                 <XMarkIcon className="h-5 w-5" />
@@ -1535,8 +1858,8 @@ const ExpenseReimbursementSection = ({
                 </div>
               )}
 
-              {/* 0. Employee Selector (For Privileged Users Only) */}
-              {isPrivileged && employeesList.length > 0 && (
+              {/* 0. Employee Selector (For Privileged Users Only during Create) */}
+              {isPrivileged && !editingClaimId && employeesList.length > 0 && (
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
                     Employee Submitting Claim
@@ -1619,7 +1942,7 @@ const ExpenseReimbursementSection = ({
                 </div>
               </div>
 
-              {/* 3. Expense Date & Department/Project */}
+              {/* 3. Expense Date & Payment Method (plus Department/Project for Workforce view) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
@@ -1638,6 +1961,28 @@ const ExpenseReimbursementSection = ({
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
+                    Payment Method
+                  </label>
+                  <select
+                    name="payment_method"
+                    value={formState.payment_method}
+                    onChange={handleInputChange}
+                    style={{ colorScheme: "light" }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 font-semibold text-slate-900 bg-white cursor-pointer"
+                  >
+                    {PAYMENT_METHODS.map((pm) => (
+                      <option key={pm} value={pm}>
+                        {pm}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 4. Department / Project (Workforce scope only) */}
+              {!isPersonalScope && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
                     Department / Project
                   </label>
                   <input
@@ -1649,27 +1994,7 @@ const ExpenseReimbursementSection = ({
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 font-semibold text-slate-900 bg-white placeholder:text-slate-400"
                   />
                 </div>
-              </div>
-
-              {/* 4. Payment Method */}
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Payment Method
-                </label>
-                <select
-                  name="payment_method"
-                  value={formState.payment_method}
-                  onChange={handleInputChange}
-                  style={{ colorScheme: "light" }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 font-semibold text-slate-900 bg-white cursor-pointer"
-                >
-                  {PAYMENT_METHODS.map((pm) => (
-                    <option key={pm} value={pm}>
-                      {pm}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              )}
 
               {/* 5. Description */}
               <div>
@@ -1739,7 +2064,10 @@ const ExpenseReimbursementSection = ({
               <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsSubmitOpen(false)}
+                  onClick={() => {
+                    setIsSubmitOpen(false);
+                    setEditingClaimId(null);
+                  }}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
                 >
                   Cancel
@@ -1752,10 +2080,10 @@ const ExpenseReimbursementSection = ({
                   {formSubmitting ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      <span>Submitting...</span>
+                      <span>{editingClaimId ? "Updating..." : "Submitting..."}</span>
                     </>
                   ) : (
-                    <span>Submit Expense</span>
+                    <span>{editingClaimId ? "Update Claim" : "Submit Expense"}</span>
                   )}
                 </button>
               </div>
@@ -1977,7 +2305,28 @@ const ExpenseReimbursementSection = ({
             {/* Modal Footer */}
             <div className="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div className="flex items-center gap-2">
-                {isPrivileged && selectedExpense.approval_status === "Pending" && (
+                {String(selectedExpense.approval_status || "").toLowerCase() === "pending" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(selectedExpense)}
+                      className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold transition text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <PencilSquareIcon className="h-4 w-4" />
+                      <span>Edit Claim</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteClaim(selectedExpense)}
+                      className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold transition text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                      <span>Withdraw Claim</span>
+                    </button>
+                  </>
+                )}
+
+                {!selectedExpense.is_demo && isPrivileged && selectedExpense.approval_status === "Pending" && (
                   <>
                     <button
                       type="button"
@@ -2000,7 +2349,7 @@ const ExpenseReimbursementSection = ({
                   </>
                 )}
 
-                {isPrivileged && selectedExpense.approval_status === "Approved" && selectedExpense.reimbursement_status !== "Reimbursed" && (
+                {!selectedExpense.is_demo && isPrivileged && selectedExpense.approval_status === "Approved" && selectedExpense.reimbursement_status !== "Reimbursed" && (
                   <button
                     type="button"
                     onClick={() => setReimburseModalClaim(selectedExpense)}

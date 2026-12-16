@@ -101,17 +101,9 @@ const LeaveTypes = ({ records = [], onAdd, onUpdate, onDelete, onExport }) => {
               <CalendarDaysIcon className="h-10 w-10 text-teal-200 animate-pulse" />
             </div>
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="px-2.5 py-0.5 bg-teal-400/20 text-teal-200 border border-teal-400/30 rounded-full text-[10px] font-mono font-bold uppercase">
-                  Leave Setup
-                </span>
-                <span className="px-2.5 py-0.5 bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 rounded-full text-[10px] font-bold">
-                  ● Master Configuration
-                </span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Leave Type Master</h2>
-              <p className="text-xs sm:text-sm text-teal-100/80 font-medium max-w-xl mt-1">
-                Define paid & unpaid leave quotas, carry forward limits, encashment policies, and approval chains.
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Leaves</h2>
+              <p className="text-xs sm:text-sm text-teal-100/85 font-medium max-w-xl mt-1">
+                Manage leave types, annual quotas, carry-forward rules, and approval workflows across your organization.
               </p>
             </div>
           </div>
@@ -333,7 +325,7 @@ const LeaveTypes = ({ records = [], onAdd, onUpdate, onDelete, onExport }) => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="pt-1">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
                   <input
                     type="checkbox"
@@ -342,15 +334,6 @@ const LeaveTypes = ({ records = [], onAdd, onUpdate, onDelete, onExport }) => {
                     className="rounded border-slate-300"
                   />
                   Carry Forward
-                </label>
-                <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={formData.encashment}
-                    onChange={(e) => setFormData({ ...formData, encashment: e.target.checked })}
-                    className="rounded border-slate-300"
-                  />
-                  Encashment Allowed
                 </label>
               </div>
 

@@ -27,11 +27,15 @@ import {
   fetchHrDailyAttendance,
   recordHrCheckIn,
   recordHrCheckOut,
-  fetchHrEmployees
+  fetchHrEmployees,
+  fetchHrAutoPunchRules,
+  saveHrAutoPunchRule,
+  runHrAutoPunchSync,
+  getTableData
 } from "../../services/hrApi";
 
 export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) {
-  // Normalize subTab to one of the 4 vertical subpoints
+  // Normalize subTab to one of the 5 vertical subpoints
   const getInitialSubpoint = (tab) => {
     switch (tab) {
       case "employee-checkin":
@@ -40,6 +44,8 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
         return "employee-checkout";
       case "attendance-records":
         return "attendance-records";
+      case "auto-punch":
+        return "auto-punch";
       case "daily-attendance":
       default:
         return "daily-attendance";
@@ -180,6 +186,24 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
   const [quickCheckInModal, setQuickCheckInModal] = useState(false);
   const [quickCheckOutModal, setQuickCheckOutModal] = useState(false);
 
+  // Auto Punch-In / Auto Punch-Out Rules State
+  const [autoPunchRules, setAutoPunchRules] = useState([]);
+  const [autoPunchDrafts, setAutoPunchDrafts] = useState({});
+  const [autoPunchLoading, setAutoPunchLoading] = useState(false);
+  const [autoPunchSavingId, setAutoPunchSavingId] = useState(null);
+  const [autoPunchSyncing, setAutoPunchSyncing] = useState(false);
+  const [autoDeptFilter, setAutoDeptFilter] = useState("ALL");
+  const [autoSearch, setAutoSearch] = useState("");
+  const [isAddAutoModalOpen, setIsAddAutoModalOpen] = useState(false);
+  const [addAutoForm, setAddAutoForm] = useState({
+    department: "",
+    employeeId: "",
+    checkInTime: "09:00",
+    checkOutTime: "18:00",
+    autoCheckIn: true,
+    autoCheckOut: true
+  });
+
   // ==============================================================
   // DATA FETCHING
   // ==============================================================
@@ -208,14 +232,22 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
     }
   };
 
-  // Load employee directory
+  // Load employee directory (include ALL branches so HR can assign auto-punch to any department member)
   const loadEmployees = async () => {
     try {
-      const res = await fetchHrEmployees({ status: "Active" });
-      if (res?.success && res.data?.length > 0) {
-        setEmployees(res.data);
+      const [hrRes, tableRows] = await Promise.all([
+        fetchHrEmployees({ status: "Active", limit: 500, branch: "ALL" }).catch(() => null),
+        getTableData("employees", false, "ALL").catch(() => [])
+      ]);
+      const hrList = hrRes?.success && Array.isArray(hrRes.data) ? hrRes.data : [];
+      const allActiveTable = Array.isArray(tableRows)
+        ? tableRows.filter((e) => String(e.employeeStatus || e.status || "Active").toLowerCase() === "active")
+        : [];
+      const merged = allActiveTable.length >= hrList.length ? allActiveTable : hrList;
+      if (merged.length > 0) {
+        setEmployees(merged);
         if (!checkInForm.employeeId) {
-          const first = res.data[0].employeeCode || res.data[0].id;
+          const first = merged[0].employeeCode || merged[0].id;
           setCheckInForm((prev) => ({ ...prev, employeeId: first }));
           setCheckOutForm((prev) => ({ ...prev, employeeId: first }));
         }
@@ -225,13 +257,145 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
     }
   };
 
+  const loadAutoPunchRules = async () => {
+    try {
+      setAutoPunchLoading(true);
+      const res = await fetchHrAutoPunchRules();
+      if (res?.success && res.data) {
+        setAutoPunchRules(res.data.rules || []);
+      }
+    } catch (err) {
+      onShowToast?.(err.message || "Failed to load auto-punch rules.", "error");
+    } finally {
+      setAutoPunchLoading(false);
+    }
+  };
+
   useEffect(() => {
-    loadAttendance();
+    if (activeSubpoint === "auto-punch") {
+      loadAutoPunchRules();
+    } else {
+      loadAttendance();
+    }
   }, [activeSubpoint, selectedDate, statusFilter, departmentFilter]);
 
   useEffect(() => {
     loadEmployees();
+    loadAutoPunchRules();
   }, []);
+
+  const getEmployeeRule = (emp) => {
+    const existing = autoPunchRules.find(
+      (r) => String(r.employeeId) === String(emp.id) || (emp.employeeCode && r.employeeCode === emp.employeeCode)
+    );
+    const draft = autoPunchDrafts[emp.id] || {};
+    const shiftStr = String(emp.shift || "");
+    const m = shiftStr.match(/(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/);
+    const defaultIn = m ? m[1].padStart(5, "0") : "09:00";
+    const defaultOut = m ? m[2].padStart(5, "0") : "18:00";
+    return {
+      enabled: draft.enabled ?? existing?.enabled ?? false,
+      autoCheckIn: draft.autoCheckIn ?? existing?.autoCheckIn ?? true,
+      autoCheckOut: draft.autoCheckOut ?? existing?.autoCheckOut ?? true,
+      checkInTime: draft.checkInTime ?? (existing?.checkInTime ? String(existing.checkInTime).slice(0, 5) : defaultIn),
+      checkOutTime: draft.checkOutTime ?? (existing?.checkOutTime ? String(existing.checkOutTime).slice(0, 5) : defaultOut)
+    };
+  };
+
+  const handleAutoDraftChange = (empId, patch) => {
+    setAutoPunchDrafts((prev) => ({
+      ...prev,
+      [empId]: { ...(prev[empId] || {}), ...patch }
+    }));
+  };
+
+  const handleSaveAutoRule = async (emp, overridePatch = null) => {
+    const rule = { ...getEmployeeRule(emp), ...(overridePatch || {}) };
+    try {
+      setAutoPunchSavingId(emp.id);
+      const res = await saveHrAutoPunchRule({
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        enabled: rule.enabled,
+        autoCheckIn: rule.autoCheckIn,
+        autoCheckOut: rule.autoCheckOut,
+        checkInTime: rule.checkInTime,
+        checkOutTime: rule.checkOutTime
+      });
+      if (res?.success) {
+        setAutoPunchRules(res.data?.rules || []);
+        setAutoPunchDrafts((prev) => {
+          const next = { ...prev };
+          delete next[emp.id];
+          return next;
+        });
+        const sync = res.data?.syncResult;
+        const syncMsg =
+          sync && (sync.checkedIn > 0 || sync.checkedOut > 0)
+            ? ` (${sync.checkedIn} auto check-in, ${sync.checkedOut} auto check-out applied)`
+            : "";
+        onShowToast?.(
+          `${rule.enabled ? "Auto punch-in/out enabled" : "Auto punch disabled"} for ${emp.employee_name || emp.employeeName}${syncMsg}`,
+          "success"
+        );
+      }
+    } catch (err) {
+      onShowToast?.(err.message || "Failed to save auto-punch rule.", "error");
+    } finally {
+      setAutoPunchSavingId(null);
+    }
+  };
+
+  const openAddAutoPunchModal = () => {
+    const depts = Array.from(
+      new Set(employees.map((e) => (e.department || "General").trim()).filter(Boolean))
+    ).sort();
+    const firstDept = depts[0] || "";
+    const deptStaff = employees.filter((e) => (e.department || "General").trim() === firstDept);
+    const firstEmp = deptStaff[0] || employees[0];
+    const times = firstEmp ? getEmployeeRule(firstEmp) : { checkInTime: "09:00", checkOutTime: "18:00" };
+    setAddAutoForm({
+      department: firstDept,
+      employeeId: firstEmp?.id || "",
+      checkInTime: times.checkInTime || "09:00",
+      checkOutTime: times.checkOutTime || "18:00",
+      autoCheckIn: true,
+      autoCheckOut: true
+    });
+    setIsAddAutoModalOpen(true);
+  };
+
+  const handleAddAutoModalSubmit = async (e) => {
+    e.preventDefault();
+    const targetEmp = employees.find((emp) => String(emp.id) === String(addAutoForm.employeeId));
+    if (!targetEmp) {
+      onShowToast?.("Please select an employee.", "error");
+      return;
+    }
+    await handleSaveAutoRule(targetEmp, {
+      enabled: true,
+      autoCheckIn: addAutoForm.autoCheckIn,
+      autoCheckOut: addAutoForm.autoCheckOut,
+      checkInTime: addAutoForm.checkInTime,
+      checkOutTime: addAutoForm.checkOutTime
+    });
+    setIsAddAutoModalOpen(false);
+  };
+
+  const handleRunAutoPunchNow = async () => {
+    try {
+      setAutoPunchSyncing(true);
+      const res = await runHrAutoPunchSync();
+      if (res?.success) {
+        onShowToast?.(res.message || "Auto-punch sync completed!", "success");
+        loadAttendance();
+      }
+    } catch (err) {
+      onShowToast?.(err.message || "Failed to run auto-punch sync.", "error");
+    } finally {
+      setAutoPunchSyncing(false);
+    }
+  };
 
   // ==============================================================
   // OPERATIONS: CHECK-IN & CHECK-OUT SUBMISSION
@@ -357,6 +521,13 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
       title: "Attendance Records",
       subtitle: "All dates historical master logs",
       icon: DocumentTextIcon
+    },
+    {
+      id: "auto-punch",
+      title: "Auto Punch Rules",
+      subtitle: "Office timing auto in/out",
+      icon: SparklesIcon,
+      count: autoPunchRules.filter((r) => r.enabled).length
     }
   ];
 
@@ -365,12 +536,12 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
       {/* ============================================================== */}
       {/* 1. MAIN LAYOUT: VERTICAL SUBPOINTS + ACTIVE WORKBENCH VIEW */}
       {/* ============================================================== */}
-      <div className="flex flex-col lg:flex-row items-start gap-5">
+      <div className="smarthr-page-layout flex flex-col lg:flex-row items-start gap-4">
 
         {/* ------------------------------------------------------------ */}
         {/* LEFT VERTICAL SUBPOINTS MENU (ATTENDANCE SUITE) */}
         {/* ------------------------------------------------------------ */}
-        <div className="w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5">
+        <div className="smarthr-card w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5 lg:sticky lg:top-[84px]">
           <div className="border-b border-slate-100 pb-2 px-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
               ATTENDANCE SUITE
@@ -386,9 +557,9 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
                 <button
                   key={sp.id}
                   onClick={() => handleSubpointChange(sp.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-left transition-all duration-150 cursor-pointer ${
                     isActive
-                      ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
+                      ? "bg-[#F26522] text-white font-bold shadow-md shadow-[#F26522]/20 ring-1 ring-[#F26522]"
                       : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                   }`}
                 >
@@ -479,8 +650,8 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
               {/* 4 Colorful Pastel KPI Cards matching UI Mockup */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Card 1: TOTAL PUNCHES (Sky Blue) */}
-                <div className="bg-[#eff6ff] border border-[#dbeafe] rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                  <div className="w-11 h-11 rounded-full bg-blue-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+                  <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-11 h-11">
                     <UserGroupIcon className="w-6 h-6 stroke-[2]" />
                   </div>
                   <div className="min-w-0">
@@ -490,8 +661,8 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
                 </div>
 
                 {/* Card 2: PRESENT (Lavender Purple) */}
-                <div className="bg-[#f5f3ff] border border-[#ede9fe] rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                  <div className="w-11 h-11 rounded-full bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+                  <div className="smarthr-kpi-icon smarthr-kpi-icon-purple w-11 h-11">
                     <UserIcon className="w-6 h-6 stroke-[2]" />
                   </div>
                   <div className="min-w-0">
@@ -501,8 +672,8 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
                 </div>
 
                 {/* Card 3: LATE ARRIVALS (Peach / Amber) */}
-                <div className="bg-[#fff7ed] border border-[#ffedd5] rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                  <div className="w-11 h-11 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+                  <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-11 h-11">
                     <CalendarDaysIcon className="w-6 h-6 stroke-[2]" />
                   </div>
                   <div className="min-w-0">
@@ -512,8 +683,8 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
                 </div>
 
                 {/* Card 4: AVG WORK HOURS (Mint Green) */}
-                <div className="bg-[#f0fdf4] border border-[#dcfce7] rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-                  <div className="w-11 h-11 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+                  <div className="smarthr-kpi-icon smarthr-kpi-icon-green w-11 h-11">
                     <ClockIcon className="w-6 h-6 stroke-[2]" />
                   </div>
                   <div className="min-w-0">
@@ -1082,8 +1253,365 @@ export default function HrAttendanceModule({ subTab, onNavigate, onShowToast }) 
             </div>
           )}
 
+          {/* ============================================================== */}
+          {/* VIEW 4: AUTO PUNCH-IN / AUTO PUNCH-OUT AT OFFICE TIMING */}
+          {/* ============================================================== */}
+          {activeSubpoint === "auto-punch" && (() => {
+            const deptList = Array.from(
+              new Set(employees.map((e) => (e.department || "General").trim()).filter(Boolean))
+            ).sort();
+            const q = autoSearch.toLowerCase().trim();
+            const filteredStaff = employees.filter((emp) => {
+              const dept = (emp.department || "General").trim();
+              if (autoDeptFilter !== "ALL" && dept !== autoDeptFilter) return false;
+              if (!q) return true;
+              const name = (emp.employee_name || emp.employeeName || "").toLowerCase();
+              const code = (emp.employeeCode || "").toLowerCase();
+              return name.includes(q) || code.includes(q) || dept.toLowerCase().includes(q);
+            });
+            const enabledCount = autoPunchRules.filter((r) => r.enabled).length;
+
+            return (
+              <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="p-1.5 rounded-xl bg-blue-50 text-blue-600 shrink-0">
+                        <SparklesIcon className="w-5 h-5" />
+                      </span>
+                      <h2 className="text-lg font-black text-slate-900 tracking-tight">
+                        Automatic Office-Timing Punch-In &amp; Punch-Out
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {enabledCount} Active
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Grant automatic check-in and check-out at scheduled office timing to any employee in any department.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={loadAutoPunchRules}
+                      disabled={autoPunchLoading}
+                      className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+                      title="Refresh Rules"
+                    >
+                      <ArrowPathIcon className={`w-4 h-4 ${autoPunchLoading ? "animate-spin text-blue-600" : ""}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openAddAutoPunchModal}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                    >
+                      <PlusIcon className="w-4 h-4" />
+                      <span>Add Auto Punch</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRunAutoPunchNow}
+                      disabled={autoPunchSyncing}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                    >
+                      <ClockIcon className="w-4 h-4" />
+                      <span>{autoPunchSyncing ? "Syncing..." : "Run Auto-Punch Sync Now"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Filters */}
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="relative flex-1">
+                    <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      value={autoSearch}
+                      onChange={(e) => setAutoSearch(e.target.value)}
+                      placeholder="Search employee name, ID, or department..."
+                      className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <select
+                    value={autoDeptFilter}
+                    onChange={(e) => setAutoDeptFilter(e.target.value)}
+                    className="text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="ALL">All Departments ({employees.length})</option>
+                    {deptList.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Staff Auto-Punch Table */}
+                <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
+                      <tr>
+                        <th className="py-3 px-3">Employee</th>
+                        <th className="py-3 px-3">Department</th>
+                        <th className="py-3 px-3">Office In Time</th>
+                        <th className="py-3 px-3">Office Out Time</th>
+                        <th className="py-3 px-3 text-center">Auto In</th>
+                        <th className="py-3 px-3 text-center">Auto Out</th>
+                        <th className="py-3 px-3 text-center">Enable Feature</th>
+                        <th className="py-3 px-3 text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {filteredStaff.length > 0 ? (
+                        filteredStaff.map((emp) => {
+                          const rule = getEmployeeRule(emp);
+                          const empName = emp.employee_name || emp.employeeName || "Employee";
+                          const savingRow = autoPunchSavingId === emp.id;
+                          return (
+                            <tr key={emp.id} className={`transition ${rule.enabled ? "bg-emerald-50/30 hover:bg-emerald-50/50" : "hover:bg-slate-50/70"}`}>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-slate-900">{empName}</div>
+                                <div className="text-[11px] font-mono text-blue-600">{emp.employeeCode || "—"}</div>
+                              </td>
+                              <td className="py-2.5 px-3 font-medium text-slate-700">
+                                <div>{emp.department || "General"}</div>
+                                <div className="text-[10px] text-slate-400">{emp.shift || "General Shift"}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="time"
+                                  value={rule.checkInTime}
+                                  onChange={(e) => handleAutoDraftChange(emp.id, { checkInTime: e.target.value })}
+                                  className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono bg-white"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="time"
+                                  value={rule.checkOutTime}
+                                  onChange={(e) => handleAutoDraftChange(emp.id, { checkOutTime: e.target.value })}
+                                  className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 font-mono bg-white"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={rule.autoCheckIn}
+                                  onChange={(e) => handleAutoDraftChange(emp.id, { autoCheckIn: e.target.checked })}
+                                  className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={rule.autoCheckOut}
+                                  onChange={(e) => handleAutoDraftChange(emp.id, { autoCheckOut: e.target.checked })}
+                                  className="rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <button
+                                  type="button"
+                                  disabled={savingRow}
+                                  onClick={() => handleSaveAutoRule(emp, { enabled: !rule.enabled })}
+                                  className={`px-3 py-1 rounded-full text-[10px] font-bold transition cursor-pointer ${
+                                    rule.enabled
+                                      ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                                      : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                                  }`}
+                                >
+                                  {rule.enabled ? "Enabled" : "Disabled"}
+                                </button>
+                              </td>
+                              <td className="py-2.5 px-3 text-center">
+                                <button
+                                  type="button"
+                                  disabled={savingRow}
+                                  onClick={() => handleSaveAutoRule(emp)}
+                                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition cursor-pointer"
+                                >
+                                  {savingRow ? "Saving..." : "Save"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={8} className="py-10 text-center text-slate-400">
+                            No employees match your filter.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+
         </div>
       </div>
+
+      {/* ============================================================== */}
+      {/* MODAL: + ADD AUTO PUNCH RULE (DEPARTMENT -> EMPLOYEE CASCADE) */}
+      {/* ============================================================== */}
+      {isAddAutoModalOpen && (() => {
+        const modalDepts = Array.from(
+          new Set(employees.map((e) => (e.department || "General").trim()).filter(Boolean))
+        ).sort();
+        const modalEmployees = employees.filter(
+          (e) => !addAutoForm.department || (e.department || "General").trim() === addAutoForm.department
+        );
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-5 animate-in fade-in zoom-in duration-150">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+                    <SparklesIcon className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">Add Auto Punch Rule</h3>
+                    <p className="text-xs text-slate-500">Select Department first, then pick any Employee &amp; office timing.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsAddAutoModalOpen(false)}
+                  className="p-1 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <XMarkIcon className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAddAutoModalSubmit} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">1. Select Department</label>
+                  <select
+                    value={addAutoForm.department}
+                    onChange={(e) => {
+                      const nextDept = e.target.value;
+                      const deptEmps = employees.filter(
+                        (emp) => !nextDept || (emp.department || "General").trim() === nextDept
+                      );
+                      const firstEmp = deptEmps[0];
+                      const times = firstEmp ? getEmployeeRule(firstEmp) : { checkInTime: "09:00", checkOutTime: "18:00" };
+                      setAddAutoForm((prev) => ({
+                        ...prev,
+                        department: nextDept,
+                        employeeId: firstEmp?.id || "",
+                        checkInTime: times.checkInTime || "09:00",
+                        checkOutTime: times.checkOutTime || "18:00"
+                      }));
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-semibold"
+                  >
+                    <option value="">All Departments ({employees.length} Staff)</option>
+                    {modalDepts.map((dept) => {
+                      const cnt = employees.filter((emp) => (emp.department || "General").trim() === dept).length;
+                      return (
+                        <option key={dept} value={dept}>
+                          {dept} ({cnt} Staff)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">2. Select Employee</label>
+                  <select
+                    required
+                    value={addAutoForm.employeeId}
+                    onChange={(e) => {
+                      const empId = e.target.value;
+                      const picked = employees.find((emp) => String(emp.id) === String(empId));
+                      const times = picked ? getEmployeeRule(picked) : { checkInTime: "09:00", checkOutTime: "18:00" };
+                      setAddAutoForm((prev) => ({
+                        ...prev,
+                        employeeId: empId,
+                        checkInTime: times.checkInTime || "09:00",
+                        checkOutTime: times.checkOutTime || "18:00"
+                      }));
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  >
+                    <option value="">-- Choose Employee --</option>
+                    {modalEmployees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.employee_name || emp.employeeName} ({emp.employeeCode || "—"}) — {emp.designation || "Staff"}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Office In Time</label>
+                    <input
+                      type="time"
+                      required
+                      value={addAutoForm.checkInTime}
+                      onChange={(e) => setAddAutoForm((p) => ({ ...p, checkInTime: e.target.value }))}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Office Out Time</label>
+                    <input
+                      type="time"
+                      required
+                      value={addAutoForm.checkOutTime}
+                      onChange={(e) => setAddAutoForm((p) => ({ ...p, checkOutTime: e.target.value }))}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-6 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={addAutoForm.autoCheckIn}
+                      onChange={(e) => setAddAutoForm((p) => ({ ...p, autoCheckIn: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Auto Punch-In</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={addAutoForm.autoCheckOut}
+                      onChange={(e) => setAddAutoForm((p) => ({ ...p, autoCheckOut: e.target.checked }))}
+                      className="rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>Auto Punch-Out</span>
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddAutoModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={autoPunchSavingId !== null}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs cursor-pointer"
+                  >
+                    {autoPunchSavingId !== null ? "Saving..." : "Enable Auto Punch"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* 2. MODAL: QUICK CHECK-IN DIALOG */}

@@ -8,15 +8,15 @@ const Badge = ({
   className = '',
 }) => {
   const variants = {
-    default: 'bg-slate-100 text-slate-700 border border-slate-200/90',
-    neutral: 'bg-slate-50 text-slate-600 border border-slate-200',
-    primary: 'bg-blue-50 text-blue-700 border border-blue-200/80',
-    success: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
-    warning: 'bg-amber-50 text-amber-700 border border-amber-200/80',
-    danger: 'bg-rose-50 text-rose-700 border border-rose-200/80',
-    info: 'bg-sky-50 text-sky-700 border border-sky-200/80',
-    indigo: 'bg-indigo-50 text-indigo-700 border border-indigo-200/80',
-    purple: 'bg-purple-50 text-purple-700 border border-purple-200/80',
+    default: 'bg-[#F8F9FA] text-[#202C4B] border border-[#EDEDED]',
+    neutral: 'bg-[#F8F9FA] text-[#6B7280] border border-[#EDEDED]',
+    primary: 'bg-[#FEF1EB] text-[#F26522] border border-[#FAD9C8]',
+    success: 'bg-[#E8FAF0] text-[#03C95A] border border-[#C6F2DA]',
+    warning: 'bg-[#FFF9E9] text-[#B78103] border border-[#FDE8B0]',
+    danger: 'bg-[#FAE7E7] text-[#E70D0D] border border-[#F5C2C2]',
+    info: 'bg-[#EBF4FF] text-[#1B84FF] border border-[#C5DFFF]',
+    indigo: 'bg-[#FEF1EB] text-[#F26522] border border-[#FAD9C8]',
+    purple: 'bg-[#F7EEF9] text-[#AB47BC] border border-[#E8C9EE]',
   };
 
   const sizes = {

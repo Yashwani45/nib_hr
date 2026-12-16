@@ -93,29 +93,32 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
       if (res.ok && data.success && data.data) {
         setProfile(data.data);
       } else {
-        // Fallback default structure
+        // Fallback default structure from active tenant context
+        const activeName = localStorage.getItem("selected_company_name") || user?.companyName || "Company";
+        const activeCode = localStorage.getItem("selected_company_code") || user?.companyCode || "";
+        const activeDb = localStorage.getItem("selected_tenant_db") || "";
         setProfile({
-          companyName: localStorage.getItem("selected_company_name") || user?.companyName || "NIB Insurance",
-          companyCode: localStorage.getItem("selected_company_code") || user?.companyCode || "NIB",
-          regNumber: "REG-ET-2015-000734",
-          cinNumber: "CIN-ET-08734-2015",
-          tenantDb: localStorage.getItem("selected_tenant_db") || "nib_insurance",
+          companyName: activeName,
+          companyCode: activeCode,
+          regNumber: "",
+          cinNumber: "",
+          tenantDb: activeDb,
           subscriptionPlan: "Enterprise Multi-Branch License",
           status: "Active",
           logo: "",
-          address1: "Corporate Headquarters, Commercial Center",
-          city: "Bhopal",
-          state: "Madhya Pradesh",
-          pincode: "462002",
+          address1: "",
+          city: "",
+          state: "",
+          pincode: "",
           country: "India",
-          phone: "+91 98765 43210",
-          email: "admin@nibinsurance.com",
-          website: "https://nibinsurance.com",
-          description: "Leading enterprise insurance and multi-branch financial services organization.",
-          contact_person: "Operations Director",
-          gstNumber: "23ABCDE1234F1Z5",
-          panNumber: "PAN-ET-3345678",
-          tanNumber: "TAN-ET-99812",
+          phone: "",
+          email: user?.email || "",
+          website: "",
+          description: "",
+          contact_person: user?.name || user?.employeeName || "Admin",
+          gstNumber: "",
+          panNumber: "",
+          tanNumber: "",
           financialYear: "2026-2027",
           updated_by: "Admin",
           updated_at: new Date().toISOString(),
@@ -295,27 +298,25 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
 
   const branchesCount = useMemo(() => {
     const list = dbData["Branch"] || dbData["branch"] || dbData["branches"] || [];
-    return list.length > 0 ? list.length : 5;
+    return list.length;
   }, [dbData]);
 
   const departmentsCount = useMemo(() => {
     const list = dbData["Department"] || dbData["department"] || dbData["departments"] || [];
-    return list.length > 0 ? list.length : 12;
+    return list.length;
   }, [dbData]);
 
   const employeesCount = useMemo(() => {
     const list = dbData["Employee List"] || dbData["employees"] || dbData["Employee"] || [];
-    return list.length > 0 ? list.length : 245;
+    return list.length;
   }, [dbData]);
 
   const currentComp = profile || {};
   const modRequests = currentComp.modificationRequests || [];
-  const displayCompanyCode = currentComp.companyCode && currentComp.companyCode.length > 10 
-    ? currentComp.companyCode 
-    : "2731b266-27c4-483a-a699-382b022d6c50";
+  const displayCompanyCode = currentComp.companyCode || localStorage.getItem("selected_company_code") || "--";
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto font-sans animate-fade-in">
+    <div className="smarthr-page-layout space-y-4 max-w-7xl mx-auto font-sans animate-fade-in">
       {/* Toast Notification */}
       {toast.show && (
         <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between shadow-lg transition animate-fade-in ${
@@ -332,7 +333,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
       )}
 
       {/* TOP HEADER: Breadcrumbs, Title, Top Action Buttons */}
-      <div className="space-y-1">
+      <div className="smarthr-card bg-white p-5 border border-[#EDEDED] rounded-[5px] shadow-sm space-y-3">
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
           <HomeIcon className="w-3.5 h-3.5 text-blue-600 cursor-pointer hover:text-blue-700 transition" />
@@ -345,7 +346,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
         {/* Title & Actions Row */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
           <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#202C4B] tracking-tight">
               Company Profile
             </h1>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -357,7 +358,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
             <button
               type="button"
               onClick={handleOpenEdit}
-              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-2xs cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
+              className="px-4 py-2 bg-white hover:bg-[#F8F9FA] text-slate-700 border border-[#EDEDED] rounded-[5px] text-xs font-bold transition flex items-center gap-2 shadow-2xs cursor-pointer"
             >
               <PencilSquareIcon className="w-3.5 h-3.5 text-slate-500 stroke-[2]" />
               <span>Edit Profile</span>
@@ -365,7 +366,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
             <button
               type="button"
               onClick={() => handleOpenRequestModification("Company Name")}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer hover:-translate-y-0.5 active:translate-y-0"
+              className="px-4 py-2 bg-[#F26522] hover:bg-[#E05615] text-white rounded-[5px] text-xs font-bold transition flex items-center gap-2 shadow-xs cursor-pointer"
             >
               <ArrowPathIcon className="w-3.5 h-3.5 text-white stroke-[2.2]" />
               <span>Request Modification</span>
@@ -375,13 +376,13 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
       </div>
 
       {/* 1. HERO BANNER: Sleek dark navy card with logo, details, and glass building */}
-      <div className="relative bg-[#071330] rounded-3xl overflow-hidden shadow-xl border border-blue-950/80 flex flex-col md:flex-row items-stretch min-h-[170px]">
+      <div className="company-dark-banner relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-[5px] overflow-hidden shadow-sm border border-slate-800 flex flex-col md:flex-row items-stretch min-h-[170px]">
         {/* Left Info Section */}
         <div className="p-6 sm:p-7 flex-1 flex flex-col sm:flex-row items-start sm:items-center gap-5 z-10">
           {/* Logo Badge */}
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-b from-[#1875FF] to-[#0A54D6] shadow-lg shadow-blue-600/30 shrink-0 flex items-center justify-center overflow-hidden border border-blue-400/30">
+          <div className="w-20 h-20 rounded-[5px] bg-[#F26522] shadow-lg shadow-[#F26522]/20 shrink-0 flex items-center justify-center overflow-hidden border border-[#F26522]">
             {currentComp.logo ? (
-              <img src={currentComp.logo} alt="Company Logo" className="w-full h-full object-cover rounded-2xl" />
+              <img src={currentComp.logo} alt="Company Logo" className="w-full h-full object-cover rounded-[5px]" />
             ) : (
               <span className="text-3xl font-black text-white tracking-wider">
                 {currentComp.companyName ? currentComp.companyName.slice(0, 2).toUpperCase() : "NI"}
@@ -408,7 +409,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-300/80 pt-1">
               <span className="flex items-center gap-1.5">
                 <EnvelopeIcon className="w-3.5 h-3.5 text-blue-400" />
-                <span>{currentComp.email || "admin@nibinsurance.com"}</span>
+                <span>{currentComp.email || "--"}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <PhoneIcon className="w-3.5 h-3.5 text-blue-400" />
@@ -434,11 +435,11 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
       </div>
 
       {/* 2. STATS ROW (4 Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Total Branches */}
-        <div className="bg-blue-50/50 hover:bg-blue-50/80 border border-blue-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+        <div className="smarthr-kpi-card p-4 flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-100/90 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-11 h-11">
               <BuildingOffice2Icon className="w-5 h-5 stroke-[2]" />
             </div>
             <div>
@@ -452,9 +453,9 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
         </div>
 
         {/* Total Departments */}
-        <div className="bg-purple-50/50 hover:bg-purple-50/80 border border-purple-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+        <div className="smarthr-kpi-card p-4 flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-purple-100/90 text-purple-600 flex items-center justify-center shrink-0">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-purple w-11 h-11">
               <UserGroupIcon className="w-5 h-5 stroke-[2]" />
             </div>
             <div>
@@ -468,9 +469,9 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
         </div>
 
         {/* Total Employees */}
-        <div className="bg-emerald-50/50 hover:bg-emerald-50/80 border border-emerald-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+        <div className="smarthr-kpi-card p-4 flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-100/90 text-emerald-600 flex items-center justify-center shrink-0">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-green w-11 h-11">
               <UsersIcon className="w-5 h-5 stroke-[2]" />
             </div>
             <div>
@@ -483,31 +484,28 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
           </div>
         </div>
 
-        {/* Policies Issued */}
-        <div className="bg-amber-50/50 hover:bg-amber-50/80 border border-amber-100 rounded-2xl p-4 flex items-center justify-between transition shadow-2xs">
+        {/* Organization Status */}
+        <div className="smarthr-kpi-card p-4 flex items-center justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-11 h-11">
               <ShieldCheckIcon className="w-5 h-5 stroke-[2]" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-slate-500 block">Policies Issued</span>
-              <span className="text-2xl font-black text-slate-900 leading-tight block mt-0.5">1,250+</span>
+              <span className="text-[11px] font-bold text-slate-500 block">Account Status</span>
+              <span className="text-xl font-black text-emerald-700 leading-tight block mt-0.5">{currentComp.status || "Active"}</span>
             </div>
-          </div>
-          <div className="w-7 h-7 rounded-full bg-amber-100/80 text-amber-600 flex items-center justify-center text-xs font-bold hover:bg-amber-200 transition cursor-pointer">
-            →
           </div>
         </div>
       </div>
 
       {/* 3. TWO MAIN CARDS: Company Identity vs Organization Details */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
         
         {/* CARD 1: Company Identity */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
+        <div className="company-dark-card smarthr-card bg-white border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
           <div>
             {/* Dark Navy Header Bar */}
-            <div className="bg-[#0B1A3F] px-5 py-3.5 flex items-center justify-between text-white">
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-5 py-3.5 flex items-center justify-between text-white">
               <div className="flex items-center gap-2">
                 <BuildingOffice2Icon className="w-4 h-4 text-blue-400 stroke-[2.2]" />
                 <h3 className="font-bold text-sm text-white">Company Identity</h3>
@@ -588,7 +586,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
                   </div>
                   <span className="text-slate-600 font-semibold">Tenant Database Mapping</span>
                 </div>
-                <span className="font-bold font-mono text-slate-800">{currentComp.tenantDb || "nib_insurance"}</span>
+                <span className="font-bold font-mono text-slate-800">{currentComp.tenantDb || localStorage.getItem("selected_tenant_db") || "--"}</span>
               </div>
 
               {/* Row 6: Subscription Plan */}
@@ -618,10 +616,10 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
         </div>
 
         {/* CARD 2: Organization Details */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
+        <div className="company-dark-card smarthr-card bg-white border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
           <div>
             {/* Dark Navy Header Bar */}
-            <div className="bg-[#0B1A3F] px-5 py-3.5 flex items-center justify-between text-white">
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-5 py-3.5 flex items-center justify-between text-white">
               <div className="flex items-center gap-2">
                 <Cog6ToothIcon className="w-4 h-4 text-blue-400 stroke-[2.2]" />
                 <h3 className="font-bold text-sm text-white">Organization Details</h3>
@@ -645,8 +643,8 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
                 </div>
                 <div className="min-w-0">
                   <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Official Email</span>
-                  <span className="font-bold text-slate-900 block truncate" title={currentComp.email || "admin@nibinsurance.com"}>
-                    {currentComp.email || "admin@nibinsurance.com"}
+                  <span className="font-bold text-slate-900 block truncate" title={currentComp.email || ""}>
+                    {currentComp.email || "--"}
                   </span>
                 </div>
               </div>
@@ -671,14 +669,18 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
                 </div>
                 <div className="min-w-0">
                   <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">Website URL</span>
-                  <a
-                    href={currentComp.website || "https://nibinsurance.com"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-blue-600 hover:underline block truncate"
-                  >
-                    {currentComp.website || "https://nibinsurance.com"}
-                  </a>
+                  {currentComp.website ? (
+                    <a
+                      href={currentComp.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-blue-600 hover:underline block truncate"
+                    >
+                      {currentComp.website}
+                    </a>
+                  ) : (
+                    <span className="font-bold text-slate-400 block">--</span>
+                  )}
                 </div>
               </div>
 
@@ -753,7 +755,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
       </div>
 
       {/* 4. BOTTOM BANNER: Together for a Secure Future */}
-      <div className="relative bg-gradient-to-r from-blue-50/90 via-sky-50 to-blue-100/60 border border-blue-100 rounded-2xl p-4 sm:p-5 flex items-center justify-between overflow-hidden shadow-2xs">
+      <div className="relative bg-gradient-to-r from-[#FEF1EB] via-white to-[#EBF4FF] border border-[#EDEDED] rounded-[5px] p-4 sm:p-5 flex items-center justify-between overflow-hidden shadow-2xs">
         {/* Soft background skyline silhouette */}
         <div className="absolute right-12 bottom-0 top-0 w-80 opacity-20 pointer-events-none flex items-end">
           <svg className="w-full h-16 text-blue-600" viewBox="0 0 500 100" fill="currentColor">
@@ -774,7 +776,7 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
         </div>
 
         <div className="relative z-10 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+          <div className="w-11 h-11 rounded-[5px] bg-[#F26522] text-white flex items-center justify-center shrink-0 shadow-md shadow-[#F26522]/20">
             {/* Handshake icon */}
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M7 11.5V14m0-2.5 7-7 4.5 4.5a2.5 2.5 0 0 1 0 3.536l-2.464 2.464a2.5 2.5 0 0 1-3.536 0L10 12.5M7 11.5 4.5 9a2.5 2.5 0 0 1 0-3.536l2.464-2.464a2.5 2.5 0 0 1 3.536 0L13 5.5M7 11.5l3.5 3.5m0 0 2.5-2.5m-2.5 2.5 4 4a2.5 2.5 0 0 0 3.536 0l2.464-2.464a2.5 2.5 0 0 0 0-3.536L18 13" />
@@ -791,71 +793,6 @@ const Company = ({ records = [], onOpenEdit, openCreateTrigger, dbData = {} }) =
             <SparklesIcon className="w-4 h-4 text-cyan-300" />
           </div>
         </div>
-      </div>
-
-      {/* 3. MODIFICATION REQUESTS HISTORY TABLE */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <div>
-            <h3 className="font-extrabold text-sm text-slate-900">Restricted Field Modification History</h3>
-            <p className="text-xs text-slate-400 font-medium">Status of submitted change requests reviewed by SuperAdmin</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => handleOpenRequestModification("Company Name")}
-            className="px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-          >
-            <PlusIcon className="w-4 h-4" />
-            <span>New Modification Request</span>
-          </button>
-        </div>
-
-        {modRequests.length === 0 ? (
-          <div className="p-8 text-center bg-slate-50/60 rounded-xl border border-slate-100 space-y-2">
-            <CheckBadgeIcon className="w-8 h-8 mx-auto text-slate-300" />
-            <p className="text-xs font-bold text-slate-600">No modification requests logged</p>
-            <p className="text-[11px] text-slate-400">When you request changes to restricted legal identity fields, track approval status here.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/50">
-                  <th className="py-3 px-3">Field Name</th>
-                  <th className="py-3 px-3">Current Value</th>
-                  <th className="py-3 px-3">Requested Value</th>
-                  <th className="py-3 px-3">Justification</th>
-                  <th className="py-3 px-3 text-center">Status</th>
-                  <th className="py-3 px-3">Requested By</th>
-                  <th className="py-3 px-3">Review Remarks</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {modRequests.map((req) => (
-                  <tr key={req.id} className="hover:bg-slate-50/60 transition">
-                    <td className="py-3 px-3 font-bold text-slate-900">{req.field_name}</td>
-                    <td className="py-3 px-3 text-slate-500 font-mono">{req.current_value || "--"}</td>
-                    <td className="py-3 px-3 font-bold text-indigo-600 font-mono">{req.requested_value}</td>
-                    <td className="py-3 px-3 text-slate-600 max-w-xs truncate" title={req.reason}>{req.reason}</td>
-                    <td className="py-3 px-3 text-center">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        req.status === "Approved" 
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200" 
-                          : req.status === "Rejected"
-                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
-                      }`}>
-                        {req.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-500">{req.requested_by || "Admin"}</td>
-                    <td className="py-3 px-3 text-slate-500 italic">{req.review_remarks || "--"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
 
       {/* =========================================================================

@@ -12,9 +12,9 @@ const Card = ({
   onClick,
 }) => {
   const variants = {
-    default: 'bg-white border border-slate-200/80 shadow-xs rounded-2xl',
-    bordered: 'bg-white border border-slate-200/90 shadow-2xs rounded-2xl',
-    elevated: 'bg-white border border-slate-200/80 shadow-md rounded-2xl',
+    default: 'bg-white border border-[#EDEDED] shadow-[0_1px_2px_rgba(17,24,39,0.03)] rounded-[5px]',
+    bordered: 'bg-white border border-[#EDEDED] shadow-none rounded-[5px]',
+    elevated: 'bg-white border border-[#EDEDED] shadow-md rounded-[5px]',
   };
 
   const paddings = {

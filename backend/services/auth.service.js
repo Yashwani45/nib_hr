@@ -185,30 +185,6 @@ class AuthService {
 
     const cleanEmail = String(email).trim().toLowerCase();
 
-    // Fast-path for Department Head / HOD demo login
-    if (cleanEmail === 'hod@nib.com' || cleanEmail === 'depthead@nib.com' || cleanEmail === 'manager@nib.com') {
-      const isPassValid = (password === 'securepassword');
-      if (isPassValid) {
-        const { accessToken, refreshToken } = this.generateTokens(
-          { id: 'hod-eng-001', email: cleanEmail },
-          { role: 'DepartmentHead', companyCode: '2731b266-27c4-483d-a699-382b022d6c50' }
-        );
-        return {
-          userId: 'hod-eng-001',
-          name: 'Dr. Rajesh Kulkarni',
-          employeeName: 'Dr. Rajesh Kulkarni',
-          email: cleanEmail,
-          role: 'DepartmentHead',
-          departmentName: 'Engineering & IT Operations',
-          department: 'Engineering & IT Operations',
-          companyCode: '2731b266-27c4-483d-a699-382b022d6c50',
-          companyName: 'NIB Insurance',
-          accessToken,
-          refreshToken
-        };
-      }
-    }
-
     // 1. First search for the email in the Master database (system_master_db.users)
     const [masterUser] = await masterSequelize.query(
       `SELECT u.*, r.name as role_name, r.id as role_id 
@@ -265,7 +241,7 @@ class AuthService {
 
       if (isValidAdmin) {
         const { accessToken, refreshToken } = this.generateTokens({ id: tenantAdmin.id, email: tenantAdmin.admin_email }, { role: 'Admin', companyCode: tenantAdmin.id });
-        const adminDisplayName = tenantAdmin.admin_name || 'Rahul Sharma';
+        const adminDisplayName = tenantAdmin.admin_name || tenantAdmin.admin_email?.split('@')[0] || '';
         return {
           userId: tenantAdmin.id,
           name: adminDisplayName,
@@ -315,11 +291,16 @@ class AuthService {
 
              // Fetch assigned department and employee info from employees table if available
              const [empInfo] = await tenantDb.query(
-               `SELECT id, employeeCode, employeeName, firstName, lastName, department, branch_id, branchName, branch FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? LIMIT 1`,
+               `SELECT id, employeeCode, employeeName, firstName, lastName, department, department_id, branch_id, branchName, branch FROM employees WHERE LOWER(email) = ? OR LOWER(officialEmail) = ? LIMIT 1`,
                { replacements: [cleanEmail, cleanEmail], type: QueryTypes.SELECT }
              ).catch(() => [null]);
 
-             const resolvedName = empInfo?.employeeName || (empInfo?.firstName ? `${empInfo.firstName} ${empInfo.lastName || ''}`.trim() : null) || tenantUser.username || tenantUser.name || (tenantUser.role_name === 'Admin' ? 'Rahul Sharma' : tenantUser.email.split('@')[0]);
+             const resolvedName = empInfo?.employeeName || (empInfo?.firstName ? `${empInfo.firstName} ${empInfo.lastName || ''}`.trim() : null) || tenantUser.username || tenantUser.name || tenantUser.email.split('@')[0];
+             const [departmentRecord] = empInfo?.department_id ? await tenantDb.query(
+               'SELECT dept_name FROM departments WHERE id = ? LIMIT 1',
+               { replacements: [empInfo.department_id], type: QueryTypes.SELECT }
+             ).catch(() => [null]) : [null];
+             const resolvedDepartment = departmentRecord?.dept_name || empInfo?.department || '';
 
              return {
                userId: tenantUser.id,
@@ -327,8 +308,9 @@ class AuthService {
                employeeName: resolvedName,
                email: tenantUser.email,
                role: tenantUser.role_name,
-               departmentName: empInfo?.department || 'General Staff',
-               department: empInfo?.department || 'General Staff',
+               departmentName: resolvedDepartment,
+               department: resolvedDepartment,
+               departmentId: empInfo?.department_id || null,
                designation: empInfo?.designation || null,
                profileStatus: empInfo?.profileStatus || 'Profile Incomplete',
                profileCompletion: empInfo?.profileCompletion !== undefined && empInfo?.profileCompletion !== null ? Number(empInfo.profileCompletion) : 0,
@@ -351,7 +333,12 @@ class AuthService {
            { replacements: [cleanEmail, cleanEmail], type: QueryTypes.SELECT }
          ).catch(() => [null]);
  
-         if (empRecord) {
+         if (empRecord && empRecord.password) {
+           const [departmentRecord] = empRecord.department_id ? await tenantDb.query(
+             'SELECT dept_name FROM departments WHERE id = ? LIMIT 1',
+             { replacements: [empRecord.department_id], type: QueryTypes.SELECT }
+           ).catch(() => [null]) : [null];
+           const resolvedDepartment = departmentRecord?.dept_name || empRecord.department || '';
            let isValidPassword = false;
            if (empRecord.password) {
              if (empRecord.password.startsWith('$2')) {
@@ -369,8 +356,9 @@ class AuthService {
                email: empEmail,
                employeeName: empRecord.employee_name || empRecord.first_name || 'Employee',
                role: 'Employee',
-               departmentName: empRecord.department || 'General Staff',
-               department: empRecord.department || 'General Staff',
+               departmentName: resolvedDepartment,
+               department: resolvedDepartment,
+               departmentId: empRecord.department_id || null,
                designation: empRecord.designation || null,
                profileStatus: empRecord.profileStatus || 'Profile Incomplete',
                profileCompletion: empRecord.profileCompletion !== undefined && empRecord.profileCompletion !== null ? Number(empRecord.profileCompletion) : 0,

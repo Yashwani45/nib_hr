@@ -1,19 +1,25 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __dirname = fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)));
+if (process.cwd() !== __dirname) {
+  process.chdir(__dirname);
+}
 
 export default defineConfig({
   root: __dirname,
   plugins: [react()],
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       "@vladmandic/face-api": path.resolve(__dirname, "node_modules/@vladmandic/face-api/dist/face-api.js"),
     },
   },
   optimizeDeps: {
+    include: ["react", "react-dom", "react/jsx-runtime", "react-router-dom"],
     exclude: ["html5-qrcode", "@vladmandic/face-api"],
   },
   build: {

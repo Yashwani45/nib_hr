@@ -5,6 +5,56 @@ const ApiError = require('../../utils/apiError');
 const { QueryTypes } = require('sequelize');
 const crypto = require('crypto');
 
+const buildDeptBranchFilter = async (req, tableName) => {
+  const { department, branch, branchName, branchId } = req.query;
+  const rawBranch = branch || branchName || branchId;
+  const isAllBranch = !rawBranch || ['all', 'all branches'].includes(String(rawBranch).trim().toLowerCase());
+  const replacements = {};
+  let sql = '';
+
+  if (department && String(department).trim().toLowerCase() !== 'all') {
+    sql += ` AND COALESCE(NULLIF(TRIM(department), ''), 'General') = :department`;
+    replacements.department = String(department).trim();
+  }
+
+  if (!isAllBranch) {
+    const colRows = await req.tenantDb.query(`SHOW COLUMNS FROM \`${tableName}\``, { type: QueryTypes.SELECT }).catch(() => []);
+    const cols = colRows.map(c => c.Field.toLowerCase());
+    const parts = [];
+    if (cols.includes('branch')) parts.push(`branch = :branchVal`);
+    if (cols.includes('branch_id')) parts.push(`branch_id = :branchVal`);
+    if (parts.length > 0) {
+      sql += ` AND (${parts.join(' OR ')})`;
+      replacements.branchVal = String(rawBranch).trim();
+    }
+  }
+
+  return { sql, replacements };
+};
+
+const getBranches = asyncHandler(async (req, res) => {
+  const branches = await req.tenantDb.query(`
+    SELECT 
+      b.id,
+      COALESCE(NULLIF(TRIM(b.branchCode), ''), b.branch_code) as branch_code,
+      COALESCE(NULLIF(TRIM(b.branchName), ''), b.branch_name) as branch_name,
+      b.city,
+      b.state,
+      b.status,
+      (
+        SELECT COUNT(*) 
+        FROM employees e 
+        WHERE (e.branch_id = b.id OR e.branch = COALESCE(NULLIF(TRIM(b.branchName), ''), b.branch_name))
+      ) as headcount
+    FROM branches b
+    WHERE b.deleted_at IS NULL
+      AND (b.status IS NULL OR LOWER(b.status) = 'active')
+    ORDER BY branch_name ASC
+  `, { type: QueryTypes.SELECT }).catch(() => []);
+
+  return res.status(200).json(new ApiResponse(200, branches, 'Branches retrieved successfully.'));
+});
+
 /**
  * Auto-provision all necessary tables for the 7 finance submodules
  */
@@ -392,80 +442,100 @@ const getBankTransactions = asyncHandler(async (req, res) => {
  * 3. EXPENSE MANAGEMENT SUB-MODULES
  */
 const getExpenses = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'expense_claims');
   const records = await req.tenantDb.query(`
     SELECT * FROM expense_claims
     WHERE deleted_at IS NULL
+      ${sql}
     ORDER BY created_at DESC
-    LIMIT 100
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+    LIMIT 200
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, records, 'Expenses retrieved.'));
 });
 
 const createExpense = asyncHandler(async (req, res) => {
-  const { category, payee, invoiceNo, amount, paymentMode, remarks, date } = req.body;
+  const {
+    category,
+    payee,
+    employee_name,
+    emp_id,
+    department,
+    expense_name,
+    description,
+    invoiceNo,
+    amount,
+    paymentMode,
+    remarks,
+    date
+  } = req.body;
   if (!amount || !category) {
     throw new ApiError(400, 'Category and Amount are required.');
   }
 
-  const id = crypto.randomUUID();
   const currentYear = new Date().getFullYear();
   const expenseCode = `EXP-${currentYear}-${Math.floor(1000 + Math.random() * 9000)}`;
   const performer = req.user?.name || req.user?.email || 'Accountant';
+  const staffName = employee_name || payee || 'Employee';
+  const itemTitle = expense_name || description || category;
+  const deptName = department || 'General';
+  const expDate = date || new Date().toISOString().split('T')[0];
 
-  // Ensure table exists
-  await req.tenantDb.query(`
-    CREATE TABLE IF NOT EXISTS \`expense_claims\` (
-      \`id\` CHAR(36) NOT NULL PRIMARY KEY,
-      \`claim_code\` VARCHAR(255) NULL,
-      \`category\` VARCHAR(255) NULL,
-      \`expenseCategory\` VARCHAR(255) NULL,
-      \`payee\` VARCHAR(255) NULL,
-      \`invoice_number\` VARCHAR(255) NULL,
-      \`amount\` DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-      \`payment_mode\` VARCHAR(100) NULL,
-      \`expense_date\` DATE NULL,
-      \`status\` VARCHAR(50) DEFAULT 'Approved',
-      \`approved_by\` VARCHAR(255) NULL,
-      \`approver\` VARCHAR(255) NULL,
-      \`remarks\` TEXT NULL,
-      \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      \`deleted_at\` TIMESTAMP NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-  `).catch(() => {});
+  const colMeta = await req.tenantDb.query("SHOW COLUMNS FROM `expense_claims`", { type: QueryTypes.SELECT }).catch(() => []);
+  const cols = colMeta.map(c => c.Field.toLowerCase());
+  const idMeta = colMeta.find(c => c.Field.toLowerCase() === 'id');
+  const isAutoIncId = idMeta && String(idMeta.Extra || '').toLowerCase().includes('auto_increment');
 
-  // Ensure extra columns exist
-  const cols = (await req.tenantDb.query("SHOW COLUMNS FROM `expense_claims`", { type: QueryTypes.SELECT }).catch(() => [])).map(c => c.Field.toLowerCase());
-  if (!cols.includes('payee')) await req.tenantDb.query("ALTER TABLE `expense_claims` ADD COLUMN `payee` VARCHAR(255) NULL").catch(() => {});
-  if (!cols.includes('invoice_number')) await req.tenantDb.query("ALTER TABLE `expense_claims` ADD COLUMN `invoice_number` VARCHAR(255) NULL").catch(() => {});
-  if (!cols.includes('payment_mode')) await req.tenantDb.query("ALTER TABLE `expense_claims` ADD COLUMN `payment_mode` VARCHAR(100) NULL").catch(() => {});
-  if (!cols.includes('expense_date')) await req.tenantDb.query("ALTER TABLE `expense_claims` ADD COLUMN `expense_date` DATE NULL").catch(() => {});
+  const uuid = crypto.randomUUID();
+  const fields = [];
+  const placeholders = [];
+  const replacements = {};
 
-  await req.tenantDb.query(`
-    INSERT INTO expense_claims (
-      id, claim_code, category, expenseCategory, payee, invoice_number,
-      amount, payment_mode, expense_date, status, approved_by, approver, remarks, created_at, updated_at
-    ) VALUES (
-      :id, :expenseCode, :category, :category, :payee, :invoiceNo,
-      :amount, :paymentMode, :expenseDate, 'Approved', :performer, :performer, :remarks, NOW(), NOW()
-    )
-  `, {
-    replacements: {
-      id,
-      expenseCode,
-      category,
-      payee: payee || 'Vendor',
-      invoiceNo: invoiceNo || null,
-      amount: parseFloat(amount) || 0,
-      paymentMode: paymentMode || 'Bank Transfer',
-      expenseDate: date || new Date().toISOString().split('T')[0],
-      performer,
-      remarks: remarks || 'Recorded by Accountant'
+  const addField = (col, param, val) => {
+    if (cols.includes(col.toLowerCase())) {
+      fields.push(`\`${col}\``);
+      placeholders.push(`:${param}`);
+      replacements[param] = val;
     }
-  });
+  };
 
-  return res.status(201).json(new ApiResponse(201, { id, expenseCode }, 'Expense recorded successfully.'));
+  if (!isAutoIncId) addField('id', 'id', uuid);
+  addField('claim_id', 'claimId', expenseCode);
+  addField('claimId', 'claimId', expenseCode);
+  addField('claim_code', 'claimId', expenseCode);
+  addField('claim_number', 'claimId', expenseCode);
+  addField('employee_id', 'empId', emp_id || null);
+  addField('employee_name', 'staffName', staffName);
+  addField('emp_name', 'staffName', staffName);
+  addField('empName', 'staffName', staffName);
+  addField('department', 'deptName', deptName);
+  addField('category', 'category', category);
+  addField('expenseCategory', 'category', category);
+  addField('expense_name', 'itemTitle', itemTitle);
+  addField('description', 'description', description || remarks || itemTitle);
+  addField('payee', 'staffName', staffName);
+  addField('invoice_number', 'invoiceNo', invoiceNo || null);
+  addField('amount', 'amount', parseFloat(amount) || 0);
+  addField('payment_mode', 'paymentMode', paymentMode || 'Bank Transfer');
+  addField('payment_method', 'paymentMode', paymentMode || 'Bank Transfer');
+  addField('expense_date', 'expDate', expDate);
+  addField('claim_date', 'expDate', expDate);
+  addField('submitted_date', 'expDate', expDate);
+  addField('status', 'status', 'Pending');
+  addField('approval_status', 'status', 'Pending');
+  addField('reimbursement_status', 'status', 'Pending');
+  addField('approver', 'performer', performer);
+  addField('remarks', 'remarks', remarks || description || 'Submitted via Expense Management');
+
+  if (cols.includes('created_at')) { fields.push('`created_at`'); placeholders.push('NOW()'); }
+  if (cols.includes('updated_at')) { fields.push('`updated_at`'); placeholders.push('NOW()'); }
+
+  await req.tenantDb.query(
+    `INSERT INTO expense_claims (${fields.join(', ')}) VALUES (${placeholders.join(', ')})`,
+    { replacements }
+  );
+
+  return res.status(201).json(new ApiResponse(201, { id: isAutoIncId ? expenseCode : uuid, expenseCode }, 'Expense recorded successfully.'));
 });
 
 const getExpenseCategories = asyncHandler(async (req, res) => {
@@ -485,12 +555,20 @@ const getExpenseCategories = asyncHandler(async (req, res) => {
  * 4. INVENTORY MANAGEMENT SUB-MODULES
  */
 const getInventoryItems = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'inventory');
   const items = await req.tenantDb.query(`
-    SELECT * FROM inventory
+    SELECT *,
+      COALESCE(NULLIF(TRIM(CONCAT_WS(' ', brand, model)), ''), NULLIF(TRIM(serial_no), ''), NULLIF(TRIM(asset_code), ''), 'Inventory Item') as item_name,
+      COALESCE(NULLIF(TRIM(asset_code), ''), NULLIF(TRIM(assetCode), ''), NULLIF(TRIM(serial_no), ''), id) as item_code,
+      'Pcs' as unit,
+      COALESCE(cost, 0) as unit_price,
+      5 as reorder_level
+    FROM inventory
     WHERE deleted_at IS NULL
+      ${sql}
     ORDER BY created_at DESC
-    LIMIT 100
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+    LIMIT 200
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, items, 'Inventory items retrieved.'));
 });
@@ -545,12 +623,14 @@ const getInventoryReturns = asyncHandler(async (req, res) => {
  * 5. ASSET MANAGEMENT SUB-MODULES
  */
 const getAssets = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'asset_allocation');
   const assets = await req.tenantDb.query(`
     SELECT * FROM asset_allocation
     WHERE deleted_at IS NULL
+      ${sql}
     ORDER BY created_at DESC
-    LIMIT 100
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+    LIMIT 200
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, assets, 'Assets retrieved.'));
 });
@@ -567,11 +647,13 @@ const getAssetCategories = asyncHandler(async (req, res) => {
 });
 
 const getAssetAllocations = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'asset_allocation');
   const records = await req.tenantDb.query(`
     SELECT * FROM asset_allocation
     WHERE deleted_at IS NULL
+      ${sql}
     ORDER BY created_at DESC
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, records, 'Asset allocations retrieved.'));
 });
@@ -591,27 +673,54 @@ const getAssetMaintenance = asyncHandler(async (req, res) => {
  * 6. FINANCIAL REPORTS
  */
 const getSalaryReport = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'payslips');
+
   const reports = await req.tenantDb.query(`
-    SELECT * FROM payroll_batches
+    SELECT 
+      COALESCE(NULLIF(TRIM(department), ''), 'General') as department,
+      CASE 
+        WHEN salaryMonth IS NOT NULL AND salaryMonth != '' AND salaryMonth != '0.00' THEN salaryMonth
+        WHEN salary_month IS NOT NULL AND salary_month != '' AND salary_month != '0.00' THEN salary_month
+        WHEN month IS NOT NULL AND month != '' THEN month
+        ELSE 'Current'
+      END as payroll_month,
+      COUNT(*) as payslip_count,
+      SUM(COALESCE(grossSalary, gross_salary, 0)) as total_gross_salary,
+      SUM(COALESCE(deductions, total_deductions, 0)) as total_deductions,
+      SUM(COALESCE(netSalary, net_salary, 0)) as total_net_payable
+    FROM payslips
     WHERE deleted_at IS NULL
-    ORDER BY created_at DESC
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+      ${sql}
+    GROUP BY 
+      COALESCE(NULLIF(TRIM(department), ''), 'General'),
+      CASE 
+        WHEN salaryMonth IS NOT NULL AND salaryMonth != '' AND salaryMonth != '0.00' THEN salaryMonth
+        WHEN salary_month IS NOT NULL AND salary_month != '' AND salary_month != '0.00' THEN salary_month
+        WHEN month IS NOT NULL AND month != '' THEN month
+        ELSE 'Current'
+      END
+    ORDER BY department ASC, total_net_payable DESC
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, reports, 'Salary reports retrieved.'));
 });
 
 const getAttendanceReport = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'daily_attendance');
+
   const reports = await req.tenantDb.query(`
     SELECT 
-      department,
+      COALESCE(NULLIF(TRIM(department), ''), 'General') as department,
       COUNT(*) as total_records,
       COUNT(CASE WHEN status = 'Present' OR attendance_status = 'Present' THEN 1 END) as present_count,
       COUNT(CASE WHEN status = 'Absent' OR attendance_status = 'Absent' THEN 1 END) as absent_count,
       ROUND(AVG(COALESCE(workingHours, 8)), 1) as avg_hours
     FROM daily_attendance
     WHERE deleted_at IS NULL
-    GROUP BY department
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+      ${sql}
+    GROUP BY COALESCE(NULLIF(TRIM(department), ''), 'General')
+    ORDER BY department ASC
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, reports, 'Attendance report retrieved.'));
 });
@@ -626,46 +735,62 @@ const getBankReport = asyncHandler(async (req, res) => {
 });
 
 const getExpenseReport = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'expense_claims');
+
   const expenses = await req.tenantDb.query(`
     SELECT 
+      COALESCE(NULLIF(TRIM(department), ''), 'General') as department,
       category,
       COUNT(*) as claim_count,
       SUM(amount) as total_amount,
-      SUM(CASE WHEN reimbursement_status = 'Paid' THEN amount ELSE 0 END) as paid_amount,
-      SUM(CASE WHEN reimbursement_status != 'Paid' THEN amount ELSE 0 END) as pending_amount
+      SUM(CASE WHEN LOWER(COALESCE(reimbursement_status, status, '')) IN ('paid', 'reimbursed') THEN amount ELSE 0 END) as paid_amount,
+      SUM(CASE WHEN LOWER(COALESCE(reimbursement_status, status, '')) NOT IN ('paid', 'reimbursed') THEN amount ELSE 0 END) as pending_amount
     FROM expense_claims
     WHERE deleted_at IS NULL
-    GROUP BY category
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+      ${sql}
+    GROUP BY COALESCE(NULLIF(TRIM(department), ''), 'General'), category
+    ORDER BY department ASC, total_amount DESC
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, expenses, 'Expense report retrieved.'));
 });
 
 const getInventoryReport = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'inventory');
+
   const reports = await req.tenantDb.query(`
     SELECT 
+      COALESCE(NULLIF(TRIM(department), ''), 'General') as department,
       category,
-      COUNT(*) as total_assets,
-      COUNT(CASE WHEN status = 'Active' OR status = 'Allocated' THEN 1 END) as allocated_count,
-      COUNT(CASE WHEN status = 'Available' OR status = 'In Stock' THEN 1 END) as available_count
+      COUNT(*) as total_items,
+      COUNT(CASE WHEN LOWER(COALESCE(status, '')) IN ('active', 'allocated', 'assigned', 'issued', 'in use') THEN 1 END) as allocated_count,
+      COUNT(CASE WHEN LOWER(COALESCE(status, '')) IN ('available', 'in stock') THEN 1 END) as available_count,
+      SUM(COALESCE(cost, 0)) as total_value
     FROM inventory
     WHERE deleted_at IS NULL
-    GROUP BY category
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+      ${sql}
+    GROUP BY COALESCE(NULLIF(TRIM(department), ''), 'General'), category
+    ORDER BY department ASC, total_items DESC
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, reports, 'Inventory report retrieved.'));
 });
 
 const getAssetReport = asyncHandler(async (req, res) => {
+  const { sql, replacements } = await buildDeptBranchFilter(req, 'asset_allocation');
+
   const reports = await req.tenantDb.query(`
     SELECT 
-      assetCategory,
-      COUNT(*) as count,
-      COUNT(CASE WHEN status = 'Active' OR status = 'Allocated' THEN 1 END) as active_count
+      COALESCE(NULLIF(TRIM(department), ''), 'General') as department,
+      COALESCE(NULLIF(TRIM(assetCategory), ''), asset_category, 'Other') as asset_category,
+      COUNT(*) as total_allocations,
+      COUNT(CASE WHEN LOWER(COALESCE(status, '')) IN ('active', 'allocated', 'assigned', 'issued', 'in use') THEN 1 END) as active_count
     FROM asset_allocation
     WHERE deleted_at IS NULL
-    GROUP BY assetCategory
-  `, { type: QueryTypes.SELECT }).catch(() => []);
+      ${sql}
+    GROUP BY COALESCE(NULLIF(TRIM(department), ''), 'General'), COALESCE(NULLIF(TRIM(assetCategory), ''), asset_category, 'Other')
+    ORDER BY department ASC, total_allocations DESC
+  `, { replacements, type: QueryTypes.SELECT }).catch(() => []);
 
   return res.status(200).json(new ApiResponse(200, reports, 'Asset report retrieved.'));
 });
@@ -875,35 +1000,78 @@ const createExpenseCategory = asyncHandler(async (req, res) => {
 
 const approveExpense = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const performer = req.user?.name || 'Accountant';
-  await req.tenantDb.query(`
-    UPDATE expense_claims SET status = 'Approved', approved_by = :performer, approver = :performer, updated_at = NOW()
-    WHERE id = :id
-  `, { replacements: { id, performer } });
-  return res.status(200).json(new ApiResponse(200, { id }, 'Expense approved successfully.'));
+  const { action = 'approve', remarks } = req.body || {};
+  const nextStatus = action === 'reject' ? 'Rejected' : 'Approved';
+  const performer = req.user?.name || req.user?.email || 'Accountant';
+
+  const cols = (await req.tenantDb.query("SHOW COLUMNS FROM `expense_claims`", { type: QueryTypes.SELECT }).catch(() => [])).map(c => c.Field.toLowerCase());
+  const updates = [`status = :nextStatus`];
+  const replacements = { id, nextStatus, performer };
+
+  if (cols.includes('approval_status')) updates.push(`approval_status = :nextStatus`);
+  if (cols.includes('approved_by')) updates.push(`approved_by = :performer`);
+  if (cols.includes('approver')) updates.push(`approver = :performer`);
+  if (cols.includes('remarks') && remarks !== undefined) {
+    updates.push(`remarks = :remarks`);
+    replacements.remarks = remarks;
+  }
+  if (cols.includes('updated_at')) updates.push(`updated_at = NOW()`);
+
+  await req.tenantDb.query(
+    `UPDATE expense_claims SET ${updates.join(', ')} WHERE id = :id`,
+    { replacements }
+  );
+  return res.status(200).json(new ApiResponse(200, { id, status: nextStatus }, `Expense ${nextStatus.toLowerCase()} successfully.`));
 });
 
 const createInventoryItem = asyncHandler(async (req, res) => {
   await ensureFinanceSubmoduleTables(req.tenantDb);
-  const { assetCode, category, brand, model, serialNo, quantity, unit_price, department, vendor } = req.body;
+  const {
+    assetCode, item_code, category, brand, model, item_name,
+    serialNo, quantity, unit_price, department, vendor, branch
+  } = req.body;
   const id = crypto.randomUUID();
-  const code = assetCode || `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const code = assetCode || item_code || `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const activeBranch = branch || (req.headers['x-branch-id'] && req.headers['x-branch-id'] !== 'ALL' ? req.headers['x-branch-id'] : null) || 'NIB Corporate Headquarters';
+
+  let resolvedBrand = brand || '';
+  let resolvedModel = model || '';
+  if (!resolvedBrand && !resolvedModel && item_name) {
+    const parts = String(item_name).trim().split(/\s+/);
+    resolvedBrand = parts[0] || 'Standard';
+    resolvedModel = parts.slice(1).join(' ') || '';
+  }
+
+  let resolvedBranchId = null;
+  if (activeBranch) {
+    const [bRow] = await req.tenantDb.query(
+      'SELECT id FROM branches WHERE branch_name = :branch OR id = :branch LIMIT 1',
+      { replacements: { branch: activeBranch }, type: QueryTypes.SELECT }
+    ).catch(() => []);
+    if (bRow?.id) resolvedBranchId = bRow.id;
+  }
 
   await req.tenantDb.query(`
     INSERT INTO inventory (
-      id, assetCode, asset_code, category, brand, model, serialNo, serial_no, quantity, cost, department, vendor, status, created_at, updated_at
+      id, assetCode, asset_code, category, brand, model, serialNo, serial_no, cost, department, vendor, branch_id, branch, status, created_at, updated_at
     ) VALUES (
-      :id, :code, :code, :category, :brand, :model, :serialNo, :serialNo, :quantity, :cost, :department, :vendor, 'Available', NOW(), NOW()
+      :id, :code, :code, :category, :brand, :model, :serialNo, :serialNo, :cost, :department, :vendor, :branchId, :branch, 'Available', NOW(), NOW()
     )
   `, {
     replacements: {
-      id, code, category: category || 'General', brand: brand || 'Standard', model: model || '',
-      serialNo: serialNo || null, quantity: parseInt(quantity) || 1, cost: parseFloat(unit_price) || 0.00,
-      department: department || 'Stores', vendor: vendor || 'Corporate Supplies'
+      id, code, category: category || 'General',
+      brand: resolvedBrand || 'Standard',
+      model: resolvedModel || '',
+      serialNo: serialNo || `SN-${code}`,
+      cost: parseFloat(unit_price) || 0.00,
+      department: department || 'Stores',
+      vendor: vendor || 'Corporate Supplies',
+      branchId: resolvedBranchId || activeBranch,
+      branch: activeBranch
     }
   });
 
-  return res.status(201).json(new ApiResponse(201, { id, code }, 'Inventory item created successfully.'));
+  return res.status(201).json(new ApiResponse(201, { id, code, item_name: item_name || `${resolvedBrand} ${resolvedModel}`.trim() }, 'Inventory item created successfully.'));
 });
 
 const getInventoryMovements = asyncHandler(async (req, res) => {
@@ -1119,6 +1287,7 @@ const createAssetDepreciation = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  getBranches,
   getAttendanceSummary,
   getMonthlyAttendance,
   getEmployeeAttendance,

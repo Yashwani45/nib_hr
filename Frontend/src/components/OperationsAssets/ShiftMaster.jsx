@@ -639,17 +639,6 @@ const ShiftMaster = ({
           </button>
 
           <button
-            onClick={() => setActiveSubTab("emp_assign")}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
-              activeSubTab === "emp_assign"
-                ? "bg-blue-600 text-white shadow-md shadow-blue-500/20"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <span>👤 Individual Employee Assignment</span>
-          </button>
-
-          <button
             onClick={() => setActiveSubTab("roster")}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeSubTab === "roster"
@@ -677,7 +666,7 @@ const ShiftMaster = ({
       {/* ==================== TAB 1: SHIFT MASTER CATALOG ==================== */}
       {activeSubTab === "catalog" && (
         <div className="space-y-4">
-          {/* Filters Bar with + Add Shift Button */}
+          {/* Filters Bar */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative flex-1 w-full">
               <MagnifyingGlassIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -711,42 +700,6 @@ const ShiftMaster = ({
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
               </select>
-
-              <button
-                type="button"
-                onClick={() => handleOpenAddModal()}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95"
-              >
-                <PlusIcon className="w-4 h-4 stroke-[2.5]" />
-                <span>+ Add Shift</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Standard Shift Templates Bar */}
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50/60 border border-blue-200/80 rounded-2xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <SparklesIcon className="w-5 h-5 text-blue-600 shrink-0" />
-              <div>
-                <span className="text-xs font-black text-slate-900 block">⚡ Standard Shift Quick Presets</span>
-                <span className="text-[11px] text-slate-500 block">Click any standard template to quickly create or configure a standard shift:</span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {STANDARD_SHIFT_PRESETS.map((preset) => (
-                <button
-                  key={preset.code}
-                  type="button"
-                  onClick={() => handleOpenAddModal(preset)}
-                  className="px-2.5 py-1.5 bg-white hover:bg-blue-600 hover:text-white border border-blue-200 rounded-xl text-[11px] font-bold text-slate-700 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-                  title={preset.desc}
-                >
-                  <span>{preset.emoji}</span>
-                  <span>{preset.name}</span>
-                  <span className="text-[10px] text-blue-600 hover:text-white font-mono">({preset.startTime} - {preset.endTime})</span>
-                </button>
-              ))}
             </div>
           </div>
 

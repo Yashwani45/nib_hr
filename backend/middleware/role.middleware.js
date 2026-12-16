@@ -2,6 +2,13 @@
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { Role, Permission } = require('../models');
+const normalizeRoleName = value => String(value || '').toLowerCase().replace(/[\s_-]+/g, '').trim();
+const roleAliases = { hr: ['hr','hradmin'], hradmin: ['hr','hradmin'], accountant: ['accountant','finance'], finance: ['accountant','finance'], manager: ['manager','departmenthead'], departmenthead: ['manager','departmenthead'] };
+const isRoleAllowed = (roleName, allowedRoles = []) => {
+  const userRole = normalizeRoleName(roleName);
+  const allowed = allowedRoles.map(normalizeRoleName);
+  return (roleAliases[userRole] || [userRole]).some(role => allowed.includes(role));
+};
 
 // Restrict access to specific roles
 const authorizeRole = (allowedRoles = []) => {
@@ -17,28 +24,8 @@ const authorizeRole = (allowedRoles = []) => {
       throw new ApiError(403, 'Access denied. Role not assigned.');
     }
 
-    const normalizedAllowed = allowedRoles.map(r => String(r).toLowerCase().trim());
-    const normalizedUserRole = String(roleName).toLowerCase().trim();
-
-    // Role alias equivalence
-    const roleAliases = {
-      'hr': ['hr', 'hradmin', 'departmenthr'],
-      'hradmin': ['hr', 'hradmin', 'departmenthr'],
-      'accountant': ['accountant', 'finance', 'payroll'],
-      'finance': ['accountant', 'finance', 'payroll'],
-      'manager': ['manager', 'departmenthead'],
-      'departmenthead': ['manager', 'departmenthead']
-    };
-
-    const userEquivalents = roleAliases[normalizedUserRole] || [normalizedUserRole];
-    const hasRoleMatch = userEquivalents.some(eq => normalizedAllowed.includes(eq)) || normalizedAllowed.includes(normalizedUserRole);
-
-    if (!hasRoleMatch && normalizedUserRole !== 'superadmin' && normalizedUserRole !== 'admin') {
-      console.warn('[Role Middleware Access Denied]', {
-        allowedRoles,
-        userRole: roleName,
-        userEmail: req.user.email
-      });
+    if (!isRoleAllowed(roleName, allowedRoles)) {
+      console.warn('[Role Middleware Access Denied]', { allowedRoles, userRole: roleName, userEmail: req.user.email });
       throw new ApiError(403, 'Access forbidden. You do not have the required role.');
     }
 
@@ -72,4 +59,4 @@ const authorizePermission = (requiredPermission) => {
   });
 };
 
-module.exports = { authorizeRole, authorizePermission };
+module.exports = { authorizeRole, authorizePermission, isRoleAllowed, normalizeRoleName };

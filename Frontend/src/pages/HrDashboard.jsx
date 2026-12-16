@@ -6,11 +6,11 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   ExclamationTriangleIcon,
-  BuildingOffice2Icon,
   HomeIcon,
   ChevronRightIcon
 } from "@heroicons/react/24/outline";
 import { fetchHrOverview } from "../services/hrApi";
+import { useAuth } from "../auth/AuthProvider";
 
 // Modular Sub-Components
 import HrDashboardOverview from "./hr/HrDashboardOverview";
@@ -66,6 +66,7 @@ class HrErrorBoundary extends React.Component {
 }
 
 export default function HrDashboard() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab") || "overview";
 
@@ -171,49 +172,65 @@ export default function HrDashboard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const activeCompany = localStorage.getItem("selected_company_name") || "NIB Insurance";
+  const overviewCards = overviewData?.cards || {};
+  const headerPendingCount =
+    Number(overviewCards.pendingLeaveApprovals ?? 0)
+    + Number(overviewCards.pendingExpenseApprovals ?? 0)
+    + Number(overviewCards.pendingFinanceRequests ?? 0);
 
   return (
-    <div className="w-full space-y-5">
+    <div className="smarthr-page-layout w-full space-y-5 pb-10">
       {/* ============================================================== */}
       {/* 1. TOP HEADER & BREADCRUMBS */}
       {/* ============================================================== */}
       {activeTab === "overview" ? (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+        <div className="hr-dashboard-header smarthr-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-5 rounded-[5px] border border-slate-800 shadow-sm">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1">
-                <SparklesIcon className="w-3.5 h-3.5 text-blue-600" />
+              <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/10 text-white border border-white/15 flex items-center gap-1">
+                <SparklesIcon className="w-3.5 h-3.5 text-[#F26522]" />
                 HR Operations Suite
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-300 mb-1">
+              <HomeIcon className="w-3.5 h-3.5" />
+              <span>Dashboard</span>
+              <ChevronRightIcon className="w-3 h-3" />
+              <span className="font-semibold text-slate-100">HR Dashboard</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               Human Resources Management Desk
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-300 mt-0.5">
               Enterprise staff administration, attendance logs, payroll calculations, and compliance audits.
             </p>
+            <div className="flex flex-wrap items-center gap-2 mt-3">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-slate-200">
+                Employees <strong className="text-white">{overviewCards.totalEmployees ?? 0}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#03C95A]/15 border border-[#03C95A]/30 text-[10px] font-bold text-emerald-300">
+                Present <strong>{overviewCards.presentToday ?? 0}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F26522]/15 border border-[#F26522]/30 text-[10px] font-bold text-orange-300">
+                Pending <strong>{headerPendingCount}</strong>
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
-              <BuildingOffice2Icon className="w-4 h-4 text-slate-500" />
-              <span className="font-bold text-slate-900">{activeCompany}</span>
-            </div>
-
+          <div className="flex items-center gap-2.5">
             <button
               onClick={loadOverview}
               disabled={loadingOverview}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] border border-white/15 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition cursor-pointer"
               title="Refresh HR Data"
             >
-              <ArrowPathIcon className={`w-3.5 h-3.5 ${loadingOverview ? "animate-spin" : ""}`} />
+              <ArrowPathIcon className={`w-3.5 h-3.5 text-orange-300 ${loadingOverview ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Sync Data</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between bg-white px-5 py-3 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="smarthr-card flex items-center justify-between bg-white px-5 py-3 rounded-2xl border border-slate-200/80 shadow-xs">
           <div className="flex items-center gap-2 text-xs">
             <button
               onClick={() => handleNavigate("overview")}
@@ -233,11 +250,6 @@ export default function HrDashboard() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs">
-              <BuildingOffice2Icon className="w-4 h-4 text-slate-500" />
-              <span>{activeCompany}</span>
-            </div>
-
             <button
               onClick={loadOverview}
               disabled={loadingOverview}
@@ -318,7 +330,8 @@ export default function HrDashboard() {
         "employee-checkin",
         "employee-checkout",
         "attendance-records",
-        "attendance-reports"
+        "attendance-reports",
+        "auto-punch"
       ].includes(activeTab) && (
         <HrAttendanceModule
           subTab={activeTab}
@@ -477,7 +490,7 @@ export default function HrDashboard() {
             activeTab === "termination-letter" ? "Termination Letter" :
             "Overview"
           }
-          user={{ role: "hr", name: "HR Manager" }}
+          user={user || { role: "hr", name: "HR Manager" }}
           isHR={true}
           readOnly={false}
           onRefreshData={loadOverview}

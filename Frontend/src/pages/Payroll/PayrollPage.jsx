@@ -22,7 +22,6 @@ import PayslipManagement from "../../components/FinanceCompliance/PayslipManagem
 import LoanManagement from "../../components/FinanceCompliance/LoanManagement";
 import ESIManagement from "../../components/FinanceCompliance/ESIManagement";
 import ProfessionalTax from "../../components/FinanceCompliance/ProfessionalTax";
-import PayrollReports from "../../components/FinanceCompliance/PayrollReports";
 
 export const PAYROLL_SUBSECTIONS = [
   { id: "dashboard", name: "Payroll Dashboard", path: "/payroll/dashboard", icon: ClockIcon, short: "Dashboard" },
@@ -31,8 +30,7 @@ export const PAYROLL_SUBSECTIONS = [
   { id: "payslips", name: "Payslips", path: "/payroll/payslips", icon: DocumentTextIcon, short: "Payslips" },
   { id: "loan-advance", name: "Loan & Advance", path: "/payroll/loan-advance", icon: CreditCardIcon, short: "Loans" },
   { id: "esi", name: "ESI Management", path: "/payroll/esi", icon: ShieldCheckIcon, short: "ESI" },
-  { id: "pt", name: "Professional Tax (PT)", path: "/payroll/pt", icon: BuildingOffice2Icon, short: "PT" },
-  { id: "reports", name: "Payroll Reports", path: "/payroll/reports", icon: ChartBarIcon, short: "Reports" }
+  { id: "pt", name: "Professional Tax (PT)", path: "/payroll/pt", icon: BuildingOffice2Icon, short: "PT" }
 ];
 
 export default function PayrollPage({ subpage }) {
@@ -67,17 +65,17 @@ export default function PayrollPage({ subpage }) {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             {/* Breadcrumb */}
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold">
-              <Link to="/" className="hover:text-indigo-600 transition">TechnoVani HRMS</Link>
+              <Link to="/" className="hover:text-[#F26522] transition">TechnoVani HRMS</Link>
               <ChevronRightIcon className="w-3.5 h-3.5 text-slate-400" />
-              <Link to="/payroll/dashboard" className="text-slate-700 hover:text-indigo-600 transition">Payroll</Link>
+              <Link to="/payroll/dashboard" className="text-slate-700 hover:text-[#F26522] transition">Payroll</Link>
               <ChevronRightIcon className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-indigo-600 font-bold">{activeSubsection.name}</span>
+              <span className="text-[#F26522] font-bold">{activeSubsection.name}</span>
             </div>
 
             {/* Status Pill */}
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-[#FFF5F0] text-[#F26522] border border-[#F26522]/20 shadow-2xs">
+                <span className="w-2 h-2 rounded-full bg-[#F26522] animate-pulse"></span>
                 Official Finance & Compliance Suite
               </span>
             </div>
@@ -92,10 +90,10 @@ export default function PayrollPage({ subpage }) {
                 <button
                   key={sub.id}
                   onClick={() => navigate(sub.path)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
                     isActive
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 border border-slate-200 shadow-2xs"
+                      ? "bg-[#F26522] text-white shadow-xs"
+                      : "bg-white hover:bg-[#FFF5F0] text-slate-600 hover:text-[#F26522] border border-[#E5E7EB]"
                   }`}
                 >
                   <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-slate-500"}`} />
@@ -116,7 +114,6 @@ export default function PayrollPage({ subpage }) {
         {activeSubpageId === "loan-advance" && <LoanManagement />}
         {activeSubpageId === "esi" && <ESIManagement />}
         {activeSubpageId === "pt" && <ProfessionalTax />}
-        {activeSubpageId === "reports" && <PayrollReports />}
       </div>
     </div>
   );

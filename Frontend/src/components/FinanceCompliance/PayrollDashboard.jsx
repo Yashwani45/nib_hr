@@ -35,7 +35,7 @@ import {
 } from "recharts";
 import { apiFetch } from "../../services/hrApi";
 
-const PIE_COLORS = ["#4f46e5", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"];
+const PIE_COLORS = ["#F26522", "#0C4B5E", "#03C95A", "#FFC107", "#E70D0D", "#AB47BC"];
 
 const PayrollDashboard = ({ onRefreshData }) => {
   const navigate = useNavigate();

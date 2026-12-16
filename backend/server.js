@@ -507,6 +507,23 @@ const startDatabaseVSCodeSync = () => {
       // Fail silently to avoid polluting server logs
     }
   }, 4000); // Poll every 4 seconds
+
+  // Automatic Office-Timing Punch-In / Punch-Out Scheduler (every 60s)
+  const { processAutoPunchForTenant } = require('./controllers/talent/hr_enterprise_controller');
+  setInterval(async () => {
+    try {
+      const tenants = await masterSequelize.query(
+        "SELECT id FROM tenants WHERE status = 'Active'",
+        { type: masterSequelize.QueryTypes.SELECT }
+      );
+      for (const tenant of tenants) {
+        const tenantDb = await getTenantConnection(tenant.id).catch(() => null);
+        if (tenantDb) {
+          await processAutoPunchForTenant(tenantDb, { throttled: false }).catch(() => {});
+        }
+      }
+    } catch {}
+  }, 60000);
 };
 
 startServer();

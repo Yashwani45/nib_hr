@@ -14,17 +14,17 @@ const Button = ({
   className = '',
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center justify-center font-semibold transition-all duration-150 rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed select-none cursor-pointer';
+  const baseStyles = 'inline-flex items-center justify-center font-semibold transition-all duration-150 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed select-none cursor-pointer';
 
   const variants = {
-    primary: 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs focus:ring-blue-500/40 active:bg-blue-800',
-    secondary: 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 shadow-2xs focus:ring-slate-300 active:bg-slate-100',
-    success: 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs focus:ring-emerald-500/40 active:bg-emerald-800',
-    danger: 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs focus:ring-rose-500/40 active:bg-rose-800',
-    warning: 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs focus:ring-amber-500/40 active:bg-amber-700',
-    info: 'bg-sky-600 hover:bg-sky-700 text-white shadow-xs focus:ring-sky-500/40 active:bg-sky-800',
-    outline: 'border border-slate-200 hover:border-slate-300 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs focus:ring-slate-300',
-    ghost: 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 focus:ring-slate-300',
+    primary: 'bg-[#F26522] hover:bg-[#E05615] text-white shadow-xs focus:ring-[#F26522]/40 active:bg-[#CC4A0E]',
+    secondary: 'bg-white hover:bg-[#F8F9FA] text-[#202C4B] border border-[#EDEDED] shadow-2xs focus:ring-slate-300 active:bg-slate-100',
+    success: 'bg-[#03C95A] hover:bg-[#02B04E] text-white shadow-xs focus:ring-[#03C95A]/40 active:bg-[#029944]',
+    danger: 'bg-[#E70D0D] hover:bg-[#CC0B0B] text-white shadow-xs focus:ring-[#E70D0D]/40 active:bg-[#B00909]',
+    warning: 'bg-[#FFC107] hover:bg-[#E6AE06] text-[#202C4B] shadow-xs focus:ring-[#FFC107]/40 active:bg-[#CC9A05]',
+    info: 'bg-[#1B84FF] hover:bg-[#0E74EC] text-white shadow-xs focus:ring-[#1B84FF]/40 active:bg-[#0A64CE]',
+    outline: 'border border-[#EDEDED] hover:border-[#D5D8DD] bg-white text-[#202C4B] hover:bg-[#F8F9FA] shadow-2xs focus:ring-slate-300',
+    ghost: 'text-[#6B7280] hover:text-[#202C4B] hover:bg-[#F8F9FA] focus:ring-slate-300',
   };
 
   const sizes = {

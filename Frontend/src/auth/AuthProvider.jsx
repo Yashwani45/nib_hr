@@ -2,6 +2,7 @@ import React, { createContext, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { loginSuccess, logoutSuccess } from "../redux/authSlice";
+import { getActiveCompanyContext } from "../services/hrApi";
 
 const AuthContext = createContext(null);
 
@@ -24,6 +25,18 @@ export const AuthProvider = ({ children }) => {
   const fetchWithAuth = async (url, options = {}) => {
     const headers = { ...(options.headers || {}) };
     if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (!headers["X-Company-Code"] && !headers["x-company-code"]) {
+      const companyCode =
+        getActiveCompanyContext() ||
+        user?.companyCode ||
+        user?.company_code ||
+        user?.tenantDb ||
+        localStorage.getItem("selected_company_code") ||
+        localStorage.getItem("selected_tenant_db");
+      if (companyCode) {
+        headers["X-Company-Code"] = String(companyCode).trim();
+      }
+    }
     
     try {
       const response = await fetch(url, { ...options, headers });

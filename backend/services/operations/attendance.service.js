@@ -199,7 +199,7 @@ class AttendanceService {
     }
 
     // Filter to strictly enabled core 4 methods and sanitize internal secrets
-    const CORE_4 = ['GEO', 'BIOMETRIC', 'QR'];
+    const CORE_4 = ['GEO', 'FACE', 'BIOMETRIC', 'QR'];
     const allowed = config.methods
       .filter(m => m.is_enabled && CORE_4.includes(String(m.method_type).toUpperCase()))
       .map(m => {

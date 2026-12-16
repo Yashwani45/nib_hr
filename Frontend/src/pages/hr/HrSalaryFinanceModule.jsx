@@ -223,12 +223,12 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
+    <div className="smarthr-page-layout flex flex-col lg:flex-row items-start gap-4">
       {/* ============================================================== */}
       {/* LEFT COLUMN: PAYROLL SUITE - Module Operations Card */}
       {/* ============================================================== */}
-      <div className="w-full lg:w-64 xl:w-68 shrink-0 space-y-3">
-        <div className="bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
+      <div className="w-full lg:w-64 xl:w-68 shrink-0 space-y-3 lg:sticky lg:top-[84px]">
+        <div className="smarthr-card bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
           <div className="border-b border-slate-100 pb-2 px-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
               PAYROLL SUITE
@@ -244,9 +244,9 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
                 <button
                   key={item.id}
                   onClick={() => handleViewChange(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-left transition-all duration-150 cursor-pointer ${
                     isActive
-                      ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
+                      ? "bg-[#F26522] text-white font-bold shadow-md shadow-[#F26522]/20 ring-1 ring-[#F26522]"
                       : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                   }`}
                 >
@@ -276,7 +276,7 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center ${
                           isActive
-                            ? "bg-white text-blue-600 font-black shadow-2xs"
+                            ? "bg-white text-[#F26522] font-black shadow-2xs"
                             : "bg-slate-100 text-slate-600 border border-slate-200/80"
                         }`}
                       >
@@ -338,8 +338,8 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
 
         {/* 4 Pastel KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-11 h-11">
               <CurrencyRupeeIcon className="w-6 h-6" />
             </div>
             <div>
@@ -350,8 +350,8 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
             </div>
           </div>
 
-          <div className="bg-purple-50/70 border border-purple-100 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-purple w-11 h-11">
               <BanknotesIcon className="w-6 h-6" />
             </div>
             <div>
@@ -362,8 +362,8 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
             </div>
           </div>
 
-          <div className="bg-amber-50/70 border border-amber-100 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-11 h-11">
               <CalculatorIcon className="w-6 h-6" />
             </div>
             <div>
@@ -374,8 +374,8 @@ export default function HrSalaryFinanceModule({ subTab, onNavigate, onShowToast 
             </div>
           </div>
 
-          <div className="bg-emerald-50/70 border border-emerald-100 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3.5">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-green w-11 h-11">
               <UserGroupIcon className="w-6 h-6" />
             </div>
             <div>

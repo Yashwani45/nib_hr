@@ -37,7 +37,7 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
   const [selectedEmp, setSelectedEmp] = useState("ALL");
   const [selectedDept, setSelectedDept] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [viewMode, setViewMode] = useState("calendar"); // "calendar" | "table"
+  const [viewMode, setViewMode] = useState("summary"); // "summary" | "table"
   const [activeDayDetail, setActiveDayDetail] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -49,14 +49,28 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
   });
   const [isSaving, setIsSaving] = useState(false);
 
-  // Departments list for dropdown
+  // Departments list merged across employees & attendance records
   const departments = useMemo(() => {
     const set = new Set();
     employees.forEach(e => {
       if (e.department) set.add(e.department);
     });
+    records.forEach(r => {
+      if (r.department) set.add(r.department);
+    });
     return Array.from(set).sort();
-  }, [employees]);
+  }, [employees, records]);
+
+  // Helper to resolve department for a record
+  const resolveRecordDept = (r) => {
+    if (r.department) return r.department;
+    const emp = employees.find(
+      (e) =>
+        (r.empId && (e.employeeCode === r.empId || String(e.id) === String(r.empId))) ||
+        (r.employeeId && (e.employeeCode === r.employeeId || String(e.id) === String(r.employeeId)))
+    );
+    return emp?.department || "General";
+  };
 
   // Filter records for the selected month and year
   const monthFilteredRecords = useMemo(() => {
@@ -73,7 +87,7 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
       }
 
       if (selectedDept !== "ALL") {
-        const rDept = String(r.department || "").toLowerCase();
+        const rDept = String(resolveRecordDept(r)).toLowerCase();
         if (rDept !== selectedDept.toLowerCase()) return false;
       }
 
@@ -141,6 +155,39 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
     });
     return map;
   }, [monthFilteredRecords, totalDaysInMonth]);
+
+  // Employee-wise monthly rollup for Staff Summary tab
+  const employeeMonthlySummary = useMemo(() => {
+    const byEmp = new Map();
+    monthFilteredRecords.forEach((r) => {
+      const code = String(r.empId || r.employeeId || r.name || "EMP").trim();
+      if (!byEmp.has(code)) {
+        byEmp.set(code, {
+          empId: code,
+          name: r.name || "Employee",
+          department: resolveRecordDept(r),
+          present: 0,
+          absent: 0,
+          late: 0,
+          halfDay: 0,
+          totalHours: 0,
+          overtime: 0,
+          logs: 0
+        });
+      }
+      const entry = byEmp.get(code);
+      entry.logs += 1;
+      const st = String(r.status || "").toLowerCase();
+      if (st.includes("present")) entry.present += 1;
+      else if (st.includes("absent")) entry.absent += 1;
+      else if (st.includes("half")) entry.halfDay += 1;
+      else if (st.includes("late")) entry.late += 1;
+      if (r.lateComing && Number(r.lateComing) > 0 && !st.includes("late")) entry.late += 1;
+      entry.totalHours += Number(r.workingHours || r.working_hours || 0) || 0;
+      entry.overtime += Number(r.overtime || r.overtimeHours || 0) || 0;
+    });
+    return Array.from(byEmp.values()).sort((a, b) => b.present - a.present || a.name.localeCompare(b.name));
+  }, [monthFilteredRecords]);
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -277,29 +324,14 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
               </button>
             </div>
 
-            {/* Employee Filter */}
-            <select
-              value={selectedEmp}
-              onChange={(e) => setSelectedEmp(e.target.value)}
-              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="ALL">All Employees</option>
-              {employees.map(emp => {
-                const code = emp.employeeCode || emp.emp_code || emp.id;
-                const name = `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || emp.employeeName || code;
-                return (
-                  <option key={emp.id} value={code}>
-                    {code} - {name}
-                  </option>
-                );
-              })}
-            </select>
-
             {/* Department Filter */}
             {departments.length > 0 && (
               <select
                 value={selectedDept}
-                onChange={(e) => setSelectedDept(e.target.value)}
+                onChange={(e) => {
+                  setSelectedDept(e.target.value);
+                  setSelectedEmp("ALL");
+                }}
                 className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
                 <option value="ALL">All Departments</option>
@@ -309,16 +341,36 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
               </select>
             )}
 
+            {/* Employee Filter */}
+            <select
+              value={selectedEmp}
+              onChange={(e) => setSelectedEmp(e.target.value)}
+              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[200px]"
+            >
+              <option value="ALL">All Employees</option>
+              {employees
+                .filter((emp) => selectedDept === "ALL" || String(emp.department || "").toLowerCase() === selectedDept.toLowerCase())
+                .map(emp => {
+                  const code = emp.employeeCode || emp.emp_code || emp.id;
+                  const name = `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || emp.employee_name || emp.employeeName || code;
+                  return (
+                    <option key={emp.id} value={code}>
+                      {code} - {name}
+                    </option>
+                  );
+                })}
+            </select>
+
             {/* View Mode Toggle */}
             <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button
-                onClick={() => setViewMode("calendar")}
+                onClick={() => setViewMode("summary")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  viewMode === "calendar" ? "bg-white text-blue-600 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                  viewMode === "summary" ? "bg-white text-blue-600 shadow-sm" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <CalendarIcon className="w-3.5 h-3.5" />
-                Calendar
+                <UserGroupIcon className="w-3.5 h-3.5" />
+                Staff Summary
               </button>
               <button
                 onClick={() => setViewMode("table")}
@@ -327,7 +379,7 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
                 }`}
               >
                 <TableCellsIcon className="w-3.5 h-3.5" />
-                Table
+                Daily Logs
               </button>
             </div>
 
@@ -435,133 +487,66 @@ const MonthlyAttendance = ({ records = [], dbData = {}, onRefreshData }) => {
         </div>
       </div>
 
-      {/* Main View: Calendar Grid or Detailed Table */}
-      {viewMode === "calendar" ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden p-6">
-          <div className="flex items-center justify-between mb-4">
+      {/* Main View: Staff Summary or Detailed Logs */}
+      {viewMode === "summary" ? (
+        /* Employee-Wise Monthly Rollup Summary */
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-800">
-              Punch Calendar Grid • {MONTH_NAMES[selectedMonth]} {selectedYear}
+              Employee-Wise Monthly Attendance Summary • {MONTH_NAMES[selectedMonth]} {selectedYear} ({employeeMonthlySummary.length} Staff)
             </h3>
-            <div className="flex items-center gap-3 text-xs text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Present
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span> Absent
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Late
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300"></span> Weekend
-              </span>
-            </div>
           </div>
 
-          {/* Days of Week Header */}
-          <div className="grid grid-cols-7 gap-2 mb-2">
-            {DAYS_OF_WEEK.map((day, idx) => (
-              <div
-                key={day}
-                className={`text-center py-2 rounded-xl text-xs font-extrabold ${
-                  idx === 0 || idx === 6 ? "text-slate-400 bg-slate-50" : "text-slate-700 bg-slate-100/70"
-                }`}
-              >
-                {day}
-              </div>
-            ))}
-          </div>
-
-          {/* Calendar Grid Cells */}
-          <div className="grid grid-cols-7 gap-2">
-            {/* Empty prefix cells for days before day 1 */}
-            {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
-              <div key={`empty-${idx}`} className="min-h-[90px] rounded-xl bg-slate-50/50 border border-slate-100/50"></div>
-            ))}
-
-            {/* Days of the month */}
-            {Array.from({ length: totalDaysInMonth }).map((_, idx) => {
-              const dayNumber = idx + 1;
-              const dateObj = new Date(selectedYear, selectedMonth, dayNumber);
-              const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
-              const dayPunches = dayRecordsMap[dayNumber] || [];
-              const hasRecords = dayPunches.length > 0;
-
-              // Aggregate day status
-              let dayBadgeColor = "bg-slate-50 text-slate-400 border-slate-200";
-              let dayStatusLabel = isWeekend ? "Weekend" : "No Punch";
-
-              if (hasRecords) {
-                const anyPresent = dayPunches.some(p => String(p.status).toLowerCase().includes("present"));
-                const anyLate = dayPunches.some(p => String(p.status).toLowerCase().includes("late") || (p.lateComing && p.lateComing > 0));
-                const anyAbsent = dayPunches.some(p => String(p.status).toLowerCase().includes("absent"));
-
-                if (anyLate) {
-                  dayBadgeColor = "bg-amber-50 text-amber-700 border-amber-200";
-                  dayStatusLabel = "Late";
-                } else if (anyPresent) {
-                  dayBadgeColor = "bg-emerald-50 text-emerald-700 border-emerald-200";
-                  dayStatusLabel = "Present";
-                } else if (anyAbsent) {
-                  dayBadgeColor = "bg-red-50 text-red-700 border-red-200";
-                  dayStatusLabel = "Absent";
-                }
-              }
-
-              return (
-                <div
-                  key={`day-${dayNumber}`}
-                  onClick={() => hasRecords && setActiveDayDetail({ dayNumber, punches: dayPunches })}
-                  className={`min-h-[100px] p-2.5 rounded-xl border transition-all flex flex-col justify-between ${
-                    hasRecords
-                      ? "cursor-pointer hover:shadow-md hover:border-blue-300 bg-white"
-                      : isWeekend
-                      ? "bg-slate-50/60 border-slate-100"
-                      : "bg-white border-slate-100"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs font-bold ${isWeekend ? "text-slate-400" : "text-slate-800"}`}>
-                      {dayNumber}
-                    </span>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${dayBadgeColor}`}>
-                      {dayStatusLabel}
-                    </span>
-                  </div>
-
-                  {hasRecords ? (
-                    <div className="mt-2 space-y-1">
-                      {dayPunches.slice(0, 2).map((p, pIdx) => (
-                        <div key={p.id || pIdx} className="text-[10px] text-slate-600 bg-slate-50 rounded px-1.5 py-0.5 flex items-center justify-between">
-                          <span className="font-semibold truncate max-w-[65px]">
-                            {p.checkIn ? p.checkIn.slice(0, 5) : "--"}
-                          </span>
-                          <span className="text-slate-400">→</span>
-                          <span className="font-semibold truncate max-w-[65px]">
-                            {p.checkOut ? p.checkOut.slice(0, 5) : "--"}
-                          </span>
-                        </div>
-                      ))}
-                      {dayPunches.length > 2 && (
-                        <p className="text-[9px] text-blue-600 font-bold text-center">
-                          +{dayPunches.length - 2} more punches
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-[10px] text-slate-300 text-center py-2">
-                      {isWeekend ? "Off Day" : "--"}
-                    </div>
-                  )}
-
-                  {hasRecords && (
-                    <div className="text-[9px] text-slate-400 font-medium mt-1">
-                      {dayPunches.length} punch log{dayPunches.length > 1 ? "s" : ""}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-100">
+                <tr>
+                  <th className="px-4 py-3">Employee</th>
+                  <th className="px-4 py-3">Department</th>
+                  <th className="px-4 py-3 text-center">Present</th>
+                  <th className="px-4 py-3 text-center">Absent</th>
+                  <th className="px-4 py-3 text-center">Late / Half</th>
+                  <th className="px-4 py-3 text-right">Work Hours</th>
+                  <th className="px-4 py-3 text-right">Overtime</th>
+                  <th className="px-4 py-3">Attendance %</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {employeeMonthlySummary.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                      No employee attendance summary found for {MONTH_NAMES[selectedMonth]} {selectedYear}.
+                    </td>
+                  </tr>
+                ) : (
+                  employeeMonthlySummary.map((row) => {
+                    const pct = row.logs > 0 ? Math.round((row.present / row.logs) * 100) : 0;
+                    return (
+                      <tr key={row.empId} className="hover:bg-slate-50/70 transition">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{row.name}</div>
+                          <div className="text-[10px] font-mono text-blue-600">{row.empId}</div>
+                        </td>
+                        <td className="px-4 py-3 font-medium">{row.department}</td>
+                        <td className="px-4 py-3 text-center font-bold text-emerald-600">{row.present}</td>
+                        <td className="px-4 py-3 text-center font-bold text-rose-600">{row.absent}</td>
+                        <td className="px-4 py-3 text-center font-bold text-amber-600">{row.late + row.halfDay}</td>
+                        <td className="px-4 py-3 text-right font-mono font-bold">{row.totalHours.toFixed(1)} hrs</td>
+                        <td className="px-4 py-3 text-right font-mono text-indigo-600 font-bold">{row.overtime.toFixed(1)} hrs</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-20 h-2 bg-slate-100 rounded-full overflow-hidden">
+                              <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="font-mono font-bold text-slate-700">{pct}%</span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       ) : (

@@ -16,8 +16,15 @@ import {
   ShieldCheckIcon
 } from "@heroicons/react/24/outline";
 import { fetchDepartmentHeadEndpoint, getTableData } from "../../services/hrApi";
+import { useAuth } from "../../auth/AuthProvider";
 
 export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, selectedDeptId, onSelectDept }) {
+  const { user: authUser } = useAuth();
+  const rawRole = typeof authUser?.role === "object" ? (authUser?.role?.name || authUser?.role?.roleName) : authUser?.role;
+  const isGlobalAdmin = ["admin", "superadmin", "hr", "hradmin"].includes(String(rawRole || "").toLowerCase().trim());
+  const userDeptId = String(authUser?.departmentId || authUser?.department_id || "").trim();
+  const userDeptName = String(authUser?.departmentName || authUser?.department || "").trim();
+  const userEmail = String(authUser?.email || "").toLowerCase().trim();
   const [currentView, setCurrentView] = useState(() => subTab || "overview");
   const [loading, setLoading] = useState(false);
   const [departments, setDepartments] = useState([]);
@@ -27,12 +34,12 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
   const [rosterSearch, setRosterSearch] = useState("");
 
   const [overview, setOverview] = useState({
-    activeTasks: 8,
-    departmentGoals: 5,
-    announcementsCount: 3,
-    performanceScore: 94.2,
-    budgetUtilization: 68.5,
-    pendingApprovals: 2
+    activeTasks: 0,
+    departmentGoals: 0,
+    announcementsCount: 0,
+    performanceScore: 0,
+    budgetUtilization: 0,
+    pendingApprovals: 0
   });
 
   useEffect(() => {
@@ -53,20 +60,42 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
       setLoading(true);
       const [deptRes, empRes, desigRes] = await Promise.all([
         getTableData("department").catch(() => []),
-        getTableData("employee_profile").catch(() => []),
+        fetchDepartmentHeadEndpoint("employees").catch(() => null),
         getTableData("designation").catch(() => [])
       ]);
 
-      const deptList = Array.isArray(deptRes) ? deptRes : (deptRes?.data || []);
-      const empList = Array.isArray(empRes) ? empRes : (empRes?.data || []);
+      const rawDeptList = Array.isArray(deptRes) ? deptRes : (deptRes?.data || []);
+      const empList = Array.isArray(empRes?.data?.employees)
+        ? empRes.data.employees
+        : (Array.isArray(empRes?.data) ? empRes.data : (Array.isArray(empRes) ? empRes : []));
       const desigList = Array.isArray(desigRes) ? desigRes : (desigRes?.data || []);
+
+      const matchedOwnDepts = !isGlobalAdmin
+        ? rawDeptList.filter((d) => {
+            const dId = String(d.id || "").trim();
+            const dName = String(d.deptName || d.dept_name || d.name || "").toLowerCase().trim();
+            const dHrEmail = String(d.hrEmail || d.hr_email || "").toLowerCase().trim();
+            return (
+              (userDeptId && dId === userDeptId) ||
+              (userDeptName && dName === userDeptName.toLowerCase()) ||
+              (userEmail && dHrEmail === userEmail)
+            );
+          })
+        : rawDeptList;
+
+      const deptList = matchedOwnDepts.length > 0 ? matchedOwnDepts : rawDeptList;
 
       setDepartments(deptList);
       setEmployees(empList);
       setDesignations(desigList);
 
       if (!activeDeptId && deptList.length > 0) {
-        setActiveDeptId(deptList[0].id || deptList[0].deptCode);
+        const preferred = deptList.find((d) => {
+          const dId = String(d.id || "").trim();
+          const dName = String(d.deptName || d.dept_name || d.name || "").toLowerCase().trim();
+          return (userDeptId && dId === userDeptId) || (userDeptName && dName === userDeptName.toLowerCase());
+        }) || deptList[0];
+        setActiveDeptId(preferred.id || preferred.deptCode || preferred.dept_code);
       }
 
       const res = await fetchDepartmentHeadEndpoint("overview");
@@ -125,9 +154,10 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
     if (activeDept.headEmployeeDetails) {
       return `${activeDept.headEmployeeDetails.firstName || ''} ${activeDept.headEmployeeDetails.lastName || ''}`.trim() || activeDept.headEmployeeDetails.name;
     }
-    const headEmp = employees.find(e => String(e.id) === String(activeDept.headEmployeeId));
+    const headId = activeDept.headEmployeeId || activeDept.head_employee_id;
+    const headEmp = headId ? employees.find(e => String(e.id) === String(headId)) : null;
     if (headEmp) {
-      return headEmp.employeeName || `${headEmp.firstName || ''} ${headEmp.lastName || ''}`.trim() || headEmp.name;
+      return headEmp.employee_name || headEmp.employeeName || `${headEmp.firstName || ''} ${headEmp.lastName || ''}`.trim() || headEmp.name;
     }
     return "Department Head";
   }, [activeDept, employees]);
@@ -168,135 +198,20 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
-      {/* LEFT COLUMN: MODULE OPERATIONS & DEPARTMENT PICKER */}
-      <div className="w-full lg:w-68 xl:w-72 shrink-0 space-y-3">
-        
-        {/* Department Switcher */}
-        <div className="bg-white rounded-3xl p-4 border border-slate-200/90 shadow-sm space-y-2.5">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2 px-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
-              DEPARTMENT SCOPE
-            </span>
-            <span className="text-[10px] font-bold text-slate-400">
-              {departments.length} Depts
-            </span>
-          </div>
-
+    <div className="w-full space-y-4">
+      {/* Top Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1">
           <div>
-            <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider block mb-1">
-              Active Department:
-            </label>
-            <select
-              value={activeDept?.id || ""}
-              onChange={(e) => {
-                setActiveDeptId(e.target.value);
-                if (onSelectDept) onSelectDept(e.target.value);
-              }}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-            >
-              {departments.map((dept) => (
-                <option key={dept.id || dept.deptCode} value={dept.id || dept.deptCode}>
-                  {dept.deptName || dept.dept_name || dept.name} ({dept.deptCode || dept.dept_code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {activeDept && (
-            <div className="p-2.5 rounded-xl bg-blue-50/60 border border-blue-100 text-[11px] space-y-1">
-              <div className="flex justify-between">
-                <span className="text-slate-500">HOD:</span>
-                <span className="font-bold text-slate-800 truncate max-w-[140px]">{hodName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Branch:</span>
-                <span className="font-bold text-slate-800">{activeDept.branch || "Corporate"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Headcount:</span>
-                <span className="font-black text-blue-700">{deptEmployees.length} Staff</span>
-              </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
+              <span>Dashboard</span>
+              <span>›</span>
+              <span className="text-blue-600 font-bold">{activeDeptName} Dashboard</span>
             </div>
-          )}
-        </div>
-
-        {/* Dashboard Navigation Tabs */}
-        <div className="bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
-          <div className="border-b border-slate-100 pb-2 px-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
-              DASHBOARD VIEWS
-            </span>
-            <p className="text-xs font-bold text-slate-800">Department Metrics</p>
-          </div>
-
-          <div className="space-y-1">
-            {subpoints.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => handleSubChange(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
-                    isActive
-                      ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className={`text-xs font-bold truncate leading-tight ${isActive ? "text-white" : "text-slate-800"}`}>
-                        {item.title}
-                      </div>
-                      <div className={`text-[10px] truncate leading-tight mt-0.5 ${isActive ? "text-blue-100" : "text-slate-400"}`}>
-                        {item.subtitle}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 ml-1.5">
-                    {item.count !== undefined && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center ${
-                        isActive ? "bg-white text-blue-600 font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
-                      }`}>
-                        {item.count}
-                      </span>
-                    )}
-                    <ChevronRightIcon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-300"}`} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* RIGHT COLUMN: WORKBENCH */}
-      <div className="flex-1 min-w-0 w-full space-y-4">
-        {/* Top Header */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-blue-600">
-                Department Executive Dashboard
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-extrabold border border-blue-200">
-                {activeDept?.deptCode || "DEPT"}
-              </span>
-            </div>
-            <h1 className="text-xl font-black text-slate-900 tracking-tight mt-1">
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
               {activeDeptName} Dashboard
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live departmental health, headcount roster, registered designations, and budget burn for <strong>{activeDeptName}</strong>.
+              Overview of your department operations, team strength, roles and tasks in real-time.
             </p>
           </div>
 
@@ -304,99 +219,166 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
             <button
               onClick={loadData}
               disabled={loading}
-              className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-600 cursor-pointer flex items-center gap-1.5 text-xs font-bold"
+              className="px-3.5 py-2 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 text-slate-700 shadow-2xs cursor-pointer flex items-center gap-2 text-xs font-bold transition"
               title="Sync Department Data"
             >
-              <ArrowPathIcon className={`w-4 h-4 ${loading ? "animate-spin text-blue-600" : ""}`} />
-              <span className="hidden sm:inline">Refresh Data</span>
+              <ArrowPathIcon className={`w-3.5 h-3.5 text-blue-600 ${loading ? "animate-spin" : ""}`} />
+              <span>Last 30 Days</span>
             </button>
           </div>
         </div>
 
-        {/* 4 LIVE KPI Cards For This Department (Without all-company analysis!) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Department Strength</span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{deptEmployees.length} Staff</div>
-            <div className="text-[11px] text-emerald-600 font-semibold mt-1">100% active roster</div>
+        {/* 4 Reference KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {/* Card 1: Total Employees */}
+          <div className="bg-white p-4 rounded-[10px] border border-[#E5E7EB] shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#2685FF]/40 transition flex items-center justify-between">
+            <div className="flex items-center gap-3 z-10 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[#2685FF] text-white flex items-center justify-center shrink-0">
+                <UserGroupIcon className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-medium text-[#718096] block">Total Employees</span>
+                <div className="text-xl font-bold text-[#172B4D] mt-0.5">{deptEmployees.length} Staff</div>
+                <div className="text-[11px] text-[#00C875] font-semibold mt-0.5">↑ 100% active</div>
+              </div>
+            </div>
+            <svg viewBox="0 0 80 32" className="w-16 h-8 text-[#2685FF]/70 shrink-0" fill="none">
+              <path d="M2 28 C16 24, 22 14, 34 18 C46 22, 56 8, 78 4" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Designations</span>
-            <div className="text-2xl font-black text-blue-600 mt-1">{deptDesignations.length} Roles</div>
-            <div className="text-[11px] text-blue-600 font-semibold mt-1">Under this department</div>
+
+          {/* Card 2: Designations */}
+          <div className="bg-white p-4 rounded-[10px] border border-[#E5E7EB] shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#A947C5]/40 transition flex items-center justify-between">
+            <div className="flex items-center gap-3 z-10 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[#A947C5] text-white flex items-center justify-center shrink-0">
+                <BriefcaseIcon className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-medium text-[#718096] block">Designations</span>
+                <div className="text-xl font-bold text-[#172B4D] mt-0.5">{deptDesignations.length} Roles</div>
+                <div className="text-[11px] text-[#718096] font-medium mt-0.5">Mapped in dept</div>
+              </div>
+            </div>
+            <svg viewBox="0 0 80 32" className="w-16 h-8 text-[#A947C5]/70 shrink-0" fill="none">
+              <path d="M2 24 C18 28, 28 16, 42 20 C56 24, 66 10, 78 6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Department Head</span>
-            <div className="text-base font-black text-slate-800 mt-1 truncate" title={hodName}>{hodName}</div>
-            <div className="text-[11px] text-purple-600 font-semibold mt-1">HOD Lead</div>
+
+          {/* Card 3: Active Tasks */}
+          <div className="bg-white p-4 rounded-[10px] border border-[#E5E7EB] shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#FF783E]/40 transition flex items-center justify-between">
+            <div className="flex items-center gap-3 z-10 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[#FF783E] text-white flex items-center justify-center shrink-0">
+                <ClockIcon className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-medium text-[#718096] block">Active Tasks</span>
+                <div className="text-xl font-bold text-[#172B4D] mt-0.5">{overview.activeTasks || 0} Items</div>
+                <div className="text-[11px] text-[#FF783E] font-semibold mt-0.5">{overview.departmentGoals || 0} Goals live</div>
+              </div>
+            </div>
+            <svg viewBox="0 0 80 32" className="w-16 h-8 text-[#FF783E]/70 shrink-0" fill="none">
+              <path d="M2 26 C18 18, 28 24, 44 12 C56 4, 66 14, 78 6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Department Status</span>
-            <div className="text-xl font-black text-emerald-600 mt-1">{activeDept?.status || "Active"}</div>
-            <div className="text-[11px] text-slate-500 font-semibold mt-1">{activeDept?.branch || "Main Facility"}</div>
+
+          {/* Card 4: Department Status */}
+          <div className="bg-white p-4 rounded-[10px] border border-[#E5E7EB] shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#00C875]/40 transition flex items-center justify-between">
+            <div className="flex items-center gap-3 z-10 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[#00C875] text-white flex items-center justify-center shrink-0">
+                <CheckCircleIcon className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] font-medium text-[#718096] block">System Status</span>
+                <div className="text-xl font-bold text-[#172B4D] mt-0.5">{activeDept?.status || "Active"}</div>
+                <div className="text-[11px] text-[#0E5268] font-semibold mt-0.5 truncate" title={hodName}>HOD: {hodName}</div>
+              </div>
+            </div>
+            <svg viewBox="0 0 80 32" className="w-16 h-8 text-[#00C875]/70 shrink-0" fill="none">
+              <path d="M2 22 C16 26, 30 12, 46 16 C60 20, 68 8, 78 5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+            </svg>
           </div>
         </div>
 
         {/* SUBVIEW 1: DEPARTMENT OVERVIEW */}
         {currentView === "overview" && (
           <div className="space-y-4">
-            {/* Top row: Department Details & Designations breakdown */}
+            {/* Middle Bento Grid: Quick Insights & Registered Designations */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-sm space-y-3">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs space-y-3">
+                <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2 border-b border-slate-100 pb-2.5">
                   <BuildingOffice2Icon className="w-4 h-4 text-blue-600" />
-                  <span>Department Profile &amp; Vitals</span>
+                  <span>Quick Insights</span>
                 </h3>
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                    <span className="text-slate-500 font-medium">Department Name</span>
-                    <span className="font-bold text-slate-900">{activeDeptName}</span>
+                <div className="divide-y divide-slate-100 text-xs">
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-slate-600 font-semibold flex items-center gap-2">
+                      <UserGroupIcon className="w-4 h-4 text-slate-400" />
+                      Total Employees
+                    </span>
+                    <span className="font-black text-slate-900 text-sm">{deptEmployees.length}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                    <span className="text-slate-500 font-medium">Department Code</span>
-                    <span className="font-mono font-bold text-blue-600">{activeDept?.deptCode || activeDept?.dept_code || "DEP"}</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-slate-600 font-semibold flex items-center gap-2">
+                      <BriefcaseIcon className="w-4 h-4 text-slate-400" />
+                      Registered Designations
+                    </span>
+                    <span className="font-black text-slate-900 text-sm">{deptDesignations.length}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                    <span className="text-slate-500 font-medium">Head of Department (HOD)</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-slate-600 font-semibold flex items-center gap-2">
+                      <UserIcon className="w-4 h-4 text-slate-400" />
+                      Head of Department (HOD)
+                    </span>
                     <span className="font-bold text-slate-900">{hodName}</span>
                   </div>
-                  <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                    <span className="text-slate-500 font-medium">Assigned Branch</span>
-                    <span className="font-bold text-slate-900">{activeDept?.branch || "Head Office Facility"}</span>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-slate-600 font-semibold flex items-center gap-2">
+                      <ShieldCheckIcon className="w-4 h-4 text-slate-400" />
+                      Department Code / Branch
+                    </span>
+                    <span className="font-bold text-blue-600">
+                      {activeDept?.deptCode || activeDept?.dept_code || "DEP"} • {activeDept?.branch || activeDept?.branchName || "Main Headquarters"}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Designations in this department */}
-              <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    <BriefcaseIcon className="w-4 h-4 text-indigo-600" />
-                    <span>Registered Designations ({deptDesignations.length})</span>
+              <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                    <ChartBarIcon className="w-4 h-4 text-blue-600" />
+                    <span>Designations &amp; Role Summary ({deptDesignations.length})</span>
                   </h3>
-                  <span className="text-[10px] text-slate-400 font-semibold">In this department</span>
+                  <button
+                    type="button"
+                    onClick={() => handleSubChange("team-performance")}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+                  >
+                    View Details →
+                  </button>
                 </div>
-                
+
                 {deptDesignations.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic py-6 text-center">No designations mapped to this department yet.</p>
+                  <p className="text-xs text-slate-400 italic py-8 text-center">No designations mapped to this department yet.</p>
                 ) : (
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {deptDesignations.map(d => {
-                      const assignedEmps = deptEmployees.filter(e => 
+                      const assignedEmps = deptEmployees.filter(e =>
                         String(e.designationId || e.designation_id) === String(d.id) ||
                         String(e.designation || "").toLowerCase().trim() === String(d.desigName || d.desig_name || "").toLowerCase().trim()
                       ).length;
                       return (
-                        <div key={d.id} className="p-2.5 bg-slate-50 border border-slate-200/70 rounded-xl flex items-center justify-between text-xs">
+                        <div key={d.id} className="p-2.5 bg-slate-50/80 border border-slate-200/70 rounded-xl flex items-center justify-between text-xs">
                           <div>
                             <span className="font-bold text-slate-900">{d.desigName || d.desig_name}</span>
                             <span className="text-[10px] text-slate-400 font-mono ml-2">({d.desigCode || d.desig_code})</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 text-[10px] font-bold">
-                              {d.jobLevel || "L1"}
+                              {d.jobLevel || d.job_level || "L1"}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-black">
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-black">
                               {assignedEmps} Staff
                             </span>
                           </div>
@@ -409,20 +391,15 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
             </div>
 
             {/* Bottom Row: Staff Roster Table for this Department */}
-            <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                    <UserGroupIcon className="w-4 h-4 text-emerald-600" />
-                    <span>Department Staff Roster ({deptEmployees.length} Members)</span>
-                  </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Employees directly assigned to <strong>{activeDeptName}</strong>.
-                  </p>
-                </div>
+                <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                  <UserGroupIcon className="w-4 h-4 text-blue-600" />
+                  <span>Department Staff Roster ({deptEmployees.length} Members)</span>
+                </h3>
 
                 <div className="relative w-full sm:w-64">
-                  <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
                   <input
                     type="text"
                     placeholder="Search staff in department..."
@@ -439,44 +416,44 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
                   <p className="text-xs text-slate-500 font-semibold">No employees found in {activeDeptName}.</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-2xl border border-slate-100">
-                  <table className="min-w-full divide-y divide-slate-150 text-left">
-                    <thead className="bg-slate-50 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
+                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                  <table className="min-w-full divide-y divide-slate-100 text-left">
+                    <thead className="bg-slate-50/80 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
                       <tr>
-                        <th className="px-4 py-3">Employee</th>
-                        <th className="px-4 py-3">Emp Code</th>
-                        <th className="px-4 py-3">Designation</th>
-                        <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3 text-center">Status</th>
+                        <th className="px-4 py-2.5 w-10">#</th>
+                        <th className="px-4 py-2.5">Employee</th>
+                        <th className="px-4 py-2.5">Emp Code</th>
+                        <th className="px-4 py-2.5">Designation</th>
+                        <th className="px-4 py-2.5">Email</th>
+                        <th className="px-4 py-2.5 text-center">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs font-semibold text-slate-700 bg-white">
-                      {filteredRoster.map((emp) => {
-                        const name = emp.employeeName || `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.name || "Employee";
+                      {filteredRoster.map((emp, idx) => {
+                        const name = emp.employee_name || emp.employeeName || `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.name || "Employee";
                         const code = emp.employeeCode || emp.empCode || emp.emp_code || "--";
-                        const desig = emp.designation || "Staff";
+                        const desig = emp.designation || "Employee";
                         const email = emp.officialEmail || emp.email || "--";
                         const status = emp.status || emp.employeeStatus || "Active";
 
                         return (
-                          <tr key={emp.id} className="hover:bg-slate-50/50 transition">
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-black text-xs flex items-center justify-center shrink-0">
-                                  {name.charAt(0).toUpperCase()}
-                                </div>
+                          <tr key={emp.id} className="hover:bg-slate-50/70 transition">
+                            <td className="px-4 py-2.5 text-slate-400 font-bold">{idx + 1}</td>
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
                                 <span className="font-bold text-slate-900">{name}</span>
                               </div>
                             </td>
-                            <td className="px-4 py-3 font-mono text-slate-500 font-bold">{code}</td>
-                            <td className="px-4 py-3">
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[11px] border border-slate-200">
+                            <td className="px-4 py-2.5 font-mono text-slate-600 font-bold">{code}</td>
+                            <td className="px-4 py-2.5">
+                              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold text-[10px] border border-blue-200/70">
                                 {desig}
                               </span>
                             </td>
-                            <td className="px-4 py-3 text-slate-500">{email}</td>
-                            <td className="px-4 py-3 text-center">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <td className="px-4 py-2.5 text-slate-600">{email}</td>
+                            <td className="px-4 py-2.5 text-center">
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 {status}
                               </span>
                             </td>
@@ -543,7 +520,6 @@ export default function DeptDashboardModule({ subTab, onNavigate, onShowToast, s
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }

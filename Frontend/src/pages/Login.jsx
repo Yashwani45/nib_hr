@@ -37,7 +37,7 @@ const Login = () => {
     } else if (roleLower === "receptionist") {
       navigate("/receptionist/dashboard");
     } else if (roleLower === "departmenthr") {
-      navigate("/hr-hub?category=DEPARTMENT&tab=Department%20Dashboard");
+      navigate("/department-head/dashboard");
     } else {
       navigate("/employee/dashboard");
     }
@@ -94,12 +94,14 @@ const Login = () => {
         result = text ? JSON.parse(text) : {};
       }
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || !result.success || !result.data?.accessToken || !result.data?.role) {
         throw new Error(result.error || result.message || "Authentication failed. Please check your credentials.");
       }
 
       // Clear any previous tenant override / impersonation states in localStorage
       localStorage.removeItem("selected_company_code");
+      localStorage.removeItem("user_department");
+      localStorage.removeItem("selected_dept_name");
       localStorage.removeItem("selected_company_name");
       localStorage.removeItem("selected_tenant_db");
       localStorage.removeItem("superadmin_impersonating");
@@ -112,11 +114,9 @@ const Login = () => {
       // Store in AuthProvider and localStorage
       const rawCandidateName = result.data.employeeName || result.data.name || (result.data.email ? result.data.email.split('@')[0] : '');
       const isGenericName = !rawCandidateName || ["admin", "administrator", "user", "root"].includes(String(rawCandidateName).toLowerCase().trim());
-      const resolvedRole = result.data.role || "Employee";
-      const resolvedName = !isGenericName 
-        ? rawCandidateName 
-        : (String(resolvedRole).toLowerCase().includes("admin") ? "Yashwani" : (result.data.email ? result.data.email.split('@')[0] : 'User'));
-      const resolvedDeptName = result.data.departmentName || result.data.department || "General Staff";
+      const resolvedRole = result.data.role;
+      const resolvedName = !isGenericName ? rawCandidateName : (result.data.email ? result.data.email.split('@')[0] : '');
+      const resolvedDeptName = result.data.departmentName || result.data.department || "";
 
       if (result.data.companyName) {
         localStorage.setItem("selected_company_name", result.data.companyName);
@@ -145,83 +145,14 @@ const Login = () => {
       // Direct redirection to the role-specific workspace
       navigateToRoleDashboard(resolvedRole);
     } catch (err) {
-      // Resilient Sandbox Fallback for local testing
-      const mockRoles = {
-        "superadmin@nib.com": "SuperAdmin",
-        "admin@nib.com": "Admin",
-        "admin@nibinsurance.com": "Admin",
-        "manager@nib.com": "DepartmentHead",
-        "hod@nib.com": "DepartmentHead",
-        "depthead@nib.com": "DepartmentHead",
-        "hr@nib.com": "HRAdmin",
-        "accountant@nib.com": "Accountant",
-        "receptionist@nib.com": "Receptionist",
-        "employee@nib.com": "Employee",
-        "yashtech@gmail.com": "Admin",
-        "palakmalviya@gmail.com": "DepartmentHR",
-        "yashtechit@gmail.com": "DepartmentHR",
-        "sunilpatel@gmail.com": "DepartmentHR",
-        "markting@gmail.com": "DepartmentHR",
-        "harsh@gmail.com": "DepartmentHR",
-        "abhishek@gmail.com": "Employee",
-        "yashwani@gmail.com": "Employee",
-        "akanshamishra@gmail.com": "Employee",
-        "deepu@gmail.com": "Employee",
-        "rahul@gmail.com": "Employee",
-        "malviya@gmail.com": "Employee",
-        "deepesh@gmail.com": "Employee",
-        "anjali@gmail.com": "Employee",
-        "mintu@gmail.com": "Employee",
-        "vikram.singh@yashtech.com": "Employee",
-        "sneha.patel@yashtech.com": "Employee",
-        "rohit.sharma@yashtech.com": "Employee",
-        "priya.sharma@yashtech.com": "Employee",
-        "amit.verma@yashtech.com": "Employee",
-        "kavita.jain@yashtech.com": "Employee",
-      };
-
-      const emailLower = email.trim().toLowerCase();
-
-      if (mockRoles[emailLower]) {
-        const resolvedRole = mockRoles[emailLower];
-        const isYash = emailLower.includes("yashtech");
-        const isAlt = emailLower.includes("alt") || emailLower.includes("nib-alt");
-        const resolvedCompCode = isYash ? "983b8e34-1df2-4f9b-af07-693be0b23681" : (isAlt ? "nib-insurance-alt-001" : "2731b266-27c4-483d-a699-382b022d6c50");
-        const resolvedCompName = isYash ? "YashTech Solutions" : (isAlt ? "NIB Insurance (Alt)" : "NIB Insurance");
-
-        localStorage.setItem("selected_branch_id", "ALL");
-        localStorage.setItem("selected_branch_name", "All Branches");
-        localStorage.setItem("selected_branch_code", "ALL");
-        localStorage.setItem("selected_company_name", resolvedCompName);
-        localStorage.setItem("selected_company_code", resolvedCompCode);
-
-        login("mock-token-12345", {
-          email: emailLower,
-          name: emailLower.split("@")[0],
-          employeeName: emailLower.split("@")[0],
-          role: resolvedRole,
-          departmentName: resolvedRole === "DepartmentHR" ? "Department Operations" : undefined,
-          companyCode: resolvedCompCode,
-          companyName: resolvedCompName,
-        });
-        navigateToRoleDashboard(resolvedRole);
-        return;
-      }
-
       setError(
-        err.message === "Failed to fetch" 
+        err.message === "Failed to fetch"
           ? "Backend Server Offline: Please start your server on port 5000."
           : err.message
       );
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillDemoAccount = (demoEmail, demoPass) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError("");
   };
 
   return (
@@ -613,122 +544,7 @@ const Login = () => {
                 </button>
               </form>
 
-              {/* Quick Fill Demo Credentials Section */}
-              <div className="pt-4 border-t border-[#1e2a42]/70 space-y-3 relative z-10">
-                <span className="text-[10px] font-black tracking-widest text-slate-400 uppercase text-center block">
-                  QUICK FILL DEMO CREDENTIALS
-                </span>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5">
-                  {/* Employee */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("employee@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-cyan-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-cyan-500/10"
-                    title="Click to fill Employee credentials"
-                  >
-                    <span className="text-[11px] font-bold text-cyan-300 group-hover:text-white truncate block">
-                      Employee
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      employee@nib.com
-                    </span>
-                  </button>
-
-                  {/* Company Admin */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("admin@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-purple-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-purple-500/10"
-                    title="Click to fill Company Admin credentials"
-                  >
-                    <span className="text-[11px] font-bold text-purple-300 group-hover:text-white truncate block">
-                      Admin
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      admin@nib.com
-                    </span>
-                  </button>
-
-                  {/* HR Admin */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("hr@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-indigo-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-indigo-500/10"
-                    title="Click to fill HR Administrator credentials"
-                  >
-                    <span className="text-[11px] font-bold text-indigo-300 group-hover:text-white truncate block">
-                      HR Admin
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      hr@nib.com
-                    </span>
-                  </button>
-
-                  {/* Accountant */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("accountant@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-emerald-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-emerald-500/10"
-                    title="Click to fill Accountant credentials"
-                  >
-                    <span className="text-[11px] font-bold text-emerald-300 group-hover:text-white truncate block">
-                      Accountant
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      accountant@nib.com
-                    </span>
-                  </button>
-
-                  {/* Receptionist */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("receptionist@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-blue-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-blue-500/10"
-                    title="Click to fill Receptionist credentials"
-                  >
-                    <span className="text-[11px] font-bold text-blue-300 group-hover:text-white truncate block">
-                      Receptionist
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      receptionist@nib.com
-                    </span>
-                  </button>
-
-                  {/* Department Head */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("hod@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-amber-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-amber-500/10"
-                    title="Click to fill Department Head credentials"
-                  >
-                    <span className="text-[11px] font-bold text-amber-300 group-hover:text-white truncate block">
-                      Dept Head
-                    </span>
-                    <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                      hod@nib.com
-                    </span>
-                  </button>
-
-                  {/* SuperAdmin */}
-                  <button
-                    type="button"
-                    onClick={() => fillDemoAccount("superadmin@nib.com", "securepassword")}
-                    className="p-2.5 rounded-2xl bg-[#090f1d] hover:bg-[#11192e] border border-slate-800/80 hover:border-purple-500/60 text-left transition-all duration-150 group cursor-pointer relative overflow-hidden shadow-xs hover:shadow-purple-500/10 col-span-2 sm:col-span-3 flex items-center justify-between"
-                    title="Click to fill SuperAdmin credentials"
-                  >
-                    <div>
-                      <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                        SuperAdmin
-                      </span>
-                      <span className="text-[9px] font-mono text-slate-400 group-hover:text-slate-200 truncate block mt-0.5">
-                        superadmin@nib.com
-                      </span>
-                    </div>
-                    <span className="text-xs text-amber-400 shrink-0 ml-2">🔑 Master Console</span>
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </div>

@@ -6,12 +6,12 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   ExclamationTriangleIcon,
-  BuildingOffice2Icon,
   HomeIcon,
   ChevronRightIcon
 } from "@heroicons/react/24/outline";
 
-// 7 Dedicated Finance & Accounts Modules
+// Finance & Accounts Modules
+import FinanceOverview from "./finance/FinanceOverview";
 import FinanceSalaryPayroll from "./finance/FinanceSalaryPayroll";
 import FinanceAttendance from "./finance/FinanceAttendance";
 import FinanceBank from "./finance/FinanceBank";
@@ -66,7 +66,12 @@ export default function AccountantDashboard() {
   // Determine active module with seamless backwards compatibility
   const activeModule = (() => {
     if (rawModule) return rawModule.toLowerCase().trim();
-    if (!rawTab || rawTab === "overview" || ["salary-structure", "payroll", "payslips", "loans", "deductions", "salary-master", "salary-records"].includes(rawTab)) {
+    if (!rawTab || rawTab === "overview") return "overview";
+    if ([
+      "salary-master", "salary-structure", "employee-salary-records",
+      "payroll-verification", "salary-payments", "payslip-records", "payroll-history",
+      "payroll", "payslips", "loans", "deductions", "salary-records"
+    ].includes(rawTab)) {
       return "salary-payroll";
     }
     if (["daily-attendance", "monthly-summary", "overtime", "leave-summary", "daily-attendance-summary", "monthly-attendance"].includes(rawTab)) {
@@ -87,11 +92,12 @@ export default function AccountantDashboard() {
     if (rawTab.startsWith("report") || rawTab.startsWith("fin-report")) {
       return "reports";
     }
-    return "salary-payroll";
+    return "overview";
   })();
 
   const activeSubTab = rawTab || (
-    activeModule === "salary-payroll" ? "salary-structure" :
+    activeModule === "overview" ? "overview" :
+    activeModule === "salary-payroll" ? "employee-salary-records" :
     activeModule === "attendance" ? "daily-attendance" :
     activeModule === "bank" ? "employee-bank" :
     activeModule === "expense" ? "expense-claims" :
@@ -115,17 +121,15 @@ export default function AccountantDashboard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const activeCompany = localStorage.getItem("selected_company_name") || "NIB Insurance";
-
   return (
-    <div className="w-full space-y-5">
+    <div className="smarthr-page-layout w-full space-y-4 pb-10">
       {/* ============================================================== */}
       {/* 1. TOP HEADER & BREADCRUMBS */}
       {/* ============================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+      <div className="smarthr-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white px-4 py-3 rounded-[5px] border border-[#EDEDED] shadow-xs">
         <div className="flex items-center gap-2 text-xs">
           <button
-            onClick={() => setSearchParams({ module: "salary-payroll", tab: "salary-structure" })}
+            onClick={() => setSearchParams({ module: "overview", tab: "overview" })}
             className="flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
           >
             <HomeIcon className="w-4 h-4" />
@@ -140,17 +144,12 @@ export default function AccountantDashboard() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs">
-            <BuildingOffice2Icon className="w-4 h-4 text-slate-500" />
-            <span>{activeCompany}</span>
-          </div>
-
           <button
             onClick={() => window.location.reload()}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[5px] border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-slate-700 transition cursor-pointer"
             title="Refresh Finance Ledger"
           >
-            <ArrowPathIcon className="w-3.5 h-3.5 text-slate-600" />
+            <ArrowPathIcon className="w-3.5 h-3.5 text-[#F26522]" />
             <span>Sync Ledger</span>
           </button>
         </div>
@@ -192,6 +191,15 @@ export default function AccountantDashboard() {
       {/* 3. DYNAMIC FINANCE MODULE VIEW ROUTING */}
       {/* ============================================================== */}
       <FinanceErrorBoundary key={activeModule}>
+        {activeModule === "overview" && (
+          <FinanceOverview
+            onNavigateModule={(mod, tab) => {
+              setSearchParams({ module: mod, tab });
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        )}
+
         {activeModule === "salary-payroll" && (
           <FinanceSalaryPayroll
             subTab={activeSubTab}

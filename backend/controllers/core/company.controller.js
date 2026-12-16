@@ -52,52 +52,52 @@ const getCompanyProfile = asyncHandler(async (req, res) => {
   // 2. Fetch tenant record from master database
   let masterTenant = null;
   try {
-    const [tRows] = await masterSequelize.query(
-      "SELECT id, company_name, db_name, status, created_at FROM tenants WHERE db_name = :db OR id = :id LIMIT 1",
-      { replacements: { db: req.tenantDbName || 'nib_insurance', id: companyCode }, type: QueryTypes.SELECT }
+    const tRows = await masterSequelize.query(
+      "SELECT id, company_name, db_name, admin_email, status, created_at FROM tenants WHERE db_name = :db OR id = :id OR LOWER(company_name) = LOWER(:id) LIMIT 1",
+      { replacements: { db: req.tenantDbName || companyCode, id: companyCode }, type: QueryTypes.SELECT }
     );
-    masterTenant = tRows;
+    masterTenant = Array.isArray(tRows) && tRows.length > 0 ? tRows[0] : null;
   } catch (e) {}
 
   // 3. Fetch modification requests for this company
   let modificationRequests = [];
   try {
-    const [reqs] = await (activeTenantDb || masterSequelize).query(
+    const reqs = await (activeTenantDb || masterSequelize).query(
       "SELECT * FROM company_modification_requests ORDER BY created_at DESC",
       { type: QueryTypes.SELECT }
     );
-    modificationRequests = reqs || [];
+    modificationRequests = Array.isArray(reqs) ? reqs : [];
   } catch (e) {}
 
-  // Compile unified profile object
+  // Compile unified profile object strictly from active tenant DB & masterTenant
   const profile = {
     id: companyData?.id || masterTenant?.id || 1,
-    companyName: companyData?.companyName || companyData?.company_name || masterTenant?.company_name || 'NIB Insurance',
-    companyCode: companyData?.companyCode || companyData?.company_code || 'NIB',
-    regNumber: companyData?.regNumber || companyData?.reg_number || 'REG-ET-2015-000734',
-    cinNumber: companyData?.cinNumber || companyData?.cin_number || 'CIN-ET-08734-2015',
-    tenantDb: masterTenant?.db_name || req.tenantDbName || 'nib_insurance',
+    companyName: companyData?.companyName || companyData?.company_name || masterTenant?.company_name || '',
+    companyCode: companyData?.companyCode || companyData?.company_code || masterTenant?.id || '',
+    regNumber: companyData?.regNumber || companyData?.reg_number || '',
+    cinNumber: companyData?.cinNumber || companyData?.cin_number || '',
+    tenantDb: masterTenant?.db_name || req.tenantDbName || '',
     subscriptionPlan: 'Enterprise Multi-Branch License',
     status: companyData?.status || masterTenant?.status || 'Active',
     
     // Editable fields
     logo: companyData?.logo || '',
-    address1: companyData?.address1 || companyData?.address || 'Corporate Headquarters',
+    address1: companyData?.address1 || companyData?.address || '',
     address2: companyData?.address2 || '',
-    city: companyData?.city || 'Bahir Dar',
-    state: companyData?.state || 'Amhara',
-    pincode: companyData?.pincode || '30000',
-    country: companyData?.country || 'Ethiopia',
-    phone: companyData?.phone || '+91 98765 43210',
-    email: companyData?.email || 'admin@nibinsurance.com',
-    website: companyData?.website || 'https://nibinsurance.com',
-    description: companyData?.description || 'Leading enterprise insurance and multi-branch financial services organization.',
-    contact_person: companyData?.contact_person || 'Abebe Bikila',
+    city: companyData?.city || '',
+    state: companyData?.state || '',
+    pincode: companyData?.pincode || '',
+    country: companyData?.country || 'India',
+    phone: companyData?.phone || '',
+    email: companyData?.email || masterTenant?.admin_email || '',
+    website: companyData?.website || '',
+    description: companyData?.description || '',
+    contact_person: companyData?.contact_person || 'Admin',
     
     // Statutory details
-    gstNumber: companyData?.gstNumber || companyData?.gst_number || '23ABCDE1234F1Z5',
-    panNumber: companyData?.panNumber || companyData?.pan_number || 'PAN-ET-3345678',
-    tanNumber: companyData?.tanNumber || companyData?.tan_number || 'TAN-ET-99812',
+    gstNumber: companyData?.gstNumber || companyData?.gst_number || '',
+    panNumber: companyData?.panNumber || companyData?.pan_number || '',
+    tanNumber: companyData?.tanNumber || companyData?.tan_number || '',
     financialYear: companyData?.financialYear || companyData?.financial_year || '2026-2027',
     
     updated_by: companyData?.updated_by || 'Admin',
