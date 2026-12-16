@@ -466,7 +466,12 @@ async function migrateTenantDb(tenantKey) {
     }
   }
 
-  // 6. Seed Functional Users: HR, Accountant, Receptionist
+  // 6. Seed Functional Users (HR, Accountant, Receptionist) ONLY for primary demo tenant 'nib_insurance'
+  const isPrimaryDemoTenant =
+    tenantKey === '2731b266-27c4-483d-a699-382b022d6c50' ||
+    String(tenantKey).toLowerCase() === 'nib_insurance';
+
+  if (isPrimaryDemoTenant) {
   const defaultPassword = 'securepassword';
   const hashedPassword = await bcrypt.hash(defaultPassword, 10);
 
@@ -580,6 +585,106 @@ async function migrateTenantDb(tenantKey) {
       `, { replacements: [require('crypto').randomUUID(), userId, tenantKey, branchId, branchName] }).catch(() => {});
     }
   }
+  } // end if (isPrimaryDemoTenant)
+
+  // Receptionist Module Extended Tables (Leads, Mails, Renewals, Department Updates)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS reception_leads (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      lead_number VARCHAR(50) NOT NULL UNIQUE,
+      name VARCHAR(255) NOT NULL,
+      contact_number VARCHAR(50) NOT NULL,
+      email VARCHAR(255) NULL,
+      enquiry_purpose VARCHAR(255) NOT NULL,
+      enquiry_details TEXT NULL,
+      status ENUM('New', 'Contacted', 'In Progress', 'Qualified', 'Converted', 'Closed') NOT NULL DEFAULT 'New',
+      follow_up_date DATE NULL,
+      remarks TEXT NULL,
+      history_json LONGTEXT NULL,
+      branch_id CHAR(36) NULL,
+      branch VARCHAR(255) NULL,
+      created_by VARCHAR(150) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMP NULL,
+      INDEX idx_rl_status (status),
+      INDEX idx_rl_followup (follow_up_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS reception_mails (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      mail_ref_no VARCHAR(50) NOT NULL UNIQUE,
+      mail_type ENUM('Incoming', 'Outgoing') NOT NULL DEFAULT 'Incoming',
+      sender VARCHAR(255) NOT NULL,
+      receiver VARCHAR(255) NOT NULL,
+      subject VARCHAR(255) NOT NULL,
+      mail_date DATE NOT NULL,
+      department VARCHAR(150) NULL,
+      purpose VARCHAR(255) NULL,
+      status ENUM('Received', 'Dispatched', 'Delivered', 'Pending', 'Returned') NOT NULL DEFAULT 'Received',
+      remarks TEXT NULL,
+      branch_id CHAR(36) NULL,
+      branch VARCHAR(255) NULL,
+      created_by VARCHAR(150) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMP NULL,
+      INDEX idx_rm_type (mail_type),
+      INDEX idx_rm_date (mail_date),
+      INDEX idx_rm_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS employee_renewals (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      renewal_type VARCHAR(150) NOT NULL,
+      employee_id VARCHAR(100) NULL,
+      employee_name VARCHAR(255) NOT NULL,
+      department VARCHAR(150) NULL,
+      expiry_date DATE NOT NULL,
+      status ENUM('Pending', 'In Progress', 'Completed') NOT NULL DEFAULT 'Pending',
+      forwarded_to_department VARCHAR(150) NULL,
+      forwarded_by VARCHAR(150) NULL,
+      forwarded_at DATETIME NULL,
+      notes TEXT NULL,
+      branch_id CHAR(36) NULL,
+      branch VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMP NULL,
+      INDEX idx_er_status (status),
+      INDEX idx_er_expiry (expiry_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS department_updates (
+      id CHAR(36) NOT NULL PRIMARY KEY,
+      department VARCHAR(150) NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      description TEXT NOT NULL,
+      update_date DATE NOT NULL,
+      created_by VARCHAR(150) NOT NULL,
+      created_by_role VARCHAR(100) NULL,
+      branch_id CHAR(36) NULL,
+      branch VARCHAR(255) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      deleted_at TIMESTAMP NULL,
+      INDEX idx_du_dept (department),
+      INDEX idx_du_date (update_date)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  // Safe extra columns for meetings & expense_claims forwarding
+  await conn.query(`ALTER TABLE meetings ADD COLUMN location VARCHAR(255) NULL`).catch(() => {});
+  await conn.query(`ALTER TABLE meetings ADD COLUMN purpose TEXT NULL`).catch(() => {});
+  await conn.query(`ALTER TABLE expense_claims ADD COLUMN forwarded_to VARCHAR(150) NULL`).catch(() => {});
+  await conn.query(`ALTER TABLE expense_claims ADD COLUMN forwarded_by VARCHAR(150) NULL`).catch(() => {});
+  await conn.query(`ALTER TABLE expense_claims ADD COLUMN forwarded_at DATETIME NULL`).catch(() => {});
 
   // Hook HR V2 Enterprise Schema Migration
   try {

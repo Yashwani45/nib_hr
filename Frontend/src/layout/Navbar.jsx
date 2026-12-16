@@ -56,6 +56,7 @@ const Navbar = ({ isOpen, setIsOpen }) => {
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const [notifFilter, setNotifFilter] = useState("all");
   const [msgSearch, setMsgSearch] = useState("");
+  const [globalSearch, setGlobalSearch] = useState("");
 
   // Quick message / compose modal
   const [showComposeModal, setShowComposeModal] = useState(false);
@@ -86,6 +87,8 @@ const Navbar = ({ isOpen, setIsOpen }) => {
     userEmail.includes("admin")
   );
   const isEmployee = !isSuperAdminUser && !isAdmin;
+  const isRegularEmployeeRole = ["employee", "staff", "generalstaff", "user"].includes(roleStr);
+  const isReceptionist = roleStr === "receptionist";
   const hasCompanyWideAccess = isSuperAdminUser || isAdmin || user?.hasCompanyWideAccess === true;
 
   // Auto-migrate legacy "NIB Master Operations" to "NIB Insurance"
@@ -122,12 +125,14 @@ const Navbar = ({ isOpen, setIsOpen }) => {
   const [employeeDepartment, setEmployeeDepartment] = useState(() => {
     return user?.departmentName || user?.department || localStorage.getItem("user_department") || "";
   });
+  const [departmentHeadName, setDepartmentHeadName] = useState("");
+  const [matchedEmployeeName, setMatchedEmployeeName] = useState("");
 
   const currentDepartment = employeeDepartment || user?.departmentName || user?.department || localStorage.getItem("user_department") || "";
 
   useEffect(() => {
     if (isEmployee && user?.email) {
-      getTableData("employees").then(emps => {
+      Promise.all([getTableData("employees"), getTableData("departments")]).then(([emps, depts]) => {
         if (Array.isArray(emps)) {
           const myEmp = emps.find(e => 
             String(e.email || '').toLowerCase() === String(user.email).toLowerCase() ||
@@ -153,16 +158,84 @@ const Navbar = ({ isOpen, setIsOpen }) => {
               setEmployeeAssignedCompany(cName);
               localStorage.setItem("selected_company_name", cName);
             }
-            const dName = myEmp.department || myEmp.departmentName || myEmp.department_name || "";
+            const assignedDeptId = myEmp.department_id || myEmp.departmentId || "";
+            const assignedDept = (Array.isArray(depts) ? depts : []).find(d => String(d.id || d.department_id || "") === String(assignedDeptId));
+            const dName = assignedDept?.deptName || assignedDept?.dept_name || assignedDept?.name || myEmp.department || myEmp.departmentName || myEmp.department_name || "";
             if (dName) {
               setEmployeeDepartment(dName);
               localStorage.setItem("user_department", dName);
             }
           }
         }
+        if (Array.isArray(depts)) {
+          const emailLower = String(user.email || "").toLowerCase();
+          const deptTarget = String(user?.departmentName || user?.department || localStorage.getItem("user_department") || "").toLowerCase();
+          const matchedDept = depts.find(d =>
+            (emailLower && String(d.hr_email || d.hrEmail || "").toLowerCase() === emailLower) ||
+            (deptTarget && String(d.dept_name || d.deptName || d.name || "").toLowerCase() === deptTarget)
+          );
+          if (matchedDept) {
+            const deptTitle = matchedDept.dept_name || matchedDept.deptName || matchedDept.name || "";
+            if (deptTitle) {
+              setEmployeeDepartment(deptTitle);
+              localStorage.setItem("user_department", deptTitle);
+            }
+            const headId = matchedDept.head_employee_id || matchedDept.headEmployeeId;
+            const headEmp = headId && Array.isArray(emps)
+              ? emps.find(e => String(e.id) === String(headId))
+              : null;
+            const resolvedHead = headEmp
+              ? (headEmp.employee_name || headEmp.employeeName || `${headEmp.firstName || ""} ${headEmp.lastName || ""}`.trim())
+              : (matchedDept.headEmployeeDetails?.employee_name || matchedDept.head_name || matchedDept.headName || "");
+            if (resolvedHead) {
+              setDepartmentHeadName(resolvedHead);
+            }
+          }
+        }
       }).catch(() => {});
     }
   }, [user, isEmployee]);
+
+  useEffect(() => {
+    let isActive = true;
+    const email = String(user?.email || "").trim().toLowerCase();
+
+    if (!email) {
+      setMatchedEmployeeName("");
+      return () => {
+        isActive = false;
+      };
+    }
+
+    getTableData("employees")
+      .then((employees) => {
+        if (!isActive || !Array.isArray(employees)) return;
+
+        const matchedEmployee = employees.find((employee) =>
+          [employee.email, employee.officialEmail, employee.personalEmail]
+            .some((value) => String(value || "").trim().toLowerCase() === email)
+        );
+
+        if (!matchedEmployee) {
+          setMatchedEmployeeName("");
+          return;
+        }
+
+        const fullName = `${matchedEmployee.firstName || ""} ${matchedEmployee.lastName || ""}`.trim()
+          || matchedEmployee.employee_name
+          || matchedEmployee.employeeName
+          || matchedEmployee.name
+          || "";
+        setMatchedEmployeeName(fullName);
+      })
+      .catch((error) => {
+        console.warn("Could not resolve the current employee name:", error);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [user?.email]);
 
   // Load tenants list dynamically from backend for Super Admin
   const loadTenants = () => {
@@ -615,10 +688,34 @@ const Navbar = ({ isOpen, setIsOpen }) => {
     const isGeneric = (val) => {
       if (!val) return true;
       const s = String(val).trim().toLowerCase();
-      return s === "admin" || s === "administrator" || s === "user" || s === "employee" || s === "department hr" || s === "superadmin" || s === "super admin";
+      return (
+        s === "admin" ||
+        s === "administrator" ||
+        s === "user" ||
+        s === "employee" ||
+        s === "department hr" ||
+        s === "superadmin" ||
+        s === "super admin" ||
+        s.endsWith(" hr")
+      );
     };
 
-    // 1. Prioritize user's actual personal name
+    // 0. If Department HR / Department Head, prefer assigned Department Head name
+    if (rawRole === "DepartmentHR" || rawRole === "DepartmentHead" || rawRole === "Department Head") {
+      if (departmentHeadName && !isGeneric(departmentHeadName)) {
+        return departmentHeadName;
+      }
+      if (user?.departmentHeadName && !isGeneric(user.departmentHeadName)) {
+        return user.departmentHeadName;
+      }
+    }
+
+    // 1. Prefer the employee record matched by the signed-in email
+    if (matchedEmployeeName && !isGeneric(matchedEmployeeName)) {
+      return matchedEmployeeName;
+    }
+
+    // 2. Prioritize user's actual personal name
     if (user?.firstName && !isGeneric(user.firstName)) {
       return `${user.firstName} ${user.lastName || ''}`.trim();
     }
@@ -629,15 +726,24 @@ const Navbar = ({ isOpen, setIsOpen }) => {
       return user.name;
     }
 
-    // 2. Department HR fallback
-    if (rawRole === "DepartmentHR") {
+    // 3. Department HR / Department Head fallback: show Department Head name when available
+    if (rawRole === "DepartmentHR" || rawRole === "DepartmentHead" || rawRole === "Department Head") {
+      if (departmentHeadName && !isGeneric(departmentHeadName)) {
+        return departmentHeadName;
+      }
+      if (user?.departmentHeadName && !isGeneric(user.departmentHeadName)) {
+        return user.departmentHeadName;
+      }
+      if (user?.email && !isGeneric(user.email.split("@")[0])) {
+        return user.email.split("@")[0];
+      }
       if (user?.departmentName && !isGeneric(user.departmentName)) {
         return `${user.departmentName} HR`;
       }
       return "Department HR";
     }
 
-    // 3. Admin & SuperAdmin fallback
+    // 4. Admin & SuperAdmin fallback
     if (rawRole === "Admin" || email.includes("admin")) {
       return "Yashwani";
     }
@@ -647,7 +753,44 @@ const Navbar = ({ isOpen, setIsOpen }) => {
 
     if (user?.email && !isGeneric(user.email.split("@")[0])) return user.email.split("@")[0];
     return "Yashwani";
-  }, [user]);
+  }, [user, departmentHeadName, matchedEmployeeName]);
+
+  const handleGlobalSearch = async (event) => {
+    if (event.key !== "Enter") return;
+
+    const query = globalSearch.trim().toLowerCase();
+    if (!query) return;
+
+    try {
+      let employees = await getTableData("employees", true);
+      if (!Array.isArray(employees) || employees.length === 0) {
+        employees = await getTableData("employee_profile", true);
+      }
+
+      const matches = Array.isArray(employees) ? employees : [];
+      const matchedEmployee = matches.find((employee) => {
+        const fullName = [
+          employee.employee_name,
+          employee.employeeName,
+          employee.name,
+          `${employee.firstName || ""} ${employee.lastName || ""}`.trim()
+        ].filter(Boolean).join(" ").toLowerCase();
+        const code = String(employee.employeeCode || employee.emp_code || employee.id || "").toLowerCase();
+        return fullName.includes(query) || code.includes(query);
+      });
+
+      const matchedEmployeeId = matchedEmployee?.id || matchedEmployee?.employeeCode || matchedEmployee?.emp_code;
+      if (matchedEmployeeId) {
+        navigate(`/employee/dashboard?category=EMPLOYEE_MGMT&tab=Employee%20Dashboard&profileEmpId=${encodeURIComponent(matchedEmployeeId)}`);
+        return;
+      }
+
+      navigate(`/hr-hub?tab=Employee%20Dashboard&category=EMPLOYEE_MGMT&employeeSearch=${encodeURIComponent(globalSearch.trim())}`);
+    } catch (error) {
+      console.warn("Employee global search failed:", error);
+      navigate(`/hr-hub?tab=Employee%20Dashboard&category=EMPLOYEE_MGMT&employeeSearch=${encodeURIComponent(globalSearch.trim())}`);
+    }
+  };
 
   const initials = useMemo(() => {
     if (!userName) return "HR";
@@ -660,38 +803,42 @@ const Navbar = ({ isOpen, setIsOpen }) => {
 
   return (
     <header
-      className={`fixed top-0 right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs z-20 flex items-center justify-between px-4 transition-all duration-300 sm:px-6 ${
-        isOpen ? "lg:left-72" : "lg:left-20"
+      className={`smarthr-header fixed top-0 right-0 h-14 bg-white border-b border-[#EDEDED] z-20 flex items-center justify-between px-4 transition-all duration-300 sm:px-6 ${
+        isOpen ? "lg:left-64" : "lg:left-20"
       }`}
     >
       {/* Left: Sidebar Toggle + Logo & HRMS Brand */}
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition focus:outline-none cursor-pointer"
+          className="p-1.5 rounded-md hover:bg-[#F8F9FA] text-[#6B7280] hover:text-[#202C4B] transition focus:outline-none cursor-pointer"
           title="Toggle Navigation"
         >
-          <Bars3Icon className="w-6 h-6" />
+          <Bars3Icon className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 lg:hidden">
           <img
             src={technoLogo}
-            alt="TechnoVani"
-            className="h-8 w-8 object-contain shrink-0"
+            alt="TechnoHR"
+            className="h-7 w-7 object-contain shrink-0"
           />
-          <span className="text-lg font-black text-gray-900 tracking-tight">HRMS</span>
+          <span className="text-base font-bold text-[#202C4B] tracking-tight">
+            Techno<span className="text-[#F26522]">HR</span>
+          </span>
         </div>
       </div>
 
-      {/* Center: Search Bar */}
-      <div className="hidden md:flex items-center flex-1 max-w-md mx-6">
+      {/* Center: Search Bar (SmartHR Style) */}
+      <div className="hidden md:flex items-center flex-1 max-w-md mx-4">
         <div className="relative w-full">
-          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#9CA3AF]">
             <MagnifyingGlassIcon className="h-4 w-4" />
           </span>
           <input
             type="text"
+            value={globalSearch}
+            onChange={(e) => setGlobalSearch(e.target.value)}
             placeholder={
               location.pathname.startsWith("/hr")
                 ? "Search employees..."
@@ -699,17 +846,13 @@ const Navbar = ({ isOpen, setIsOpen }) => {
                 ? "Search transactions..."
                 : location.pathname.startsWith("/receptionist")
                 ? "Search visitors..."
-                : "Search employees, departments, branches..."
+                : "Search in HRMS"
             }
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                navigate(`/hr-hub?tab=Employee%20Dashboard&category=EMPLOYEE_MGMT`);
-              }
-            }}
-            className="w-full bg-slate-50/80 border border-gray-200/80 text-gray-700 text-xs rounded-xl pl-9 pr-10 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
+            onKeyDown={handleGlobalSearch}
+            className="w-full bg-[#F8F9FA] border border-[#EDEDED] text-[#202C4B] placeholder:text-[#9CA3AF] text-xs rounded-md pl-9 pr-16 py-2 focus:outline-none focus:ring-2 focus:ring-[#F26522]/20 focus:border-[#F26522] focus:bg-white transition"
           />
-          <span className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none">
-            <kbd className="text-[10px] font-mono text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200">⌘K</kbd>
+          <span className="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
+            <kbd className="text-[10px] font-mono text-[#6B7280] bg-white px-1.5 py-0.5 rounded border border-[#EDEDED]">CTRL + /</kbd>
           </span>
         </div>
       </div>
@@ -724,34 +867,8 @@ const Navbar = ({ isOpen, setIsOpen }) => {
              Shows ONLY the specific company and branch the employee belongs to
              ========================================================================= */
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Employee Company Badge */}
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1 sm:py-1.5 shadow-2xs select-none">
-              <BuildingOffice2Icon className="h-4 w-4 text-blue-600 shrink-0" />
-              <div className="flex flex-col text-left leading-none">
-                <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 mb-0.5">
-                  Company
-                </span>
-                <span className="text-[11px] sm:text-xs font-black text-slate-800 truncate max-w-[110px] xs:max-w-[140px] sm:max-w-[180px]">
-                  {employeeAssignedCompany || activeCompanyName || "NIB Insurance"}
-                </span>
-              </div>
-            </div>
-
-            {/* Employee Branch Badge */}
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1 sm:py-1.5 shadow-2xs select-none">
-              <MapPinIcon className="h-4 w-4 text-emerald-600 shrink-0" />
-              <div className="flex flex-col text-left leading-none">
-                <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 mb-0.5">
-                  Branch
-                </span>
-                <span className="text-[11px] sm:text-xs font-black text-slate-800 truncate max-w-[110px] xs:max-w-[140px] sm:max-w-[180px]">
-                  {employeeAssignedBranch || selectedBranchName || "Main Branch"}
-                </span>
-              </div>
-            </div>
-
             {/* Employee Department Badge */}
-            {currentDepartment && (
+            {!isReceptionist && currentDepartment && (
               <div className="hidden xs:flex items-center gap-1.5 sm:gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1 sm:py-1.5 shadow-2xs select-none">
                 <BriefcaseIcon className="h-4 w-4 text-indigo-600 shrink-0" />
                 <div className="flex flex-col text-left leading-none">
@@ -895,7 +1012,8 @@ const Navbar = ({ isOpen, setIsOpen }) => {
           </div>
         )}
 
-        {/* Messages / Chat Container */}
+        {/* Messages / Chat Container (Hidden on Employee Dashboard) */}
+        {!isRegularEmployeeRole && (
         <div className="relative" ref={messagesRef}>
           <button 
             onClick={toggleMessages}
@@ -1042,6 +1160,7 @@ const Navbar = ({ isOpen, setIsOpen }) => {
             </div>
           )}
         </div>
+        )}
 
         {/* Notifications Bell Container */}
         <div className="relative" ref={notificationsRef}>
@@ -1203,7 +1322,7 @@ const Navbar = ({ isOpen, setIsOpen }) => {
             onClick={toggleProfile}
             className="flex items-center gap-2.5 p-1 rounded-xl hover:bg-gray-100 transition focus:outline-none cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs uppercase select-none">
+            <div className="w-8 h-8 rounded-lg bg-[#F26522] text-white font-bold text-xs flex items-center justify-center shadow-xs uppercase select-none">
               {initials}
             </div>
             <div className="hidden sm:flex items-center text-left leading-tight justify-center">
@@ -1218,13 +1337,15 @@ const Navbar = ({ isOpen, setIsOpen }) => {
             <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-100 rounded-2xl shadow-xl py-2 z-30 font-sans">
               <div className="px-4 py-3 border-b border-slate-100 mb-1">
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-xs uppercase select-none shrink-0">
+                  <div className="w-10 h-10 rounded-lg bg-[#F26522] text-white font-bold text-sm flex items-center justify-center shadow-xs uppercase select-none shrink-0">
                     {initials}
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-slate-800 truncate">{userName}</p>
                     <p className="text-[11px] text-blue-600 font-bold truncate">
-                      {currentDepartment && currentDepartment !== "Administration" ? `${currentDepartment} • ${userRole}` : userRole}
+                      {isReceptionist
+                        ? ((employeeAssignedCompany || activeCompanyName) ? `${employeeAssignedCompany || activeCompanyName} • ${userRole}` : userRole)
+                        : (currentDepartment && currentDepartment !== "Administration" ? `${currentDepartment} • ${userRole}` : userRole)}
                     </p>
                     <p className="text-[10px] text-slate-400 truncate font-medium">{user?.email}</p>
                   </div>
@@ -1238,7 +1359,13 @@ const Navbar = ({ isOpen, setIsOpen }) => {
                       <strong className="text-slate-800 font-semibold">{userRole}</strong>
                     </div>
                   )}
-                  {currentDepartment && (
+                  {isReceptionist && (employeeAssignedCompany || activeCompanyName) && (
+                    <div className="flex items-center justify-between text-slate-500 gap-2">
+                      <span>Company:</span>
+                      <strong className="text-slate-800 font-semibold truncate text-right">{employeeAssignedCompany || activeCompanyName}</strong>
+                    </div>
+                  )}
+                  {!isReceptionist && currentDepartment && (
                     <div className="flex items-center justify-between text-slate-500">
                       <span>Department:</span>
                       <strong className="text-slate-800 font-semibold">{currentDepartment}</strong>

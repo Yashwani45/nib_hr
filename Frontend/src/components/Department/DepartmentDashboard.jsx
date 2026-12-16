@@ -91,6 +91,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
   const [liveExpenses, setLiveExpenses] = useState([]);
   const [loadingLive, setLoadingLive] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [selectedEmployeeForDocs, setSelectedEmployeeForDocs] = useState(null);
 
   // Search & Filtering States
   const [empSearchText, setEmpSearchText] = useState("");
@@ -130,11 +131,11 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
     try {
       if (!isSilent) setLoadingLive(true);
       const [empData, attData, leaveData, regData, docData, ticketData, expRes] = await Promise.all([
-        getTableData("employee_profile").catch(() => []),
+        getTableData("employees", true, "ALL").catch(() => getTableData("employee_profile", true, "ALL").catch(() => [])),
         getTableData("daily_attendance").catch(() => []),
         getTableData("leave_requests").catch(() => []),
         getTableData("attendance_regularization").catch(() => []),
-        getTableData("documents").catch(() => []),
+        getTableData("documents", true, "ALL").catch(() => []),
         getTableData("hr_tickets").catch(() => []),
         apiFetch("/api/table/expense_claims?scope=overall").catch(() => ({ success: false }))
       ]);
@@ -184,7 +185,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
       const empDeptCode = String(emp.dept_code || emp.departmentCode || "").toLowerCase().trim();
 
       return (
-        (targetName && (empDept === targetName || empDept.includes(targetName) || targetName.includes(empDept))) ||
+        (targetName && empDept && (empDept === targetName || empDept.includes(targetName) || targetName.includes(empDept))) ||
         (targetId && empDeptId === targetId) ||
         (targetCode && empDeptCode === targetCode)
       );
@@ -1400,6 +1401,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                   <th className="py-3 px-4">Branch</th>
                   <th className="py-3 px-4">Contact</th>
                   <th className="py-3 px-4">Joining Date</th>
+                  <th className="py-3 px-4 text-center">Documents</th>
                   <th className="py-3 px-4 text-center">Status</th>
                 </tr>
               </thead>
@@ -1442,6 +1444,32 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                         </td>
                         <td className="py-3 px-4 text-slate-500">{joinDate}</td>
                         <td className="py-3 px-4 text-center">
+                          {(() => {
+                            const empKeys = [emp.id, emp.employeeCode, emp.emp_code, emp.employee_code, emp.employeeId, emp.email]
+                              .filter(Boolean).map(v => String(v).toLowerCase().trim());
+                            const empDocsCount = liveDocuments.filter(d => {
+                              const dId = String(d.employee_id || d.employeeId || "").toLowerCase().trim();
+                              const dName = String(d.employee_name || "").toLowerCase().trim();
+                              const dTitle = String(d.title || "").toLowerCase().trim();
+                              return (dId && empKeys.includes(dId)) || dName === empName.toLowerCase().trim() || dTitle.includes(empName.toLowerCase().trim());
+                            }).length;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedEmployeeForDocs(emp)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer transition ${
+                                  empDocsCount > 0
+                                    ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                                    : "bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100"
+                                }`}
+                              >
+                                <DocumentTextIcon className="w-3 h-3" />
+                                <span>{empDocsCount} {empDocsCount === 1 ? "Doc" : "Docs"}</span>
+                              </button>
+                            );
+                          })()}
+                        </td>
+                        <td className="py-3 px-4 text-center">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                             status === "Active"
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -1455,7 +1483,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="7" className="py-12 text-center text-slate-400">
+                    <td colSpan="8" className="py-12 text-center text-slate-400">
                       <UserGroupIcon className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                       <p className="font-bold text-slate-600 text-xs">
                         {empSearchText ? `No staff found matching "${empSearchText}"` : `No employees currently found in ${deptName}`}
@@ -1566,7 +1594,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                     })
                   ) : (
                     <tr>
-                      <td colSpan="7" className="py-12 text-center text-slate-400">
+                      <td colSpan="8" className="py-12 text-center text-slate-400">
                         <ClockIcon className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                         <p className="font-bold text-slate-600 text-xs">No punch logs recorded for {attendanceDate}</p>
                         <p className="text-[11px] text-slate-400 mt-1">
@@ -1705,7 +1733,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="7" className="py-12 text-center text-slate-400">
+                    <td colSpan="8" className="py-12 text-center text-slate-400">
                       <CalendarIcon className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                       <p className="font-bold text-slate-600 text-xs">No leave requests found</p>
                     </td>
@@ -1850,7 +1878,7 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="7" className="py-12 text-center text-slate-400">
+                    <td colSpan="8" className="py-12 text-center text-slate-400">
                       <ExclamationTriangleIcon className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                       <p className="font-bold text-slate-600 text-xs">No missing punch requests found</p>
                       <p className="text-[11px] text-slate-400 mt-1">
@@ -1868,6 +1896,73 @@ const DepartmentDashboard = ({ deptDetail = {}, dbData = {} }) => {
       {/* =========================================================================
           TAB 5: EMPLOYEE DOCUMENTS PENDING VERIFICATION
       ========================================================================= */}
+      {selectedEmployeeForDocs && (() => {
+        const emp = selectedEmployeeForDocs;
+        const empName = emp.employee_name || emp.employeeName || `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || "Employee";
+        const empKeys = [emp.id, emp.employeeCode, emp.emp_code, emp.employee_code, emp.employeeId, emp.email]
+          .filter(Boolean).map(v => String(v).toLowerCase().trim());
+        const empDocs = liveDocuments.filter(d => {
+          const dId = String(d.employee_id || d.employeeId || "").toLowerCase().trim();
+          const dName = String(d.employee_name || "").toLowerCase().trim();
+          const dTitle = String(d.title || "").toLowerCase().trim();
+          return (dId && empKeys.includes(dId)) || dName === empName.toLowerCase().trim() || dTitle.includes(empName.toLowerCase().trim());
+        });
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[85vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">{empName} — Uploaded Documents ({empDocs.length})</h3>
+                  <p className="text-[11px] text-slate-500">{emp.designation || "Employee"} • {emp.department || deptName}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEmployeeForDocs(null)}
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+              {empDocs.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  No documents uploaded by this employee yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {empDocs.map((doc) => (
+                    <div key={doc.id} className="p-3 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate">{doc.title || doc.document_type || "Document"}</div>
+                        <div className="text-[11px] text-slate-500 font-mono truncate">{doc.original_file_name || doc.file_name || "Uploaded File"}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          String(doc.status || "").toLowerCase() === "approved"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}>
+                          {doc.status || "Pending Approval"}
+                        </span>
+                        {doc.file_url && (
+                          <a
+                            href={doc.file_url.startsWith("http") ? doc.file_url : `http://localhost:5000/${doc.file_url.replace(/^\//, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <EyeIcon className="w-3.5 h-3.5" />
+                            View
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {activeTab === "documents" && (
         <div className="space-y-4">
           <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">

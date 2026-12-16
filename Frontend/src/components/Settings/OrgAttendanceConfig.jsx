@@ -31,12 +31,6 @@ const METHOD_DETAILS = {
     icon: FingerPrintIcon,
     badgeColor: 'bg-purple-100 text-purple-700',
   },
-  QR: {
-    title: 'QR / Barcode Attendance',
-    description: 'Dynamic ROTP QR codes scanned at entrance kiosks or mobile app.',
-    icon: QrCodeIcon,
-    badgeColor: 'bg-emerald-100 text-emerald-700',
-  },
 };
 
 export default function OrgAttendanceConfig() {
@@ -52,7 +46,6 @@ export default function OrgAttendanceConfig() {
       settings: { minConfidenceScore: 0.82, livenessRequired: true, maxAttempts: 3 },
     },
     BIOMETRIC: { isEnabled: true, settings: { autoSyncIntervalMinutes: 5 } },
-    QR: { isEnabled: true, settings: { rotationSeconds: 60 } },
   });
 
   // Fetch organization configuration

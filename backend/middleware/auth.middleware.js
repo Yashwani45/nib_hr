@@ -38,19 +38,6 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
     throw new ApiError(401, 'Unauthorized access request. Token missing.');
   }
 
-  // Strictly restrict mock tokens to test environment (automated test suites)
-  if (process.env.NODE_ENV === 'test') {
-    if (token === 'mock-token-12345' || token === 'mock-token-dept-hr') {
-      req.user = {
-        id: '349f7e8a-e9b4-4b57-9d7a-123456789abc',
-        email: token === 'mock-token-dept-hr' ? 'hr.engineering@company.com' : 'admin@nib.com',
-        role: { name: token === 'mock-token-dept-hr' ? 'DepartmentHR' : 'Admin', roleName: token === 'mock-token-dept-hr' ? 'DepartmentHR' : 'Admin' },
-        hasCompanyWideAccess: token !== 'mock-token-dept-hr'
-      };
-      return next();
-    }
-  }
-
   try {
     const decoded = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET || 'access_secret_123');
     const activeDb = tenantStorage.getStore() || sequelize;
@@ -86,33 +73,9 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
               roleName: 'SuperAdmin'
             }
           };
-        } else if (decoded.email === 'superadmin@nib.com' || decoded.role === 'SuperAdmin' || decoded.roleName === 'SuperAdmin') {
-          authenticatedUser = {
-            id: decoded.id || 'superadmin-master-id',
-            email: decoded.email,
-            companyCode: 'system_master_db',
-            hasCompanyWideAccess: true,
-            role: {
-              id: 'super-admin-role',
-              name: 'SuperAdmin',
-              roleName: 'SuperAdmin'
-            }
-          };
         }
       } catch (smErr) {
-        if (decoded.email === 'superadmin@nib.com' || decoded.role === 'SuperAdmin' || decoded.roleName === 'SuperAdmin') {
-          authenticatedUser = {
-            id: decoded.id || 'superadmin-master-id',
-            email: decoded.email,
-            companyCode: 'system_master_db',
-            hasCompanyWideAccess: true,
-            role: {
-              id: 'super-admin-role',
-              name: 'SuperAdmin',
-              roleName: 'SuperAdmin'
-            }
-          };
-        }
+        // Authentication must be backed by an active master database account.
       }
     }
 
@@ -121,7 +84,7 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
       try {
         const users = await activeDb.query(
           `SELECT u.*, r.name as role_name, r.id as role_id, 
-                  e.id as emp_id, e.firstName, e.lastName, e.department, e.company as emp_company,
+                  e.id as emp_id, e.firstName, e.lastName, e.department, e.department_id as emp_department_id, e.company as emp_company,
                   e.branch_id, e.branchName
            FROM users u 
            LEFT JOIN roles r ON u.role_id = r.id 
@@ -132,20 +95,25 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
 
         if (users && users.length > 0) {
           const user = users[0];
+          const [assignedDepartment] = user.emp_department_id ? await activeDb.query(
+            'SELECT dept_name FROM departments WHERE id = ? LIMIT 1',
+            { replacements: [user.emp_department_id], type: QueryTypes.SELECT }
+          ).catch(() => [null]) : [null];
+          const resolvedDepartment = assignedDepartment?.dept_name || user.department || '';
           if (user.status && user.status !== 'Active') {
             throw new ApiError(403, 'Your account is deactivated.');
           }
 
-          const resolvedRole = user.role_name || (user.role && user.role !== 'Employee' ? user.role : (decoded.role || user.role || 'Employee'));
+          const resolvedRole = user.role_name || user.role || 'Employee';
           const hasCompanyWideAccess = ['SuperAdmin', 'Admin'].includes(resolvedRole) || decoded.hasCompanyWideAccess === true;
 
           authenticatedUser = {
             id: user.id,
             email: user.email,
-            companyCode: user.company_code || user.emp_company || decoded.companyCode || '',
-            department: user.department || '',
-            departmentName: user.department || '',
-            departmentId: user.department_id || '',
+            companyCode: decoded.companyCode || user.company_code || user.emp_company || '',
+            department: resolvedDepartment,
+            departmentName: resolvedDepartment,
+            departmentId: user.emp_department_id || user.department_id || '',
             branchId: user.branch_id || null,
             branchName: user.branchName || null,
             hasCompanyWideAccess,
@@ -158,7 +126,7 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
               id: user.emp_id || user.id,
               first_name: user.firstName || user.first_name || '',
               last_name: user.lastName || user.last_name || '',
-              department: user.department || '',
+              department: resolvedDepartment,
               company: user.emp_company || '',
               branchId: user.branch_id || null,
               branchName: user.branchName || null
@@ -187,7 +155,7 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
           authenticatedUser = {
             id: emp.id,
             email: emp.email || emp.officialEmail || decoded.email,
-            companyCode: emp.company || emp.companyCode || decoded.companyCode || '',
+            companyCode: decoded.companyCode || emp.companyCode || emp.company || '',
             department: emp.department || '',
             departmentName: emp.department || '',
             branchId: emp.branch_id || null,
@@ -195,8 +163,8 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
             hasCompanyWideAccess: false,
             role: {
               id: emp.id,
-              name: 'Employee',
-              roleName: 'Employee'
+              name: decoded.role || 'Employee',
+              roleName: decoded.role || 'Employee'
             },
             employee: {
               id: emp.id,
@@ -300,27 +268,6 @@ const verifyJWT = asyncHandler(async (req, res, next) => {
       } catch (mErr) {
         // Continue
       }
-    }
-
-    // 5b. Fast-path resilience for Department Head / HOD demo account
-    const decodedEmail = String(decoded.email || '').toLowerCase();
-    if (!authenticatedUser && (decodedEmail === 'hod@nib.com' || decodedEmail === 'depthead@nib.com' || decodedEmail === 'manager@nib.com' || decoded.role === 'DepartmentHead')) {
-      authenticatedUser = {
-        id: decoded.id || 'hod-eng-001',
-        email: decodedEmail,
-        name: 'Dr. Rajesh Kulkarni',
-        employeeName: 'Dr. Rajesh Kulkarni',
-        departmentId: 'dept_it_01',
-        departmentName: 'Engineering & IT Operations',
-        department: 'Engineering & IT Operations',
-        companyCode: req.companyCode || decoded.companyCode || '2731b266-27c4-483d-a699-382b022d6c50',
-        hasCompanyWideAccess: true,
-        role: {
-          id: 'role_dept_head',
-          name: 'DepartmentHead',
-          roleName: 'DepartmentHead'
-        }
-      };
     }
 
     // If still not found in any database table, reject request

@@ -27,7 +27,7 @@ import {
   Cell
 } from "recharts";
 
-const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#f97316", "#64748b"];
+const COLORS = ["#F26522", "#1B84FF", "#03C95A", "#AB47BC", "#FD3995", "#0C4B5E", "#E70D0D", "#202C4B"];
 
 export default function HrDashboardOverview({ data, onNavigate, onRefresh, loading }) {
   const cards = data?.cards || {};
@@ -40,11 +40,15 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
   const helpdesk = sections.helpdeskOverview || {};
   const recentActivities = sections.recentActivities || [];
 
-  const deptData = (employeeStats.departmentBreakdown || []).map((d) => ({
-    name: d.department || "General",
-    count: parseInt(d.count, 10) || 0,
-    percentage: d.percentage || 0
-  }));
+  const deptData = (employeeStats.departmentBreakdown || []).map((d) => {
+    const fullName = d.department || "General";
+    return {
+      name: fullName.length > 16 ? `${fullName.slice(0, 14)}…` : fullName,
+      fullName,
+      count: parseInt(d.count, 10) || 0,
+      percentage: d.percentage || 0
+    };
+  });
 
   const kpiList = [
     {
@@ -129,24 +133,16 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
       color: "sky"
     },
     {
-      title: "Total Assets",
-      value: cards.totalAssets ?? 0,
-      sub: "Company inventory",
+      title: "Assets Inventory",
+      value: `${cards.assignedAssets ?? 0} / ${cards.totalAssets ?? 0}`,
+      sub: `${cards.assignedAssets ?? 0} Assigned • ${cards.totalAssets ?? 0} Total`,
       tab: "all-assets",
       icon: BriefcaseIcon,
       color: "cyan"
     },
     {
-      title: "Assigned Assets",
-      value: cards.assignedAssets ?? 0,
-      sub: "Allocated to staff",
-      tab: "assign-asset",
-      icon: BriefcaseIcon,
-      color: "violet"
-    },
-    {
       title: "Exit Management",
-      value: cards.activeExits ?? 5,
+      value: cards.activeExits ?? 0,
       sub: "Active separations",
       tab: "exit-management",
       icon: ArrowRightOnRectangleIcon,
@@ -154,88 +150,130 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
     }
   ];
 
+  const primaryKpis = kpiList.slice(0, 4);
+  const secondaryKpis = kpiList.slice(4);
+
   const getColorClasses = (c) => {
     switch (c) {
       case "emerald":
-        return { bg: "bg-emerald-50", border: "border-emerald-200", icon: "text-emerald-600", text: "text-emerald-700" };
+        return { circle: "bg-[#00C875]", soft: "bg-[#00C875]/10", text: "text-[#00C875]", hoverBorder: "hover:border-[#00C875]/45" };
       case "teal":
-        return { bg: "bg-teal-50", border: "border-teal-200", icon: "text-teal-600", text: "text-teal-700" };
+        return { circle: "bg-[#0E5268]", soft: "bg-[#0E5268]/10", text: "text-[#0E5268]", hoverBorder: "hover:border-[#0E5268]/45" };
       case "rose":
-        return { bg: "bg-rose-50", border: "border-rose-200", icon: "text-rose-600", text: "text-rose-700" };
+        return { circle: "bg-[#EF2525]", soft: "bg-[#EF2525]/10", text: "text-[#EF2525]", hoverBorder: "hover:border-[#EF2525]/45" };
       case "amber":
-        return { bg: "bg-amber-50", border: "border-amber-200", icon: "text-amber-600", text: "text-amber-700" };
+        return { circle: "bg-[#FF783E]", soft: "bg-[#FF783E]/10", text: "text-[#FF783E]", hoverBorder: "hover:border-[#FF783E]/45" };
       case "orange":
-        return { bg: "bg-orange-50", border: "border-orange-200", icon: "text-orange-600", text: "text-orange-700" };
+        return { circle: "bg-[#FF783E]", soft: "bg-[#FF783E]/10", text: "text-[#FF783E]", hoverBorder: "hover:border-[#FF783E]/45" };
       case "purple":
-        return { bg: "bg-purple-50", border: "border-purple-200", icon: "text-purple-600", text: "text-purple-700" };
+        return { circle: "bg-[#A947C5]", soft: "bg-[#A947C5]/10", text: "text-[#A947C5]", hoverBorder: "hover:border-[#A947C5]/45" };
       case "indigo":
-        return { bg: "bg-indigo-50", border: "border-indigo-200", icon: "text-indigo-600", text: "text-indigo-700" };
+        return { circle: "bg-[#123B5D]", soft: "bg-[#123B5D]/10", text: "text-[#123B5D]", hoverBorder: "hover:border-[#123B5D]/45" };
       case "sky":
-        return { bg: "bg-sky-50", border: "border-sky-200", icon: "text-sky-600", text: "text-sky-700" };
+        return { circle: "bg-[#2685FF]", soft: "bg-[#2685FF]/10", text: "text-[#2685FF]", hoverBorder: "hover:border-[#2685FF]/45" };
       case "cyan":
-        return { bg: "bg-cyan-50", border: "border-cyan-200", icon: "text-cyan-600", text: "text-cyan-700" };
+        return { circle: "bg-[#0E5268]", soft: "bg-[#0E5268]/10", text: "text-[#0E5268]", hoverBorder: "hover:border-[#0E5268]/45" };
       case "violet":
-        return { bg: "bg-violet-50", border: "border-violet-200", icon: "text-violet-600", text: "text-violet-700" };
+        return { circle: "bg-[#F73591]", soft: "bg-[#F73591]/10", text: "text-[#F73591]", hoverBorder: "hover:border-[#F73591]/45" };
       case "blue":
       default:
-        return { bg: "bg-blue-50", border: "border-blue-200", icon: "text-blue-600", text: "text-blue-700" };
+        return { circle: "bg-[#2685FF]", soft: "bg-[#2685FF]/10", text: "text-[#2685FF]", hoverBorder: "hover:border-[#2685FF]/45" };
     }
   };
 
+  const renderKpiCard = (kpi, idx, featured = false) => {
+    const style = getColorClasses(kpi.color);
+    const Icon = kpi.icon;
+    return (
+      <button
+        key={`${kpi.title}-${idx}`}
+        onClick={() => onNavigate(kpi.tab)}
+        className={`smarthr-card text-left bg-white border border-[#E5E7EB] shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_8px_20px_rgba(23,43,77,0.10)] transition-all duration-200 group relative overflow-hidden flex flex-col justify-between cursor-pointer ${style.hoverBorder} ${
+          featured ? "p-5 min-h-[156px]" : "p-4 min-h-[132px]"
+        }`}
+      >
+        <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-[#F26522] via-[#1B84FF] to-[#03C95A] opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="flex items-start justify-between gap-3">
+          <div className={`${featured ? "w-11 h-11" : "w-9 h-9"} rounded-full ${style.circle} text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}>
+            <Icon className={`${featured ? "w-5 h-5" : "w-4 h-4"} stroke-[2.2]`} />
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-[#F8F9FA] border border-[#EDEDED] text-[9px] font-bold uppercase tracking-wide text-[#6B7280]">
+            {featured ? "Priority" : "Module"}
+          </span>
+        </div>
+        <div className="w-full mt-3">
+          <span className="text-xs font-medium text-[#718096] line-clamp-1 block">{kpi.title}</span>
+          <div className="flex items-baseline gap-2 mt-1">
+            {kpi.isBadge ? (
+              <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${style.soft} ${style.text}`}>
+                {kpi.value}
+              </span>
+            ) : (
+              <span className={`${featured ? "text-2xl" : "text-xl"} font-bold text-[#172B4D] tracking-tight`}>
+                {kpi.value}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center justify-between mt-2 text-[11px] text-[#718096]">
+            <span className="truncate">{kpi.sub}</span>
+            <span className="text-[11px] font-medium text-[#123B5D] group-hover:text-[#F26522] underline shrink-0 ml-1">
+              Open
+            </span>
+          </div>
+        </div>
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      {/* 1. TOP 12 KPI CARDS (ALL CLICKABLE TO TABS) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4">
-        {kpiList.map((kpi, idx) => {
-          const style = getColorClasses(kpi.color);
-          const Icon = kpi.icon;
-          return (
-            <button
-              key={idx}
-              onClick={() => onNavigate(kpi.tab)}
-              className={`p-4 rounded-2xl border text-left bg-white hover:shadow-md transition-all duration-200 group relative overflow-hidden flex flex-col justify-between cursor-pointer ${style.border}`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-xs font-semibold text-slate-500 line-clamp-1">{kpi.title}</span>
-                <div className={`p-1.5 rounded-xl ${style.bg} shrink-0 group-hover:scale-110 transition-transform`}>
-                  <Icon className={`w-4 h-4 ${style.icon}`} />
-                </div>
-              </div>
-              <div>
-                <div className="flex items-baseline gap-2">
-                  {kpi.isBadge ? (
-                    <span className={`text-sm font-extrabold px-2.5 py-0.5 rounded-full ${style.bg} ${style.text}`}>
-                      {kpi.value}
-                    </span>
-                  ) : (
-                    <span className="text-2xl font-black text-slate-900 tracking-tight font-mono">{kpi.value}</span>
-                  )}
-                </div>
-                <div className="flex items-center justify-between mt-1 text-[11px] text-slate-400">
-                  <span className="truncate">{kpi.sub}</span>
-                  <ArrowRightIcon className="w-3 h-3 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all" />
-                </div>
-              </div>
-            </button>
-          );
-        })}
+    <div className="space-y-4">
+      {/* 1. PRIORITY KPI CARDS */}
+      <div>
+        <div className="flex items-center justify-between mb-2.5">
+          <div>
+            <h2 className="text-sm font-bold text-[#202C4B]">Workforce Snapshot</h2>
+            <p className="text-[11px] text-[#6B7280]">Key HR metrics for today</p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E8FAF0] text-[#03C95A] border border-[#03C95A]/20 text-[10px] font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#03C95A] animate-pulse" />
+            Live
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {primaryKpis.map((kpi, idx) => renderKpiCard(kpi, idx, true))}
+        </div>
       </div>
 
-      {/* 2. DASHBOARD SECTIONS (A: ATTENDANCE & B: EMPLOYEE OVERVIEW) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* 2. OPERATIONS KPI CARDS */}
+      <div>
+        <div className="flex items-center justify-between mb-2.5">
+          <div>
+            <h2 className="text-sm font-bold text-[#202C4B]">Operations & Finance</h2>
+            <p className="text-[11px] text-[#6B7280]">Approvals, payroll, assets and helpdesk</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+          {secondaryKpis.map((kpi, idx) => renderKpiCard(kpi, idx))}
+        </div>
+      </div>
+
+      {/* 3. DASHBOARD SECTIONS (A: ATTENDANCE & B: EMPLOYEE OVERVIEW) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* SECTION A: ATTENDANCE OVERVIEW */}
-        <div className="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card lg:col-span-6 bg-white p-5 border border-slate-200 shadow-2xs space-y-3.5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <ClockIcon className="w-4 h-4 text-blue-600" />
+                <span className="w-8 h-8 rounded-[5px] bg-[#EBF4FF] text-[#1B84FF] flex items-center justify-center">
+                  <ClockIcon className="w-4 h-4" />
+                </span>
                 Attendance Overview
               </h3>
               <p className="text-xs text-slate-400">Real-time daily attendance punch distribution</p>
             </div>
             <button
               onClick={() => onNavigate("daily-attendance")}
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-[5px] bg-[#FEF1EB] text-[#F26522] border border-[#FAD9C8] hover:bg-[#FDE4D7] text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               View Roster <ArrowRightIcon className="w-3 h-3" />
             </button>
@@ -249,8 +287,11 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
             </div>
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, attendance.attendancePercentage || 0)}%` }}
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${Math.min(100, attendance.attendancePercentage || 0)}%`,
+                  background: "linear-gradient(90deg, #1B84FF 0%, #03C95A 100%)"
+                }}
               />
             </div>
           </div>
@@ -285,33 +326,36 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
         </div>
 
         {/* SECTION B: EMPLOYEE OVERVIEW */}
-        <div className="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card lg:col-span-6 bg-white p-5 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <UserGroupIcon className="w-4 h-4 text-emerald-600" />
+                <span className="w-8 h-8 rounded-[5px] bg-[#E8FAF0] text-[#03C95A] flex items-center justify-center">
+                  <UserGroupIcon className="w-4 h-4" />
+                </span>
                 Department-wise Employees
               </h3>
               <p className="text-xs text-slate-400">Headcount distribution across departments</p>
             </div>
             <button
               onClick={() => onNavigate("all-employees")}
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-[5px] bg-[#EBF4FF] text-[#1B84FF] border border-[#D6E9FF] hover:bg-[#D6E9FF] text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               All Employees <ArrowRightIcon className="w-3 h-3" />
             </button>
           </div>
 
-          <div className="h-44 w-full">
+          <div className="h-52 w-full">
             {deptData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={deptData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} interval={0} />
+                <BarChart data={deptData} margin={{ top: 8, right: 10, left: -20, bottom: 20 }}>
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} interval={0} angle={-15} textAnchor="end" height={46} />
                   <YAxis tick={{ fontSize: 10, fill: "#64748b" }} allowDecimals={false} />
                   <Tooltip
                     contentStyle={{ backgroundColor: "#1e293b", borderColor: "#334155", borderRadius: "8px", color: "#fff", fontSize: "12px" }}
+                    labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ""}
                   />
-                  <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="count" fill="#1B84FF" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -330,9 +374,9 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
       </div>
 
       {/* 3. DASHBOARD SECTIONS (C: SALARY, D: PENDING APPROVALS, E: HELPDESK) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* SECTION C: SALARY OVERVIEW */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card bg-white p-5 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <BanknotesIcon className="w-4 h-4 text-emerald-600" />
@@ -369,13 +413,13 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
           <div className="pt-2 flex gap-2">
             <button
               onClick={() => onNavigate("salary-process")}
-              className="flex-1 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition text-center cursor-pointer"
+              className="flex-1 py-1.5 rounded-[5px] bg-[#F26522] hover:bg-[#E05615] text-white text-xs font-bold transition text-center cursor-pointer"
             >
               Process Salary
             </button>
             <button
               onClick={() => onNavigate("request-finance")}
-              className="flex-1 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition text-center cursor-pointer"
+              className="flex-1 py-1.5 rounded-[5px] border border-[#EDEDED] hover:bg-[#F8F9FA] text-slate-700 text-xs font-semibold transition text-center cursor-pointer"
             >
               Request Finance
             </button>
@@ -383,7 +427,7 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
         </div>
 
         {/* SECTION D: PENDING APPROVALS */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card bg-white p-5 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <DocumentCheckIcon className="w-4 h-4 text-orange-600" />
@@ -446,7 +490,7 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
         </div>
 
         {/* SECTION E: HELPDESK OVERVIEW */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card bg-white p-5 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <ChatBubbleLeftRightIcon className="w-4 h-4 text-indigo-600" />
@@ -454,7 +498,7 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
             </h3>
             <button
               onClick={() => onNavigate("all-tickets")}
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-[5px] bg-[#FEF1EB] text-[#F26522] border border-[#FAD9C8] hover:bg-[#FDE4D7] text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               All Tickets <ArrowRightIcon className="w-3 h-3" />
             </button>
@@ -499,7 +543,7 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
       </div>
 
       {/* 4. SECTION F: RECENT ACTIVITIES AUDIT TABLE */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
+      <div className="smarthr-card bg-white p-5 border border-slate-200 shadow-2xs space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -511,7 +555,7 @@ export default function HrDashboardOverview({ data, onNavigate, onRefresh, loadi
           <button
             onClick={onRefresh}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] border border-[#EDEDED] text-xs font-semibold text-slate-600 hover:bg-[#F8F9FA] transition cursor-pointer"
           >
             <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh

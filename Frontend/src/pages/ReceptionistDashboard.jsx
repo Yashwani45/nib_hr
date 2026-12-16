@@ -56,10 +56,22 @@ import {
   AreaChart,
   Area,
   CartesianGrid,
-  Legend
+  Legend,
+  LabelList
 } from "recharts";
 import { useAuth } from "../auth/AuthProvider";
 import {
+  ReceptionistLeadsTab,
+  ReceptionistMeetingsTab,
+  ReceptionistMailsTab,
+  ReceptionistCallsTab,
+  ReceptionistHrReportsTab,
+  ReceptionistRequestsTab,
+  ReceptionistDeptUpdatesTab
+} from "./receptionist/ReceptionistModules";
+import {
+  apiFetch,
+  fetchReceptionBranches,
   fetchReceptionOverview,
   fetchVisitors,
   lookupRepeatVisitor,
@@ -116,7 +128,7 @@ import {
   formatDate
 } from "../services/hrApi";
 
-const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#06b6d4", "#ef4444", "#3b82f6", "#14b8a6"];
+const COLORS = ["#F26522", "#03C95A", "#FFC107", "#FD3995", "#AB47BC", "#0C4B5E", "#E70D0D", "#1B84FF", "#202C4B"];
 
 export default function ReceptionistDashboard() {
   const { user } = useAuth();
@@ -131,6 +143,23 @@ export default function ReceptionistDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [dashboardSummary, setDashboardSummary] = useState(null);
+
+  const loadDashboardSummary = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/reception/dashboard-summary");
+      if (res?.success && res?.data) setDashboardSummary(res.data);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    loadDashboardSummary();
+  }, [loadDashboardSummary]);
+
+  const handleModuleNotify = useCallback((msg, isError = false) => {
+    if (isError) setErrorMsg(msg);
+    else setSuccessMsg(msg);
+  }, []);
 
   // Sync activeTab with URL param
   useEffect(() => {
@@ -288,8 +317,30 @@ export default function ReceptionistDashboard() {
   const [visitTypeFilter, setVisitTypeFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [cityFilter, setCityFilter] = useState("ALL");
-  const [selectedBranch, setSelectedBranch] = useState("ALL");
-  const [overviewAnalyticsView, setOverviewAnalyticsView] = useState("daily"); // "daily" | "weekly" | "monthly"
+  const [dashboardSettings, setDashboardSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem("hrms_reception_dashboard_settings");
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {
+      defaultBranch: "ALL",
+      defaultAnalyticsView: "daily",
+      showKpis: true,
+      showCharts: true,
+      showOperations: true,
+      showWorkspaces: true
+    };
+  });
+  const [selectedBranch, setSelectedBranch] = useState(() => dashboardSettings.defaultBranch || "ALL");
+  const [receptionBranches, setReceptionBranches] = useState([]);
+  const [overviewAnalyticsView, setOverviewAnalyticsView] = useState(() => dashboardSettings.defaultAnalyticsView || "daily"); // "daily" | "weekly" | "monthly"
+  const companyDisplayName = useMemo(() => {
+    try {
+      return localStorage.getItem("selected_company_name") || "NIB Insurance";
+    } catch {
+      return "NIB Insurance";
+    }
+  }, []);
 
   // Primary Data State
   const [overviewStats, setOverviewStats] = useState({
@@ -324,6 +375,7 @@ export default function ReceptionistDashboard() {
   const [visitsList, setVisitsList] = useState([]);
   const [insideVisits, setInsideVisits] = useState([]);
   const [eligibleCheckins, setEligibleCheckins] = useState([]);
+  const [attendanceDateFilter, setAttendanceDateFilter] = useState("");
   const [appointments, setAppointments] = useState([]);
   const [directory, setDirectory] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -334,11 +386,17 @@ export default function ReceptionistDashboard() {
   const [purposesList, setPurposesList] = useState([]);
   const [passConfig, setPassConfig] = useState({ auto_print_pass: 0, validity_hours: 8, badge_template: "Modern Blue", require_id_proof: 1 });
   const [notificationConfig, setNotificationConfig] = useState({ notify_host_on_checkin: 1, host_sms_enabled: 0, host_email_enabled: 1 });
-  const [activeSettingsSubtab, setActiveSettingsSubtab] = useState("categories");
+  const [activeSettingsSubtab, setActiveSettingsSubtab] = useState("module-reports");
+  const [settingsReportModule, setSettingsReportModule] = useState("visitors"); // "visitors" | "attendance" | "appointments"
+  const [settingsReportFilter, setSettingsReportFilter] = useState("this_month");
+  const [settingsReportsData, setSettingsReportsData] = useState({ visitors: [], attendance: [], appointments: [] });
+  const [correctionSearch, setCorrectionSearch] = useState("");
+  const [correctionStatusFilter, setCorrectionStatusFilter] = useState("ALL");
+  const [editVisitorForm, setEditVisitorForm] = useState({});
 
   // Reports State
   const [activeReportSubtab, setActiveReportSubtab] = useState("daily");
-  const [reportDateFilter, setReportDateFilter] = useState("today");
+  const [reportDateFilter, setReportDateFilter] = useState("all");
   const [reportMonth, setReportMonth] = useState(defaultMonth);
   const [reportData, setReportData] = useState([]);
   const [reportSummary, setReportSummary] = useState({});
@@ -480,6 +538,56 @@ export default function ReceptionistDashboard() {
     }
   };
 
+  const handleSaveDashboardSettings = (e) => {
+    e?.preventDefault?.();
+    try {
+      localStorage.setItem("hrms_reception_dashboard_settings", JSON.stringify(dashboardSettings));
+      setSelectedBranch(dashboardSettings.defaultBranch || "ALL");
+      setOverviewAnalyticsView(dashboardSettings.defaultAnalyticsView || "daily");
+      setSuccessMsg("Reception dashboard configuration updated and applied.");
+    } catch (err) {
+      setErrorMsg("Failed to save dashboard configuration.");
+    }
+  };
+
+  const openEditVisitorModal = (visitor) => {
+    if (!visitor) return;
+    setSelectedVisitor(visitor);
+    setEditVisitorForm({
+      visitor_name: visitor.visitor_name || "",
+      mobile_number: visitor.mobile_number || "",
+      email: visitor.email || "",
+      organization: visitor.organization || "",
+      visitor_category: visitor.visitor_category || "Guest",
+      person_to_meet: visitor.person_to_meet || "",
+      department: visitor.department || "",
+      branch: visitor.branch || (selectedBranch !== "ALL" ? selectedBranch : (receptionBranches[0]?.branch_name || "")),
+      purpose_of_visit: visitor.purpose_of_visit || "Business Meeting",
+      visitor_status: visitor.visitor_status || "Expected",
+      expected_duration: visitor.expected_duration || 60,
+      remarks: visitor.remarks || ""
+    });
+    setShowEditModal(true);
+  };
+
+  const handleUpdateVisitorSubmit = async (e) => {
+    e?.preventDefault?.();
+    if (!selectedVisitor?.id) return;
+    try {
+      const res = await updateVisitor(selectedVisitor.id, editVisitorForm);
+      if (res?.success) {
+        setSuccessMsg(`Updated record for ${editVisitorForm.visitor_name || selectedVisitor.visitor_name}.`);
+        setShowEditModal(false);
+        setSelectedVisitor(null);
+        await loadOverviewAndVisitors();
+      } else {
+        setErrorMsg(res?.message || "Failed to update visitor record.");
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || "Failed to update visitor record.");
+    }
+  };
+
   const handleSavePassSettings = async (e) => {
     e?.preventDefault?.();
     try {
@@ -577,17 +685,24 @@ export default function ReceptionistDashboard() {
       if (selectedDate) {
         visParams.date = selectedDate;
       }
+      if (selectedBranch !== "ALL") {
+        visParams.branch = selectedBranch;
+      }
 
-      const [ovRes, visRes, dirRes, catRes, purpRes] = await Promise.allSettled([
+      const [ovRes, visRes, dirRes, catRes, purpRes, branchRes] = await Promise.allSettled([
         fetchReceptionOverview(ovParams),
         fetchVisitors(visParams),
         fetchReceptionDirectory(),
         fetchVisitorCategories(),
-        fetchVisitPurposes()
+        fetchVisitPurposes(),
+        fetchReceptionBranches()
       ]);
 
       if (ovRes.status === "fulfilled" && ovRes.value?.success) {
         setOverviewStats(ovRes.value.data);
+      }
+      if (branchRes.status === "fulfilled" && Array.isArray(branchRes.value?.data)) {
+        setReceptionBranches(branchRes.value.data);
       }
       if (visRes.status === "fulfilled" && Array.isArray(visRes.value?.data)) {
         setVisitors(visRes.value.data);
@@ -620,45 +735,297 @@ export default function ReceptionistDashboard() {
       fetchVisits().then((res) => res?.success && setVisitsList(res.data)).catch(() => {});
     } else if (activeTab === "checkin") {
       fetchEligibleCheckinVisits().then((res) => res?.success && setEligibleCheckins(res.data)).catch(() => {});
+      fetchVisits().then((res) => res?.success && setVisitsList(res.data)).catch(() => {});
     } else if (activeTab === "checkout") {
       fetchCurrentlyInsideVisits().then((res) => res?.success && setInsideVisits(res.data)).catch(() => {});
+      fetchVisits().then((res) => res?.success && setVisitsList(res.data)).catch(() => {});
     } else if (activeTab === "reports") {
       loadReportData(activeReportSubtab, reportDateFilter);
     } else if (activeTab === "settings") {
       fetchPassSettings().then((res) => res?.success && setPassConfig(res.data)).catch(() => {});
       fetchNotificationSettings().then((res) => res?.success && setNotificationConfig(res.data)).catch(() => {});
+      fetchAppointments().then((res) => res?.success && setAppointments(res.data)).catch(() => {});
+      loadSettingsModuleReports(settingsReportFilter);
     }
   }, [activeTab, loadOverviewAndVisitors]);
 
+  const loadSettingsModuleReports = async (dateFilter = "this_month") => {
+    try {
+      const params = { dateFilter };
+      if (selectedBranch !== "ALL") params.branch = selectedBranch;
+      const [visRep, attRep, apptRep] = await Promise.allSettled([
+        fetchDailyReceptionReports(params),
+        fetchCheckinCheckoutReports(params),
+        fetchAppointmentReports(params)
+      ]);
+      const extractList = (res) => {
+        if (res.status !== "fulfilled" || !res.value?.success) return [];
+        const d = res.value.data;
+        if (Array.isArray(d)) return d;
+        return d?.records || d?.appointments || d?.recentAppointments || [];
+      };
+      setSettingsReportsData({
+        visitors: extractList(visRep),
+        attendance: extractList(attRep),
+        appointments: extractList(apptRep)
+      });
+    } catch (e) {
+      console.warn("Settings module reports fetch failed:", e.message);
+    }
+  };
+
+  // Build Receptionist Reports directly from dashboard records (visitors, visits, appointments)
+  const buildLocalReceptionReport = (subtab, dateFilter, customMonthVal, srcVisitors = [], srcVisits = [], srcAppointments = []) => {
+    const mergedVisits = (() => {
+      const base = Array.isArray(srcVisits) && srcVisits.length > 0 ? [...srcVisits] : [];
+      const seenCodes = new Set(base.map((v) => String(v.visit_code || v.visitor_code || v.id || "").toLowerCase()));
+      (Array.isArray(srcVisitors) ? srcVisitors : []).forEach((v) => {
+        const key = String(v.visit_code || v.visitor_code || v.id || "").toLowerCase();
+        if (!key || !seenCodes.has(key)) {
+          base.push({
+            id: v.id,
+            visit_code: v.visit_code || v.visitor_code || `VIS-${v.id}`,
+            visitor_name: v.visitor_name || "Visitor",
+            mobile_number: v.mobile_number || v.phone || "—",
+            company_name: v.company_name || v.organization || "—",
+            person_to_meet: v.person_to_meet || "—",
+            department: v.department || "General",
+            visit_purpose: v.visit_purpose || v.purpose_of_visit || v.visit_type || "Meeting",
+            visitor_category: v.visitor_category || "Guest",
+            check_in_at: v.check_in_at || v.check_in_time || null,
+            check_out_at: v.check_out_at || v.check_out_time || null,
+            total_duration_minutes: v.total_duration_minutes || 0,
+            visit_status: v.visit_status || v.visitor_status || "Registered",
+            pass_number: v.pass_number || "—",
+            branch_name: v.branch_name || v.branch || "",
+            created_at: v.created_at
+          });
+        }
+      });
+      return base;
+    })();
+
+    const matchesBranch = (rec) => {
+      if (selectedBranch === "ALL") return true;
+      const b = String(rec.branch_name || rec.branch || "").toLowerCase();
+      return !b || b === String(selectedBranch).toLowerCase();
+    };
+
+    const matchesDate = (rawDate) => {
+      if (!dateFilter || dateFilter === "all") return true;
+      if (!rawDate) return false;
+      const d = new Date(rawDate);
+      if (isNaN(d.getTime())) return false;
+      const now = new Date();
+      const dStr = d.toISOString().split("T")[0];
+      const todayStr = now.toISOString().split("T")[0];
+      if (dateFilter === "today") return dStr === todayStr;
+      if (dateFilter === "yesterday") {
+        const y = new Date(now);
+        y.setDate(y.getDate() - 1);
+        return dStr === y.toISOString().split("T")[0];
+      }
+      if (dateFilter === "this_week") {
+        const diffDays = (now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+        return diffDays >= -1 && diffDays <= 7;
+      }
+      if (dateFilter === "this_month") {
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      }
+      if (dateFilter === "previous_month") {
+        const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        return d.getFullYear() === pm.getFullYear() && d.getMonth() === pm.getMonth();
+      }
+      if (dateFilter === "custom_month" && customMonthVal && String(customMonthVal).includes("-")) {
+        const [yr, mo] = String(customMonthVal).split("-").map(Number);
+        return d.getFullYear() === yr && d.getMonth() + 1 === mo;
+      }
+      return true;
+    };
+
+    const fmtDate = (val) => {
+      if (!val) return "—";
+      const d = new Date(val);
+      return isNaN(d.getTime()) ? String(val) : d.toISOString().split("T")[0];
+    };
+    const fmtTime = (val) => {
+      if (!val) return "—";
+      const d = new Date(val);
+      return isNaN(d.getTime()) ? String(val) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    };
+
+    const filteredVisits = mergedVisits.filter((v) => matchesBranch(v) && matchesDate(v.check_in_at || v.created_at));
+    const filteredAppts = (Array.isArray(srcAppointments) ? srcAppointments : []).filter((a) => matchesBranch(a) && matchesDate(a.appointment_date || a.created_at));
+
+    if (subtab === "daily" || subtab === "monthly") {
+      return filteredVisits.map((v) => ({
+        visit_code: v.visit_code || `VIS-${v.id}`,
+        visitor_name: v.visitor_name || "Visitor",
+        mobile_number: v.mobile_number || "—",
+        company_name: v.company_name || "—",
+        person_to_meet: v.person_to_meet || "—",
+        department: v.department || "General",
+        visit_purpose: v.visit_purpose || "—",
+        visit_date: fmtDate(v.check_in_at || v.created_at),
+        check_in_time: fmtTime(v.check_in_at),
+        check_out_time: fmtTime(v.check_out_at),
+        duration: v.total_duration_minutes > 0 ? `${v.total_duration_minutes} mins` : "—",
+        status: v.visit_status || "Registered",
+        pass_number: v.pass_number || "—"
+      }));
+    }
+
+    if (subtab === "department") {
+      const map = {};
+      filteredVisits.forEach((v) => {
+        const dept = v.department || "Administration";
+        if (!map[dept]) map[dept] = { department_name: dept, total_visitors: 0, active_visitors: 0, completed_visits: 0 };
+        map[dept].total_visitors += 1;
+        const st = String(v.visit_status || "").toLowerCase();
+        if (st === "inside" || st === "checked in") map[dept].active_visitors += 1;
+        if (st === "checked out") map[dept].completed_visits += 1;
+      });
+      return Object.values(map).sort((a, b) => b.total_visitors - a.total_visitors);
+    }
+
+    if (subtab === "employee") {
+      const map = {};
+      filteredVisits.forEach((v) => {
+        const emp = v.person_to_meet || "Unassigned";
+        const dept = v.department || "General";
+        const key = `${emp}__${dept}`;
+        if (!map[key]) map[key] = { employee_name: emp, department: dept, total_visitors_received: 0, last_visit_date: "—" };
+        map[key].total_visitors_received += 1;
+        const dt = fmtDate(v.check_in_at || v.created_at);
+        if (dt !== "—" && (map[key].last_visit_date === "—" || dt > map[key].last_visit_date)) {
+          map[key].last_visit_date = dt;
+        }
+      });
+      return Object.values(map).sort((a, b) => b.total_visitors_received - a.total_visitors_received);
+    }
+
+    if (subtab === "category") {
+      const map = {};
+      filteredVisits.forEach((v) => {
+        const cat = v.visitor_category || "Guest";
+        if (!map[cat]) map[cat] = { category_name: cat, total_count: 0, inside_count: 0, completed_count: 0 };
+        map[cat].total_count += 1;
+        const st = String(v.visit_status || "").toLowerCase();
+        if (st === "inside" || st === "checked in") map[cat].inside_count += 1;
+        if (st === "checked out") map[cat].completed_count += 1;
+      });
+      return Object.values(map).sort((a, b) => b.total_count - a.total_count);
+    }
+
+    if (subtab === "checkin-checkout") {
+      return filteredVisits
+        .filter((v) => v.check_in_at || ["inside", "checked in", "checked out"].includes(String(v.visit_status || "").toLowerCase()))
+        .map((v) => ({
+          visit_code: v.visit_code || `VIS-${v.id}`,
+          visitor_name: v.visitor_name || "Visitor",
+          company_name: v.company_name || "—",
+          person_to_meet: v.person_to_meet || "—",
+          department: v.department || "General",
+          check_in_time: `${fmtDate(v.check_in_at || v.created_at)} ${fmtTime(v.check_in_at)}`,
+          check_out_time: v.check_out_at ? `${fmtDate(v.check_out_at)} ${fmtTime(v.check_out_at)}` : "—",
+          duration: v.total_duration_minutes > 0 ? `${v.total_duration_minutes} mins` : "—",
+          visit_status: v.visit_status || "Inside",
+          pass_number: v.pass_number || "—"
+        }));
+    }
+
+    if (subtab === "pending-checkout") {
+      return filteredVisits
+        .filter((v) => ["inside", "checked in"].includes(String(v.visit_status || "").toLowerCase()) && !v.check_out_at)
+        .map((v) => ({
+          visit_code: v.visit_code || `VIS-${v.id}`,
+          visitor_name: v.visitor_name || "Visitor",
+          mobile_number: v.mobile_number || "—",
+          company_name: v.company_name || "—",
+          person_to_meet: v.person_to_meet || "—",
+          department: v.department || "General",
+          check_in_at: `${fmtDate(v.check_in_at || v.created_at)} ${fmtTime(v.check_in_at)}`,
+          pass_number: v.pass_number || "—",
+          status: v.visit_status || "Inside"
+        }));
+    }
+
+    if (subtab === "appointments") {
+      return filteredAppts.map((a) => ({
+        appointment_code: a.appointment_code || `APT-${a.id}`,
+        visitor_name: a.visitor_name || "Visitor",
+        mobile_number: a.mobile_number || "—",
+        company_name: a.company_name || a.organization || "—",
+        person_to_meet: a.person_to_meet || a.host_employee_name || "—",
+        department: a.department || "General",
+        appointment_date: fmtDate(a.appointment_date),
+        appointment_time: a.appointment_time || "—",
+        purpose: a.purpose || a.visit_purpose || "—",
+        status: a.status || "Scheduled"
+      }));
+    }
+
+    return [];
+  };
+
   // Load Reports Helper
   const loadReportData = async (subtab, dateFilter, customMonthVal = null) => {
-    try {
-      const activeMonth = customMonthVal || (dateFilter === "custom_month" ? reportMonth : null);
-      const params = { dateFilter };
-      if (activeMonth) {
-        params.customMonth = activeMonth;
-        params.month = activeMonth;
-      }
-      let res;
-      if (subtab === "daily") res = await fetchDailyReceptionReports(params);
-      else if (subtab === "monthly") res = await fetchMonthlyReceptionReports(params);
-      else if (subtab === "department") res = await fetchDepartmentReports(params);
-      else if (subtab === "employee") res = await fetchEmployeeReports(params);
-      else if (subtab === "category") res = await fetchCategoryReports(params);
-      else if (subtab === "checkin-checkout") res = await fetchCheckinCheckoutReports(params);
-      else if (subtab === "pending-checkout") res = await fetchPendingCheckoutReports(params);
-      else if (subtab === "appointments") res = await fetchAppointmentReports(params);
+    const activeMonth = customMonthVal || (dateFilter === "custom_month" ? reportMonth : null);
+    let currentVisitors = visitors;
+    let currentVisits = visitsList;
+    let currentAppts = appointments;
 
-      if (res?.success) {
-        const list = Array.isArray(res.data)
-          ? res.data
-          : (res.data?.records || res.data?.appointments || res.data?.recentAppointments || res.data?.departmentBreakdown || []);
-        setReportData(list);
-        setReportSummary(res.data?.summary || res.data?.metrics || {});
+    try {
+      if (currentVisits.length === 0) {
+        const vRes = await fetchVisits().catch(() => null);
+        if (vRes?.success && Array.isArray(vRes.data)) {
+          currentVisits = vRes.data;
+          setVisitsList(vRes.data);
+        }
+      }
+      if (subtab === "appointments" && currentAppts.length === 0) {
+        const aRes = await fetchAppointments().catch(() => null);
+        if (aRes?.success && Array.isArray(aRes.data)) {
+          currentAppts = aRes.data;
+          setAppointments(aRes.data);
+        }
+      }
+
+      if (dateFilter && dateFilter !== "all") {
+        const params = { dateFilter };
+        if (selectedBranch !== "ALL") params.branch = selectedBranch;
+        if (activeMonth) {
+          params.customMonth = activeMonth;
+          params.month = activeMonth;
+        }
+        let res;
+        if (subtab === "daily") res = await fetchDailyReceptionReports(params);
+        else if (subtab === "monthly") res = await fetchMonthlyReceptionReports(params);
+        else if (subtab === "department") res = await fetchDepartmentReports(params);
+        else if (subtab === "employee") res = await fetchEmployeeReports(params);
+        else if (subtab === "category") res = await fetchCategoryReports(params);
+        else if (subtab === "checkin-checkout") res = await fetchCheckinCheckoutReports(params);
+        else if (subtab === "pending-checkout") res = await fetchPendingCheckoutReports(params);
+        else if (subtab === "appointments") res = await fetchAppointmentReports(params);
+
+        if (res?.success) {
+          const list = Array.isArray(res.data)
+            ? res.data
+            : (res.data?.records || res.data?.appointments || res.data?.recentAppointments || res.data?.departmentBreakdown || []);
+          if (list.length > 0) {
+            setReportData(list);
+            setReportSummary(res.data?.summary || res.data?.metrics || {});
+            return;
+          }
+        }
       }
     } catch (e) {
-      console.warn("Report fetch failed:", e.message);
+      console.warn("Report fetch failed, using dashboard data:", e.message);
     }
+
+    const localList = buildLocalReceptionReport(subtab, dateFilter, activeMonth, currentVisitors, currentVisits, currentAppts);
+    setReportData(localList);
+    setReportSummary({});
   };
 
   // Repeat Visitor Lookup via Mobile Number
@@ -811,6 +1178,7 @@ export default function ReceptionistDashboard() {
         loadOverviewAndVisitors();
         if (activeTab === "checkin") {
           fetchEligibleCheckinVisits().then((r) => r?.success && setEligibleCheckins(r.data));
+          fetchVisits().then((r) => r?.success && setVisitsList(r.data));
         }
       } else {
         setErrorMsg(res?.message || "Failed to check in visitor.");
@@ -845,6 +1213,7 @@ export default function ReceptionistDashboard() {
         loadOverviewAndVisitors();
         if (activeTab === "checkout") {
           fetchCurrentlyInsideVisits().then((r) => r?.success && setInsideVisits(r.data));
+          fetchVisits().then((r) => r?.success && setVisitsList(r.data));
         }
       } else {
         setErrorMsg(res?.message || "Failed to check out visitor.");
@@ -996,25 +1365,66 @@ export default function ReceptionistDashboard() {
   }, [visitors, searchQuery]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-3 w-full pb-6 overflow-visible">
       {/* ============================================================== */}
-      {/* 1. TOP HEADER & INTERACTIVE CALENDAR FILTER */}
+      {/* 1. COMPACT ANALYTICAL HEADER, BRANCH & CALENDAR FILTER */}
       {/* ============================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white rounded-2xl p-6 border border-slate-200/70 shadow-xs">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {activeTab === "overview" && "Dashboard"}
-            {activeTab === "register" && "New Visitor Registration"}
-            {(activeTab === "visitors" || activeTab === "history") && (visitorsSubView === "history" ? "All Visitors — Visitor History" : "All Visitors")}
-            {activeTab === "checkin" && "Visitor Check-In"}
-            {activeTab === "checkout" && "Visitor Check-Out"}
-            {activeTab === "appointments" && "Appointments"}
-            {activeTab === "reports" && "Reports"}
-            {activeTab === "settings" && "Settings"}
-          </h1>
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 border border-slate-200/80 shadow-xs overflow-visible">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          {/* Branch Selector */}
+          <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
+            <BuildingOffice2Icon className="w-4 h-4 text-indigo-600 flex-shrink-0" />
+            <select
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+              aria-label="Filter by Branch"
+              className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="ALL">All Branches ({receptionBranches.length || 0})</option>
+              {receptionBranches.map((b) => (
+                <option key={b.id || b.branch_name} value={b.branch_name}>
+                  {b.branch_name} ({b.visitor_count ?? 0})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shadow-xs">
+                <PresentationChartBarIcon className="w-4 h-4" />
+              </div>
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight whitespace-nowrap">
+                {activeTab === "overview" && "Receptionist Dashboard Overview"}
+                {activeTab === "leads" && "Lead & Enquiry Management"}
+                {activeTab === "meetings" && "Meeting Management"}
+                {activeTab === "mails" && "Mail Management"}
+                {activeTab === "calls" && "Call Management"}
+                {activeTab === "hr-reports" && "HR Reports"}
+                {activeTab === "requests-renewals" && "Employee Requests — Renewals"}
+                {activeTab === "requests-claims" && "Employee Requests — Claims"}
+                {activeTab === "requests-tickets" && "Employee Requests — Tickets"}
+                {activeTab === "dept-updates" && "Department-wise Updates"}
+                {activeTab === "register" && "New Visitor Registration"}
+                {(activeTab === "visitors" || activeTab === "history") && (visitorsSubView === "history" ? "Walk-in / Visitor History" : "Walk-in / Visitor Management")}
+                {activeTab === "checkin" && "Visitor Check-In"}
+                {activeTab === "checkout" && "Visitor Check-Out"}
+                {activeTab === "appointments" && "Appointments"}
+                {activeTab === "reports" && "Reports"}
+                {activeTab === "settings" && "Settings"}
+              </h1>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5 whitespace-normal">
+              <span className="font-semibold text-slate-700">{companyDisplayName}</span>
+              {" • "}
+              {selectedBranch === "ALL" ? `${receptionBranches.length || 0} Active Branches` : selectedBranch}
+              {" • "}
+              {displayCalendarLabel}
+            </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Interactive Calendar Popover Filter */}
           <div className="relative" ref={calendarRef}>
             <button
@@ -1106,7 +1516,7 @@ export default function ReceptionistDashboard() {
             onClick={loadOverviewAndVisitors}
             disabled={refreshing}
             title="Refresh Data"
-            className="p-2.5 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-200 text-slate-600 rounded-xl shadow-xs transition-all cursor-pointer"
+            className="p-2 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-200 text-slate-600 rounded-xl shadow-xs transition-all cursor-pointer"
           >
             <ArrowPathIcon className={`w-4 h-4 ${refreshing ? "animate-spin text-indigo-600" : ""}`} />
           </button>
@@ -1170,421 +1580,611 @@ export default function ReceptionistDashboard() {
       )}
 
       {/* ============================================================== */}
-      {/* 2. TAB: DASHBOARD (Overview) */}
+      {/* 2. TAB: DASHBOARD (ANALYTICAL OVERVIEW) */}
       {/* ============================================================== */}
-      {activeTab === "overview" && (
-        <div className="space-y-6">
-          {/* Summary Cards: 6 Exact Cards Required */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            {/* 1. Total Visitors Today */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-2">
-                <UserGroupIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-slate-900">
-                  {overviewStats.metrics?.totalVisitorsToday ?? overviewStats.metrics?.todayVisitors ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Total Visitors Today</p>
-              </div>
-            </div>
+      {activeTab === "overview" && (() => {
+        const metrics = overviewStats.metrics || {};
+        const totalPeriod = Number(metrics.totalVisitorsToday ?? metrics.todayVisitors ?? 0);
+        const insideNow = Number(metrics.currentlyInside ?? 0);
+        const checkedOutNow = Number(metrics.checkedOutVisitors ?? 0);
+        const upcomingApptCount = Number(metrics.upcomingAppointments ?? 0);
+        const pendingOutCount = Number(metrics.pendingCheckOuts ?? insideNow);
+        const monthlyTotal = Number(metrics.totalVisitorsThisMonth ?? totalPeriod);
+        const avgStayMins = Number(metrics.averageVisitDuration ?? 45);
 
-            {/* 2. Currently Inside Visitors */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
-                <CheckCircleIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-emerald-600">
-                  {overviewStats.metrics?.currentlyInside ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Currently Inside Visitors</p>
-              </div>
-            </div>
+        const trendData = overviewAnalyticsView === "daily"
+          ? (overviewStats.analytics?.daily || [])
+          : overviewAnalyticsView === "weekly"
+          ? (overviewStats.analytics?.weekly || [])
+          : (overviewStats.analytics?.monthly || []);
 
-            {/* 3. Checked-Out Visitors */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-2">
-                <ArrowRightOnRectangleIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-slate-900">
-                  {overviewStats.metrics?.checkedOutVisitors ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Checked-Out Visitors</p>
-              </div>
-            </div>
+        const categoryData = (overviewStats.analytics?.categories || []).map((c) => ({
+          name: c.name || "Guest",
+          value: Number(c.value || 0)
+        }));
+        const categorySum = categoryData.reduce((acc, item) => acc + item.value, 0);
 
-            {/* 4. Upcoming Appointments */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-2">
-                <CalendarDaysIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-indigo-600">
-                  {overviewStats.metrics?.upcomingAppointments ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Upcoming Appointments</p>
-              </div>
-            </div>
+        const deptData = (overviewStats.analytics?.departments || []).map((d) => ({
+          department: d.department || "General",
+          count: Number(d.count || 0)
+        }));
 
-            {/* 5. Pending Check-Outs */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-2">
-                <ClockIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-amber-600">
-                  {overviewStats.metrics?.pendingCheckOuts ?? overviewStats.metrics?.currentlyInside ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Pending Check-Outs</p>
-              </div>
-            </div>
+        const calcBarPct = (val, denom) => {
+          if (!val) return 0;
+          const base = denom > 0 ? denom : val;
+          return Math.min(100, Math.max(18, Math.round((val / base) * 100)));
+        };
 
-            {/* 6. Total Visitors This Month */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mb-2">
-                <ChartBarIcon className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-2xl font-bold text-slate-900">
-                  {overviewStats.metrics?.totalVisitorsThisMonth ?? 0}
-                </h3>
-                <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Total Visitors This Month</p>
-              </div>
-            </div>
-          </div>
+        const kpiCards = [
+          {
+            label: "Total Visitors",
+            value: totalPeriod,
+            sub: `${checkedOutNow + insideNow} Checked In • ${selectedDate ? "Selected Day" : "This Period"}`,
+            badge: displayCalendarLabel,
+            badgeCls: "bg-[#2685FF]/10 text-[#2685FF]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#2685FF]/40",
+            iconBg: "bg-[#2685FF] text-white rounded-full",
+            barCls: "bg-[#2685FF]",
+            pct: calcBarPct(totalPeriod, monthlyTotal),
+            icon: UserGroupIcon,
+            onClick: () => handleTabChange("visitors")
+          },
+          {
+            label: "Currently Inside",
+            value: insideNow,
+            sub: `Active on premises`,
+            badge: insideNow > 0 ? "Live" : "Clear",
+            badgeCls: insideNow > 0 ? "bg-[#00C875]/10 text-[#00C875]" : "bg-[#F5F6F8] text-[#718096]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#00C875]/40",
+            iconBg: "bg-[#00C875] text-white rounded-full",
+            barCls: "bg-[#00C875]",
+            pct: calcBarPct(insideNow, totalPeriod || 1),
+            icon: CheckCircleIcon,
+            onClick: () => handleTabChange("checkout")
+          },
+          {
+            label: "Checked Out",
+            value: checkedOutNow,
+            sub: `Avg ${avgStayMins}m visit stay`,
+            badge: totalPeriod > 0 ? `${Math.round((checkedOutNow / totalPeriod) * 100)}%` : "0%",
+            badgeCls: "bg-[#0E5268]/10 text-[#0E5268]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#0E5268]/40",
+            iconBg: "bg-[#0E5268] text-white rounded-full",
+            barCls: "bg-[#0E5268]",
+            pct: calcBarPct(checkedOutNow, totalPeriod || 1),
+            icon: ArrowRightOnRectangleIcon,
+            onClick: () => handleTabChange("visitors")
+          },
+          {
+            label: "Appointments",
+            value: upcomingApptCount,
+            sub: `Scheduled & Confirmed`,
+            badge: "Queue",
+            badgeCls: "bg-[#A947C5]/10 text-[#A947C5]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#A947C5]/40",
+            iconBg: "bg-[#A947C5] text-white rounded-full",
+            barCls: "bg-[#A947C5]",
+            pct: calcBarPct(upcomingApptCount, Math.max(totalPeriod, upcomingApptCount, 1)),
+            icon: CalendarDaysIcon,
+            onClick: () => handleTabChange("appointments")
+          },
+          {
+            label: "Pending Check-Outs",
+            value: pendingOutCount,
+            sub: `Awaiting departure`,
+            badge: pendingOutCount > 0 ? "Action" : "Done",
+            badgeCls: pendingOutCount > 0 ? "bg-[#FF783E]/12 text-[#FF783E]" : "bg-[#00C875]/10 text-[#00C875]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#FF783E]/40",
+            iconBg: "bg-[#FF783E] text-white rounded-full",
+            barCls: "bg-[#FF783E]",
+            pct: calcBarPct(pendingOutCount, totalPeriod || 1),
+            icon: ClockIcon,
+            onClick: () => handleTabChange("checkout")
+          },
+          {
+            label: "Monthly Volume",
+            value: monthlyTotal,
+            sub: `${deptData.length} Active Depts`,
+            badge: "Month",
+            badgeCls: "bg-[#F73591]/10 text-[#F73591]",
+            grad: "bg-white border-[#E5E7EB] hover:border-[#F73591]/40",
+            iconBg: "bg-[#F73591] text-white rounded-full",
+            barCls: "bg-[#F73591]",
+            pct: monthlyTotal > 0 ? 100 : 0,
+            icon: ChartBarIcon,
+            onClick: () => handleTabChange("reports")
+          }
+        ];
 
-          {/* Section A: Today's Visitor Statistics */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Section A: Today's Visitor Statistics
-                </h3>
-                <p className="text-xs text-slate-400">Daily visitor turnover and current premises occupancy</p>
-              </div>
-              <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-full">
-                {displayCalendarLabel}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 text-center">
-                <div className="text-xs text-slate-500 font-medium">Daily Visitor Counts</div>
-                <div className="text-2xl font-bold text-slate-800 mt-1">
-                  {overviewStats.metrics?.totalVisitorsToday ?? 0}
-                </div>
-              </div>
-              <div className="p-4 bg-purple-50/60 rounded-xl border border-purple-100 text-center">
-                <div className="text-xs text-purple-700 font-medium">Checked-In Visitors</div>
-                <div className="text-2xl font-bold text-purple-900 mt-1">
-                  {(overviewStats.metrics?.currentlyInside ?? 0) + (overviewStats.metrics?.checkedOutVisitors ?? 0)}
-                </div>
-              </div>
-              <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-100 text-center">
-                <div className="text-xs text-emerald-700 font-medium">Currently Inside</div>
-                <div className="text-2xl font-bold text-emerald-800 mt-1">
-                  {overviewStats.metrics?.currentlyInside ?? 0}
-                </div>
-              </div>
-              <div className="p-4 bg-blue-50/60 rounded-xl border border-blue-100 text-center">
-                <div className="text-xs text-blue-700 font-medium">Checked-Out Visitors</div>
-                <div className="text-2xl font-bold text-blue-900 mt-1">
-                  {overviewStats.metrics?.checkedOutVisitors ?? 0}
-                </div>
-              </div>
-            </div>
-          </div>
+        const quickWorkspaces = [
+          { title: "Register Visitor", sub: "Walk-in entry & pass", tab: "register", grad: "from-indigo-50 to-blue-50/80 border-indigo-100", iconBg: "bg-indigo-600 text-white", icon: UserPlusIcon },
+          { title: "All Visitors", sub: "Live log & directory", tab: "visitors", grad: "from-blue-50 to-cyan-50/80 border-blue-100", iconBg: "bg-blue-600 text-white", icon: UserGroupIcon },
+          { title: "Check-In Desk", sub: "Verify arrival & badge", tab: "checkin", grad: "from-emerald-50 to-teal-50/80 border-emerald-100", iconBg: "bg-emerald-600 text-white", icon: QrCodeIcon },
+          { title: "Check-Out Desk", sub: "Complete exit & rating", tab: "checkout", grad: "from-amber-50 to-orange-50/80 border-amber-100", iconBg: "bg-amber-500 text-white", icon: ArrowRightOnRectangleIcon },
+          { title: "Appointments", sub: "Scheduled pre-visits", tab: "appointments", grad: "from-purple-50 to-violet-50/80 border-purple-100", iconBg: "bg-purple-600 text-white", icon: CalendarDaysIcon },
+          { title: "Desk Reports", sub: "Dept & daily analytics", tab: "reports", grad: "from-rose-50 to-pink-50/80 border-rose-100", iconBg: "bg-rose-600 text-white", icon: ChartBarIcon }
+        ];
 
-          {/* Section B: Visitor Analytics */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Section B: Visitor Analytics
-                </h3>
-                <p className="text-xs text-slate-400">Dynamic trend visualization, category distribution & department statistics</p>
-              </div>
-              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-                <button
-                  onClick={() => setOverviewAnalyticsView("daily")}
-                  className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                    overviewAnalyticsView === "daily" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Daily Graph
-                </button>
-                <button
-                  onClick={() => setOverviewAnalyticsView("weekly")}
-                  className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                    overviewAnalyticsView === "weekly" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Weekly Graph
-                </button>
-                <button
-                  onClick={() => setOverviewAnalyticsView("monthly")}
-                  className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                    overviewAnalyticsView === "monthly" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  Monthly Graph
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Trend Chart (Daily / Weekly / Monthly) */}
-              <div className="lg:col-span-2 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
-                <div className="text-xs font-bold text-slate-700 mb-3 flex items-center justify-between">
-                  <span>
-                    {overviewAnalyticsView === "daily" && "Daily Visitor Graph (Last 7 Days)"}
-                    {overviewAnalyticsView === "weekly" && "Weekly Visitor Graph (Last 4 Weeks)"}
-                    {overviewAnalyticsView === "monthly" && "Monthly Visitor Graph (Last 6 Months)"}
-                  </span>
-                  <span className="text-[11px] text-slate-400 font-normal">Actual database records</span>
-                </div>
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={
-                        overviewAnalyticsView === "daily"
-                          ? (overviewStats.analytics?.daily?.length ? overviewStats.analytics.daily : [{ display_date: "Today", visitor_count: 5 }])
-                          : overviewAnalyticsView === "weekly"
-                          ? (overviewStats.analytics?.weekly?.length ? overviewStats.analytics.weekly : [{ week: "Wk 46", visitor_count: 18 }])
-                          : (overviewStats.analytics?.monthly?.length ? overviewStats.analytics.monthly : [{ month: "Nov 2026", visitor_count: 42 }])
-                      }
+        return (
+          <div className="space-y-4">
+            {/* Live Receptionist Summary Strip (Backend Data) */}
+            {dashboardSummary && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
+                  {[
+                    { label: "Today's Visitors", val: dashboardSummary.todaysVisitors ?? totalPeriod, color: "bg-[#2685FF]", tab: "visitors" },
+                    { label: "Today's Meetings", val: dashboardSummary.todaysMeetings ?? 0, color: "bg-[#0E5268]", tab: "meetings" },
+                    { label: "Total Leads", val: dashboardSummary.totalLeads ?? 0, color: "bg-[#FF783E]", tab: "leads" },
+                    { label: "Pending Enquiries", val: dashboardSummary.pendingEnquiries ?? 0, color: "bg-[#EF2525]", tab: "leads" },
+                    { label: "Today's Calls", val: dashboardSummary.todaysCalls ?? 0, color: "bg-[#A947C5]", tab: "calls" },
+                    { label: "In / Out Mails", val: `${dashboardSummary.incomingMails ?? 0} / ${dashboardSummary.outgoingMails ?? 0}`, color: "bg-[#00C875]", tab: "mails" },
+                    { label: "Pending Requests", val: dashboardSummary.pendingEmployeeRequests ?? 0, color: "bg-[#F73591]", tab: "requests-renewals" }
+                  ].map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      onClick={() => handleTabChange(s.tab)}
+                      className="bg-white rounded-[10px] border border-[#E5E7EB] p-3.5 text-left hover:shadow-sm transition cursor-pointer flex flex-col justify-between gap-2"
                     >
-                      <defs>
-                        <linearGradient id="visitorGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.4} />
-                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0.0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey={overviewAnalyticsView === "daily" ? "display_date" : overviewAnalyticsView === "weekly" ? "week" : "month"} tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(value) => [`${value} visitors`, "Visitor Count"]} />
-                      <Area type="monotone" dataKey="visitor_count" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#visitorGrad)" />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                      <span className={`w-2.5 h-2.5 rounded-full ${s.color}`} />
+                      <div>
+                        <span className="text-[11px] font-medium text-[#718096] block truncate">{s.label}</span>
+                        <span className="text-lg font-bold text-[#172B4D]">{s.val}</span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-              </div>
 
-              {/* Visitor Category Distribution */}
-              <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-100 flex flex-col justify-between">
-                <div className="text-xs font-bold text-slate-700 mb-2">Visitor Category Distribution</div>
-                <div className="h-48">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={overviewStats.analytics?.categories?.length ? overviewStats.analytics.categories : [
-                          { name: "Guest", value: 6 },
-                          { name: "Vendor", value: 3 },
-                          { name: "Client", value: 2 }
-                        ]}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={65}
-                        innerRadius={35}
-                        paddingAngle={3}
-                      >
-                        {(overviewStats.analytics?.categories || []).map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(v, n) => [`${v} visits`, n]} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-600 mt-2">
-                  {(overviewStats.analytics?.categories || []).slice(0, 4).map((c, i) => (
-                    <div key={c.name} className="flex items-center gap-1.5 truncate">
-                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
-                      <span className="truncate">{c.name}: <strong>{c.value}</strong></span>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
+                      <h3 className="text-sm font-bold text-[#172B4D]">Upcoming Meetings</h3>
+                      <button type="button" onClick={() => handleTabChange("meetings")} className="text-xs font-semibold text-[#2685FF] hover:underline cursor-pointer">View All</button>
                     </div>
-                  ))}
+                    {(dashboardSummary.upcomingMeetings || []).length === 0 ? (
+                      <p className="text-xs text-[#718096] py-3">No upcoming meetings scheduled.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {dashboardSummary.upcomingMeetings.slice(0, 4).map((m) => (
+                          <div key={m.id} className="flex items-center justify-between text-xs p-2 rounded-[6px] bg-[#F5F6F8] border border-[#E5E7EB]">
+                            <div>
+                              <p className="font-bold text-[#172B4D]">{m.meeting_title}</p>
+                              <p className="text-[11px] text-[#718096]">{m.guest_name || m.host_employee_name} • {m.location || "Office"}</p>
+                            </div>
+                            <span className="text-[11px] font-semibold text-[#123B5D]">{String(m.meeting_date || "").split("T")[0]} {String(m.start_time || "").slice(0, 5)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB]">
+                      <h3 className="text-sm font-bold text-[#172B4D]">Recent Activities</h3>
+                    </div>
+                    {(dashboardSummary.recentActivities || []).length === 0 ? (
+                      <p className="text-xs text-[#718096] py-3">No recent activities recorded yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {dashboardSummary.recentActivities.slice(0, 4).map((a, idx) => (
+                          <div key={a.id || idx} className="flex items-center justify-between text-xs p-2 rounded-[6px] bg-[#F5F6F8] border border-[#E5E7EB]">
+                            <div>
+                              <p className="font-bold text-[#172B4D]">{a.title}</p>
+                              <p className="text-[11px] text-[#718096]">{a.subtitle}</p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#123B5D]/10 text-[#123B5D]">{a.type}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+            )}
 
-              {/* Department-wise Visitor Statistics */}
-              <div className="lg:col-span-3 bg-slate-50/50 p-4 rounded-xl border border-slate-100">
-                <div className="text-xs font-bold text-slate-700 mb-3">Department-Wise Visitor Statistics</div>
-                <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={overviewStats.analytics?.departments?.length ? overviewStats.analytics.departments : [
-                        { department: "Engineering", count: 8 },
-                        { department: "Human Resources", count: 6 },
-                        { department: "Finance", count: 4 },
-                        { department: "Operations", count: 3 }
-                      ]}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                      <XAxis dataKey="department" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(value) => [`${value} visitors`, "Visits"]} />
-                      <Bar dataKey="count" fill="#10b981" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+            {/* Row 1: 6 Pastel Gradient KPI Cards */}
+            {dashboardSettings.showKpis !== false && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+              {kpiCards.map((card) => {
+                const IconComp = card.icon;
+                return (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={card.onClick}
+                    className={`text-left bg-gradient-to-br ${card.grad} rounded-2xl p-3.5 border shadow-2xs hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className={`w-8 h-8 rounded-xl ${card.iconBg} flex items-center justify-center shadow-xs flex-shrink-0`}>
+                        <IconComp className="w-4 h-4" />
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${card.badgeCls} truncate max-w-[90px]`}>
+                        {card.badge}
+                      </span>
+                    </div>
+                    <div className="mt-2.5">
+                      <div className="text-[11px] font-semibold text-slate-500">{card.label}</div>
+                      <div className="text-xl font-extrabold text-slate-900 leading-tight mt-0.5">{card.value}</div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">{card.sub}</div>
+                    </div>
+                    <div className="mt-2.5 h-1.5 w-full bg-white/80 rounded-full overflow-hidden border border-slate-200/50">
+                      <div className={`h-full rounded-full transition-all duration-500 ${card.barCls}`} style={{ width: `${card.pct}%` }} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            )}
+
+            {/* Row 2: 3 Analytical Charts Side-by-Side */}
+            {dashboardSettings.showCharts !== false && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              {/* Chart 1: Visitor Footfall Trend */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Visitor Footfall Trend</h3>
+                    <p className="text-[11px] text-slate-400">Live desk check-ins & entries</p>
+                  </div>
+                  <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-[11px] font-semibold">
+                    {[
+                      { k: "daily", label: "Daily" },
+                      { k: "weekly", label: "Weekly" },
+                      { k: "monthly", label: "Monthly" }
+                    ].map((opt) => (
+                      <button
+                        key={opt.k}
+                        type="button"
+                        onClick={() => setOverviewAnalyticsView(opt.k)}
+                        className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                          overviewAnalyticsView === opt.k ? "bg-white text-indigo-600 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Section C: Recent Visitor Activity */}
-          <div className="bg-white rounded-2xl border border-slate-200/70 shadow-xs overflow-hidden">
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                  Section C: Recent Visitor Activity
-                </h3>
-                <p className="text-xs text-slate-400">Latest visitor events recorded across all front desk channels</p>
-              </div>
-              <button
-                onClick={() => handleTabChange("visitors")}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-              >
-                View All Visitors →
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                  <tr>
-                    <th className="py-3 px-4">Visitor Name</th>
-                    <th className="py-3 px-4">Visitor ID</th>
-                    <th className="py-3 px-4">Person to Meet</th>
-                    <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Visit Purpose</th>
-                    <th className="py-3 px-4">Check-In Time</th>
-                    <th className="py-3 px-4">Check-Out Time</th>
-                    <th className="py-3 px-4">Current Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {(overviewStats.recentVisitors || []).slice(0, 6).map((v) => (
-                    <tr key={v.id} className="hover:bg-slate-50/50">
-                      <td className="py-3 px-4 font-semibold text-slate-900">{v.visitor_name}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-indigo-600">{v.visitor_code}</td>
-                      <td className="py-3 px-4 text-slate-800">{v.person_to_meet}</td>
-                      <td className="py-3 px-4 text-slate-600">{v.department || "General"}</td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">{v.purpose_of_visit || "Meeting"}</span>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {v.check_in_time ? new Date(v.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {v.check_out_time ? new Date(v.check_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                          v.visitor_status === "Checked In" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
-                          v.visitor_status === "Checked Out" ? "bg-slate-100 text-slate-700 border border-slate-200" :
-                          "bg-amber-50 text-amber-700 border border-amber-200"
-                        }`}>
-                          {v.visitor_status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {(overviewStats.recentVisitors || []).length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="py-6 text-center text-slate-400">No recent visitor activity recorded.</td>
-                    </tr>
+                <div className="h-52">
+                  {trendData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={trendData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="visitorTrendGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.35} />
+                            <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis
+                          dataKey={overviewAnalyticsView === "daily" ? "display_date" : overviewAnalyticsView === "weekly" ? "week" : "month"}
+                          tick={{ fontSize: 10, fill: "#64748b" }}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                        <Tooltip
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                          formatter={(value) => [`${value} visitors`, "Footfall"]}
+                        />
+                        <Area type="monotone" dataKey="visitor_count" stroke="#4f46e5" strokeWidth={2.5} fillOpacity={1} fill="url(#visitorTrendGrad)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                      No trend records in selected window.
+                    </div>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                </div>
+              </div>
 
-          {/* Section D & Section E Split Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Section D: Upcoming Appointments */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                    <CalendarDaysIcon className="w-4 h-4 text-indigo-600" />
-                    <span>Section D: Upcoming Appointments</span>
-                  </h3>
-                  <button onClick={() => handleTabChange("appointments")} className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer">
-                    View Appointments →
+              {/* Chart 2: Visitor Category Mix Donut */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Visitor Category Mix</h3>
+                    <p className="text-[11px] text-slate-400">Classification breakdown</p>
+                  </div>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    {categorySum} Total
+                  </span>
+                </div>
+                {categoryData.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 h-52">
+                    <div className="sm:col-span-6 h-48 relative">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={categoryData}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={42}
+                            outerRadius={66}
+                            paddingAngle={3}
+                          >
+                            {categoryData.map((entry, index) => (
+                              <Cell key={`cat-${entry.name}-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            contentStyle={{ borderRadius: "12px", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                            formatter={(v, n) => [`${v} visits`, n]}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                        <span className="text-lg font-extrabold text-slate-900 leading-none">{categorySum}</span>
+                        <span className="text-[10px] font-semibold text-slate-400 mt-0.5">Visitors</span>
+                      </div>
+                    </div>
+                    <div className="sm:col-span-6 space-y-2 pr-1 overflow-y-auto max-h-48">
+                      {categoryData.slice(0, 6).map((c, idx) => {
+                        const pct = categorySum > 0 ? ((c.value / categorySum) * 100).toFixed(1) : "0.0";
+                        return (
+                          <div key={c.name} className="flex items-center justify-between text-xs gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[idx % COLORS.length] }} />
+                              <span className="text-slate-700 font-medium truncate">{c.name}</span>
+                            </div>
+                            <span className="font-bold text-slate-900 whitespace-nowrap">
+                              {c.value} <span className="text-[10px] font-medium text-slate-400">({pct}%)</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-52 flex items-center justify-center text-xs text-slate-400">
+                    No category data recorded.
+                  </div>
+                )}
+              </div>
+
+              {/* Chart 3: Department-Wise Visits */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Department-Wise Visits</h3>
+                    <p className="text-[11px] text-slate-400">Host department traffic</p>
+                  </div>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                    {deptData.length} Depts
+                  </span>
+                </div>
+                <div className="h-52">
+                  {deptData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={deptData} margin={{ top: 18, right: 8, left: -22, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis
+                          dataKey="department"
+                          tick={{ fontSize: 10, fill: "#64748b" }}
+                          axisLine={false}
+                          tickLine={false}
+                          tickFormatter={(val) => (String(val).length > 11 ? `${String(val).slice(0, 10)}…` : val)}
+                        />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} />
+                        <Tooltip
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #e2e8f0", fontSize: "12px" }}
+                          formatter={(value) => [`${value} visitors`, "Visits"]}
+                        />
+                        <Bar dataKey="count" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={36}>
+                          <LabelList dataKey="count" position="top" style={{ fill: "#334155", fontSize: "10px", fontWeight: 700 }} />
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                      No department visits recorded.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            )}
+
+            {/* Row 3: Desk Operations Split Grid */}
+            {dashboardSettings.showOperations !== false && (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+              {/* Recent Visitor Activity Table */}
+              <div className="xl:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Recent Visitor Activity</h3>
+                    <p className="text-[11px] text-slate-400">Latest front desk arrivals & exits</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange("visitors")}
+                    className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    View All →
                   </button>
                 </div>
-                <div className="divide-y divide-slate-100">
-                  {(overviewStats.upcomingAppointments || []).slice(0, 4).map((apt) => (
-                    <div key={apt.id} className="py-2.5 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-semibold text-slate-800">{apt.visitor_name} ({apt.company_name || "Guest"})</div>
-                        <div className="text-slate-400 text-[11px]">
-                          Host: <strong className="text-slate-600">{apt.person_to_meet}</strong> • {apt.department || "General"}
+                <div className="overflow-x-auto flex-1">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] text-slate-500 uppercase font-bold">
+                      <tr>
+                        <th className="py-2.5 px-3">Visitor</th>
+                        <th className="py-2.5 px-3">Host & Dept</th>
+                        <th className="py-2.5 px-3">Purpose</th>
+                        <th className="py-2.5 px-3">In / Out</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {(overviewStats.recentVisitors || []).slice(0, 6).map((v) => (
+                        <tr key={v.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-slate-900 leading-tight">{v.visitor_name}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {v.visitor_code}{v.organization ? ` • ${v.organization}` : ""}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-medium text-slate-800 leading-tight">{v.person_to_meet || "—"}</div>
+                            <div className="text-[10px] text-slate-400">{v.department || "General"}</div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px]">
+                              {v.purpose_of_visit || "Meeting"}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                            <div>{v.check_in_time ? new Date(v.check_in_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</div>
+                            {v.check_out_time && (
+                              <div className="text-[10px] text-slate-400">
+                                Out {new Date(v.check_out_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                              ["Checked In", "Inside"].includes(v.visitor_status)
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : v.visitor_status === "Checked Out"
+                                ? "bg-slate-100 text-slate-700 border border-slate-200"
+                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}>
+                              {v.visitor_status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                      {(overviewStats.recentVisitors || []).length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                            No recent visitor activity for selected branch/period.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Upcoming Appointments Feed */}
+              <div className="xl:col-span-3 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 mb-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                      <CalendarDaysIcon className="w-4 h-4 text-indigo-600" />
+                      <span>Appointments</span>
+                    </h3>
+                    <button type="button" onClick={() => handleTabChange("appointments")} className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer">
+                      View All →
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {(overviewStats.upcomingAppointments || []).slice(0, 4).map((apt) => (
+                      <div key={apt.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 truncate">{apt.visitor_name}</div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {apt.company_name || apt.organization || "Guest"} • {apt.person_to_meet || apt.host_employee_name || "Host"}
+                          </div>
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] bg-indigo-50 text-indigo-700 font-semibold">
+                            {apt.start_time || apt.appointment_time || "Scheduled"}
+                          </span>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded font-mono text-[11px] bg-indigo-50 text-indigo-700 font-semibold">
-                          {apt.start_time || "11:00 AM"}
-                        </span>
                         <button
+                          type="button"
                           onClick={() => handleAppointmentCheckIn(apt)}
-                          className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer"
+                          className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer flex-shrink-0"
                         >
                           Check In
                         </button>
                       </div>
-                    </div>
-                  ))}
-                  {(overviewStats.upcomingAppointments || []).length === 0 && (
-                    <div className="py-8 text-center text-xs text-slate-400">No scheduled appointments for today.</div>
-                  )}
+                    ))}
+                    {(overviewStats.upcomingAppointments || []).length === 0 && (
+                      <div className="py-8 text-center text-xs text-slate-400">No upcoming appointments.</div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Section E: Currently Inside Visitors */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                    <ClockIcon className="w-4 h-4 text-emerald-600" />
-                    <span>Section E: Currently Inside Visitors</span>
-                  </h3>
-                  <button onClick={() => handleTabChange("checkout")} className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer">
-                    Open Check-Out Desk →
-                  </button>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {(overviewStats.currentlyInsideVisitors || []).slice(0, 4).map((inside) => (
-                    <div key={inside.id} className="py-2.5 flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-semibold text-slate-800">{inside.visitor_name}</div>
-                        <div className="text-slate-400 text-[11px]">
-                          Meeting: <strong className="text-slate-600">{inside.person_to_meet}</strong> • Duration: {inside.live_duration_mins || 1}m
+              {/* Currently Inside Visitors Feed */}
+              <div className="xl:col-span-3 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 mb-2">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                      <ClockIcon className="w-4 h-4 text-emerald-600" />
+                      <span>Currently Inside</span>
+                    </h3>
+                    <button type="button" onClick={() => handleTabChange("checkout")} className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer">
+                      Desk →
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {(overviewStats.currentlyInsideVisitors || []).slice(0, 4).map((inside) => (
+                      <div key={inside.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-800 truncate">{inside.visitor_name}</div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            Host: <strong className="text-slate-600">{inside.person_to_meet || "—"}</strong>
+                          </div>
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[10px]">
+                            {inside.live_duration_mins || 1}m elapsed
+                          </span>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedVisitor(inside);
+                            setShowCheckOutModal(true);
+                          }}
+                          className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-semibold cursor-pointer flex-shrink-0"
+                        >
+                          Check-Out
+                        </button>
                       </div>
-                      <button
-                        onClick={() => {
-                          setSelectedVisitor(inside);
-                          setShowCheckOutModal(true);
-                        }}
-                        className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold cursor-pointer"
-                      >
-                        Check-Out
-                      </button>
-                    </div>
-                  ))}
-                  {(overviewStats.currentlyInsideVisitors || []).length === 0 && (
-                    <div className="py-8 text-center text-xs text-slate-400">No visitors currently inside.</div>
-                  )}
+                    ))}
+                    {(overviewStats.currentlyInsideVisitors || []).length === 0 && (
+                      <div className="py-8 text-center text-xs text-slate-400">No visitors currently inside.</div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
+            )}
+
+            {/* Row 4: Quick Workspaces Strip */}
+            {dashboardSettings.showWorkspaces !== false && (
+            <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs">
+              <div className="flex items-center justify-between mb-2.5 px-0.5">
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">Quick Workspaces</h3>
+                <span className="text-[11px] text-slate-400">Front desk operations</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                {quickWorkspaces.map((ws) => {
+                  const WsIcon = ws.icon;
+                  return (
+                    <button
+                      key={ws.tab}
+                      type="button"
+                      onClick={() => handleTabChange(ws.tab)}
+                      className={`group bg-gradient-to-br ${ws.grad} border rounded-xl p-3 text-left hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-2`}
+                    >
+                      <div className="min-w-0">
+                        <div className={`w-7 h-7 rounded-lg ${ws.iconBg} flex items-center justify-center mb-2 shadow-2xs`}>
+                          <WsIcon className="w-4 h-4" />
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 truncate">{ws.title}</div>
+                        <div className="text-[10px] text-slate-500 truncate">{ws.sub}</div>
+                      </div>
+                      <ArrowRightIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* 3. TAB: NEW VISITOR REGISTRATION */}
@@ -1916,23 +2516,51 @@ export default function ReceptionistDashboard() {
 
                 {/* Visit Purpose */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Visit Purpose</label>
-                  <select
-                    value={visitorForm.visit_purpose}
-                    onChange={(e) => setVisitorForm({ ...visitorForm, visit_purpose: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium"
-                  >
-                    <option value="Business Meeting">Business Meeting</option>
-                    <option value="Client Consultation">Client Consultation</option>
-                    <option value="Interview">Interview</option>
-                    <option value="Vendor Demo">Vendor Demo</option>
-                    <option value="Maintenance / Service">Maintenance / Service</option>
-                    <option value="Delivery / Pickup">Delivery / Pickup</option>
-                    <option value="Other">Other</option>
-                    {purposesList.map((p) => (
-                      <option key={p.id} value={p.purpose_name}>{p.purpose_name}</option>
-                    ))}
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">Visit Purpose</label>
+                    {visitorForm.isCustomPurpose && (
+                      <button
+                        type="button"
+                        onClick={() => setVisitorForm({ ...visitorForm, isCustomPurpose: false, visit_purpose: "Business Meeting" })}
+                        className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        Choose from list
+                      </button>
+                    )}
+                  </div>
+                  {visitorForm.isCustomPurpose ? (
+                    <input
+                      type="text"
+                      placeholder="Enter custom visit purpose..."
+                      value={visitorForm.visit_purpose}
+                      onChange={(e) => setVisitorForm({ ...visitorForm, visit_purpose: e.target.value })}
+                      className="w-full px-3 py-2 text-xs border border-indigo-400 rounded-xl bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  ) : (
+                    <select
+                      value={visitorForm.visit_purpose}
+                      onChange={(e) => {
+                        if (e.target.value === "__CUSTOM__") {
+                          setVisitorForm({ ...visitorForm, isCustomPurpose: true, visit_purpose: "" });
+                        } else {
+                          setVisitorForm({ ...visitorForm, isCustomPurpose: false, visit_purpose: e.target.value });
+                        }
+                      }}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white font-medium"
+                    >
+                      <option value="Business Meeting">Business Meeting</option>
+                      <option value="Client Consultation">Client Consultation</option>
+                      <option value="Interview">Interview</option>
+                      <option value="Vendor Demo">Vendor Demo</option>
+                      <option value="Maintenance / Service">Maintenance / Service</option>
+                      <option value="Delivery / Pickup">Delivery / Pickup</option>
+                      <option value="Other">Other</option>
+                      {purposesList.map((p) => (
+                        <option key={p.id} value={p.purpose_name}>{p.purpose_name}</option>
+                      ))}
+                      <option value="__CUSTOM__">+ Add Custom Visit Purpose...</option>
+                    </select>
+                  )}
                 </div>
 
                 {/* Expected Visit Date */}
@@ -1958,7 +2586,7 @@ export default function ReceptionistDashboard() {
                 </div>
 
                 {/* Meeting Description */}
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 lg:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Meeting Description</label>
                   <textarea
                     rows={2}
@@ -1966,63 +2594,6 @@ export default function ReceptionistDashboard() {
                     value={visitorForm.meeting_description}
                     onChange={(e) => setVisitorForm({ ...visitorForm, meeting_description: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
-                  />
-                </div>
-
-                {/* Remarks */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Remarks</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Gate pass instructions / escort notes..."
-                    value={visitorForm.remarks}
-                    onChange={(e) => setVisitorForm({ ...visitorForm, remarks: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 5. IDENTITY INFORMATION */}
-            <div>
-              <div className="flex items-center gap-2 pb-2 border-b border-slate-100 mb-4">
-                <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold">5</span>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Identity Information</h3>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">ID Proof Type</label>
-                  <select
-                    value={visitorForm.id_type}
-                    onChange={(e) => setVisitorForm({ ...visitorForm, id_type: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
-                  >
-                    <option value="Aadhaar">Aadhaar Card</option>
-                    <option value="PAN">PAN Card</option>
-                    <option value="Driving License">Driving License</option>
-                    <option value="Passport">Passport</option>
-                    <option value="Voter ID">Voter ID</option>
-                    <option value="Corporate ID">Corporate ID</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">ID Proof Number</label>
-                  <input
-                    type="text"
-                    placeholder="ID number"
-                    value={visitorForm.id_number}
-                    onChange={(e) => setVisitorForm({ ...visitorForm, id_number: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number (optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. MH-12-AB-1234"
-                    value={visitorForm.vehicle_number}
-                    onChange={(e) => setVisitorForm({ ...visitorForm, vehicle_number: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl font-mono"
                   />
                 </div>
               </div>
@@ -2255,11 +2826,8 @@ export default function ReceptionistDashboard() {
 
                           {/* Edit details */}
                           <button
-                            onClick={() => {
-                              setSelectedVisitor(v);
-                              setShowEditModal(true);
-                            }}
-                            title="Edit Details"
+                            onClick={() => openEditVisitorModal(v)}
+                            title="Edit / Correct Details"
                             className="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 rounded-lg cursor-pointer"
                           >
                             <PencilSquareIcon className="w-4 h-4" />
@@ -2417,19 +2985,69 @@ export default function ReceptionistDashboard() {
       {/* ============================================================== */}
       {/* 6. TAB: ATTENDANCE — VISITOR CHECK-IN */}
       {/* ============================================================== */}
-      {activeTab === "checkin" && (
+      {activeTab === "checkin" && (() => {
+        const toIsoDate = (val) => {
+          if (!val) return "";
+          const s = String(val);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) return s.trim();
+          const d = new Date(val);
+          if (isNaN(d.getTime())) return "";
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        };
+        const filteredCheckins = (attendanceDateFilter
+          ? eligibleCheckins.filter((item) => toIsoDate(item.expected_visit_date || item.created_at) === attendanceDateFilter)
+          : eligibleCheckins
+        ).slice().sort((a, b) => new Date(b.expected_visit_date || b.created_at || 0) - new Date(a.expected_visit_date || a.created_at || 0));
+
+        const checkedInHistory = (visitsList || [])
+          .filter((v) => v.check_in_at || v.check_in_time || ["Checked In", "Inside", "Checked Out", "Completed"].includes(v.visit_status || v.visitor_status))
+          .filter((v) => !attendanceDateFilter || toIsoDate(v.check_in_at || v.check_in_time || v.expected_visit_date || v.created_at) === attendanceDateFilter)
+          .slice()
+          .sort((a, b) => new Date(b.check_in_at || b.check_in_time || b.created_at || 0) - new Date(a.check_in_at || a.check_in_time || a.created_at || 0));
+
+        return (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex items-center justify-between">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-800 uppercase tracking-wider">Visitor Check-In</h2>
             </div>
-            <span className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">
-              {eligibleCheckins.length} Eligible Guests
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={attendanceDateFilter}
+                onChange={(e) => setAttendanceDateFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={() => setAttendanceDateFilter(new Date().toISOString().split("T")[0])}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  attendanceDateFilter === new Date().toISOString().split("T")[0]
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttendanceDateFilter("")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  attendanceDateFilter === ""
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                All Dates
+              </button>
+              <span className="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold">
+                {filteredCheckins.length} Eligible Guests
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {eligibleCheckins.map((item) => (
+            {filteredCheckins.map((item) => (
               <div key={item.id} className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -2443,6 +3061,7 @@ export default function ReceptionistDashboard() {
                     <p className="text-xs text-slate-500">{item.company_name || item.organization || "Guest"} • {item.mobile_number || "—"}</p>
                   </div>
                   <div className="mt-3 bg-slate-50 p-2.5 rounded-xl text-xs space-y-1">
+                    <div>Date: <strong className="text-slate-800">{toIsoDate(item.expected_visit_date || item.created_at) || "—"}</strong></div>
                     <div>Host: <strong className="text-slate-800">{item.person_to_meet}</strong></div>
                     <div>Department: <span className="text-slate-600">{item.department || "General"}</span></div>
                     <div>Purpose: <span className="text-slate-600">{item.visit_purpose || "Meeting"}</span></div>
@@ -2469,27 +3088,140 @@ export default function ReceptionistDashboard() {
                 </div>
               </div>
             ))}
-            {eligibleCheckins.length === 0 && (
+            {filteredCheckins.length === 0 && checkedInHistory.length === 0 && (
               <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200/70">
-                No registered or expected visitors pending check-in.
+                No registered or expected visitors pending check-in{attendanceDateFilter ? ` for ${attendanceDateFilter}` : ""}.
               </div>
             )}
           </div>
+
+          {/* Checked-In Visitors Listing (Date-Wise) */}
+          <div className="bg-white rounded-2xl border border-slate-200/70 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Check-In Listing</h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {checkedInHistory.length} Records
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Visitor ID</th>
+                    <th className="py-3 px-4">Visitor Name</th>
+                    <th className="py-3 px-4">Mobile</th>
+                    <th className="py-3 px-4">Host</th>
+                    <th className="py-3 px-4">Department</th>
+                    <th className="py-3 px-4">Purpose</th>
+                    <th className="py-3 px-4">Check-In Date &amp; Time</th>
+                    <th className="py-3 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {checkedInHistory.map((v) => {
+                    const dt = v.check_in_at || v.check_in_time || v.created_at;
+                    const dObj = dt ? new Date(dt) : null;
+                    const st = v.visit_status || v.visitor_status || "Checked In";
+                    return (
+                      <tr key={v.id} className="hover:bg-slate-50/50">
+                        <td className="py-3 px-4 font-mono font-bold text-indigo-600">{v.pass_number || v.visit_code || v.visitor_code || "—"}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">{v.visitor_name}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">{v.mobile_number || "—"}</td>
+                        <td className="py-3 px-4 font-medium text-slate-800">{v.person_to_meet || "—"}</td>
+                        <td className="py-3 px-4 text-slate-600">{v.department || "General"}</td>
+                        <td className="py-3 px-4 text-slate-600">{v.visit_purpose || "Meeting"}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">
+                          {dObj && !isNaN(dObj.getTime()) ? `${dObj.toLocaleDateString()} • ${dObj.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "—"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            ["Checked Out", "Completed"].includes(st)
+                              ? "bg-slate-100 text-slate-700 border-slate-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}>
+                            {st}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {checkedInHistory.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No check-in records found{attendanceDateFilter ? ` for ${attendanceDateFilter}` : ""}.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* 7. TAB: ATTENDANCE — VISITOR CHECK-OUT */}
       {/* ============================================================== */}
-      {activeTab === "checkout" && (
+      {activeTab === "checkout" && (() => {
+        const toIsoDate = (val) => {
+          if (!val) return "";
+          const s = String(val);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) return s.trim();
+          const d = new Date(val);
+          if (isNaN(d.getTime())) return "";
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        };
+        const filteredCheckouts = (attendanceDateFilter
+          ? insideVisits.filter((item) => toIsoDate(item.check_in_at || item.check_in_time || item.expected_visit_date || item.created_at) === attendanceDateFilter)
+          : insideVisits
+        ).slice().sort((a, b) => new Date(b.check_in_at || b.check_in_time || b.created_at || 0) - new Date(a.check_in_at || a.check_in_time || a.created_at || 0));
+
+        const checkedOutHistory = (visitsList || [])
+          .filter((v) => v.check_out_at || v.check_out_time || ["Checked Out", "Completed"].includes(v.visit_status || v.visitor_status))
+          .filter((v) => !attendanceDateFilter || toIsoDate(v.check_out_at || v.check_out_time || v.check_in_at || v.created_at) === attendanceDateFilter)
+          .slice()
+          .sort((a, b) => new Date(b.check_out_at || b.check_out_time || b.created_at || 0) - new Date(a.check_out_at || a.check_out_time || a.created_at || 0));
+
+        return (
         <div className="space-y-4">
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex items-center justify-between">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/70 shadow-xs flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-800 uppercase tracking-wider">Visitor Check-Out</h2>
             </div>
-            <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold">
-              {insideVisits.length} Currently Inside
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={attendanceDateFilter}
+                onChange={(e) => setAttendanceDateFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded-xl bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={() => setAttendanceDateFilter(new Date().toISOString().split("T")[0])}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  attendanceDateFilter === new Date().toISOString().split("T")[0]
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttendanceDateFilter("")}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  attendanceDateFilter === ""
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                All Dates
+              </button>
+              <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold">
+                {filteredCheckouts.length} Currently Inside
+              </span>
+            </div>
           </div>
 
           {/* Table View matching Section 8 requirements */}
@@ -2503,14 +3235,14 @@ export default function ReceptionistDashboard() {
                     <th className="py-3 px-4">Mobile Number</th>
                     <th className="py-3 px-4">Person to Meet</th>
                     <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Check-In Time</th>
+                    <th className="py-3 px-4">Check-In Date &amp; Time</th>
                     <th className="py-3 px-4">Time Spent</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {insideVisits.map((item) => {
+                  {filteredCheckouts.map((item) => {
                     const checkInDate = new Date(item.check_in_at || item.check_in_time);
                     const elapsedMins = Math.max(1, Math.round((Date.now() - checkInDate.getTime()) / 60000));
                     const isOverstay = item.expected_duration && elapsedMins > item.expected_duration;
@@ -2522,7 +3254,7 @@ export default function ReceptionistDashboard() {
                         <td className="py-3 px-4 font-mono text-slate-600">{item.mobile_number || "—"}</td>
                         <td className="py-3 px-4 font-medium text-slate-800">{item.person_to_meet}</td>
                         <td className="py-3 px-4 text-slate-600">{item.department || "General"}</td>
-                        <td className="py-3 px-4 font-mono text-slate-600">{checkInDate.toLocaleTimeString()}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">{checkInDate.toLocaleDateString()} • {checkInDate.toLocaleTimeString()}</td>
                         <td className="py-3 px-4">
                           <span className={`font-bold ${isOverstay ? "text-red-600" : "text-emerald-700"}`}>
                             {elapsedMins} mins {isOverstay && "(Overstay)"}
@@ -2548,10 +3280,67 @@ export default function ReceptionistDashboard() {
                       </tr>
                     );
                   })}
-                  {insideVisits.length === 0 && (
+                  {filteredCheckouts.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-400">
-                        No visitors currently inside the facility.
+                      <td colSpan={9} className="py-8 text-center text-slate-400">
+                        No visitors currently inside the facility{attendanceDateFilter ? ` for ${attendanceDateFilter}` : ""}.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Completed Check-Outs Listing (Date-Wise) */}
+          <div className="bg-white rounded-2xl border border-slate-200/70 shadow-xs overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Completed Check-Out Listing</h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                {checkedOutHistory.length} Checked Out
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                  <tr>
+                    <th className="py-3 px-4">Visitor ID</th>
+                    <th className="py-3 px-4">Visitor Name</th>
+                    <th className="py-3 px-4">Mobile</th>
+                    <th className="py-3 px-4">Host</th>
+                    <th className="py-3 px-4">Check-In</th>
+                    <th className="py-3 px-4">Check-Out Date &amp; Time</th>
+                    <th className="py-3 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {checkedOutHistory.map((v) => {
+                    const inDt = v.check_in_at || v.check_in_time ? new Date(v.check_in_at || v.check_in_time) : null;
+                    const outDt = v.check_out_at || v.check_out_time ? new Date(v.check_out_at || v.check_out_time) : null;
+                    return (
+                      <tr key={v.id} className="hover:bg-slate-50/50">
+                        <td className="py-3 px-4 font-mono font-bold text-indigo-600">{v.pass_number || v.visit_code || v.visitor_code || "—"}</td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">{v.visitor_name}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">{v.mobile_number || "—"}</td>
+                        <td className="py-3 px-4 font-medium text-slate-800">{v.person_to_meet || "—"}</td>
+                        <td className="py-3 px-4 font-mono text-slate-600">
+                          {inDt && !isNaN(inDt.getTime()) ? `${inDt.toLocaleDateString()} • ${inDt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "—"}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-600">
+                          {outDt && !isNaN(outDt.getTime()) ? `${outDt.toLocaleDateString()} • ${outDt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "—"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            {v.visit_status || v.visitor_status || "Checked Out"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {checkedOutHistory.length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                        No completed check-out records found{attendanceDateFilter ? ` for ${attendanceDateFilter}` : ""}.
                       </td>
                     </tr>
                   )}
@@ -2560,7 +3349,8 @@ export default function ReceptionistDashboard() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* 8. TAB: APPOINTMENTS MANAGEMENT */}
@@ -2603,13 +3393,13 @@ export default function ReceptionistDashboard() {
                       <td className="py-3 px-4 font-mono font-bold text-indigo-600">{apt.appointment_code}</td>
                       <td className="py-3 px-4 font-semibold text-slate-900">{apt.visitor_name}</td>
                       <td className="py-3 px-4">
-                        <div className="text-slate-800">{apt.company_name || "Guest"}</div>
+                        <div className="text-slate-800">{apt.company_name || apt.organization || "Guest"}</div>
                         <div className="text-slate-400 text-[11px] font-mono">{apt.mobile_number || "—"}</div>
                       </td>
-                      <td className="py-3 px-4 font-medium text-slate-800">{apt.person_to_meet}</td>
+                      <td className="py-3 px-4 font-medium text-slate-800">{apt.person_to_meet || apt.host_employee_name || "—"}</td>
                       <td className="py-3 px-4 text-slate-600">{apt.department || "General"}</td>
                       <td className="py-3 px-4 font-mono text-slate-700">
-                        {apt.appointment_date} {apt.start_time ? `at ${apt.start_time}` : ""}
+                        {apt.appointment_date} {(apt.start_time || apt.appointment_time) ? `at ${apt.start_time || apt.appointment_time}` : ""}
                       </td>
                       <td className="py-3 px-4 text-slate-700">{apt.meeting_purpose || apt.purpose || "Meeting"}</td>
                       <td className="py-3 px-4">
@@ -2725,7 +3515,7 @@ export default function ReceptionistDashboard() {
           {/* Quick Date Filters & Single Month Calendar Picker */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {["today", "yesterday", "this_week", "this_month", "previous_month"].map((f) => (
+              {["all", "today", "yesterday", "this_week", "this_month", "previous_month"].map((f) => (
                 <button
                   key={f}
                   onClick={() => {
@@ -2738,7 +3528,7 @@ export default function ReceptionistDashboard() {
                       : "bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100"
                   }`}
                 >
-                  {f.replace("_", " ")}
+                  {f === "all" ? "All Records" : f.replace("_", " ")}
                 </button>
               ))}
             </div>
@@ -2833,25 +3623,35 @@ export default function ReceptionistDashboard() {
       {/* 10. TAB: SETTINGS */}
       {/* ============================================================== */}
       {activeTab === "settings" && (
-        <div className="bg-white rounded-2xl border border-slate-200/70 shadow-xs p-6 max-w-5xl mx-auto space-y-6">
-          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 w-full space-y-5">
+          <div className="border-b border-slate-100 pb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Reception & Visitor Settings</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Manage visitor categories, meeting purposes, gate pass badges, notification protocols, and desk preferences.</p>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">Reception Settings, Module Reports & Dashboard Controls</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Access All Visitors, Attendance & Appointments reports, update dashboard layout/work records, and configure front desk rules.
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => handleTabChange("overview")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <span>View Dashboard</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          {/* Subtabs: Categories, Purposes, Pass Settings, Notifications, Permissions */}
+          {/* Subtabs */}
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3 text-xs font-semibold">
             {[
+              { key: "module-reports", label: "Sidebar Module Reports" },
+              { key: "dashboard-fix", label: "Dashboard & Work Corrections" },
               { key: "categories", label: "Visitor Categories" },
-              { key: "purposes", label: "Visit Purposes" },
-              { key: "pass", label: "Pass & Badge Settings" },
-              { key: "notifications", label: "Notification Protocols" },
-              { key: "terminal", label: "Terminal Preferences" }
+              { key: "purposes", label: "Visit Purposes" }
             ].map((sub) => (
               <button
                 key={sub.key}
+                type="button"
                 onClick={() => setActiveSettingsSubtab(sub.key)}
                 className={`px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
                   activeSettingsSubtab === sub.key
@@ -2863,6 +3663,460 @@ export default function ReceptionistDashboard() {
               </button>
             ))}
           </div>
+
+          {/* Subtab A: Sidebar Module Reports (All Visitors, Attendance, Appointments) */}
+          {activeSettingsSubtab === "module-reports" && (() => {
+            const visitorRows = settingsReportsData.visitors?.length ? settingsReportsData.visitors : visitors;
+            const attendanceRows = settingsReportsData.attendance?.length
+              ? settingsReportsData.attendance
+              : visitors.filter((v) => v.check_in_time || ["Checked In", "Inside", "Checked Out"].includes(v.visitor_status));
+            const appointmentRows = settingsReportsData.appointments?.length ? settingsReportsData.appointments : appointments;
+
+            const activeRows =
+              settingsReportModule === "visitors"
+                ? visitorRows
+                : settingsReportModule === "attendance"
+                ? attendanceRows
+                : appointmentRows;
+
+            const moduleCards = [
+              {
+                key: "visitors",
+                title: "All Visitors Report",
+                sub: "Directory, categories & visit history",
+                count: visitorRows.length,
+                badge: `${visitorRows.filter((v) => (v.visitor_status || v.visit_status) === "Checked Out").length} Completed`,
+                grad: "from-blue-50 via-indigo-50/70 to-white border-blue-200",
+                iconBg: "bg-blue-600 text-white",
+                icon: UserGroupIcon,
+                fullTab: "daily"
+              },
+              {
+                key: "attendance",
+                title: "Attendance Report",
+                sub: "Visitor Check-In, Check-Out & pending exits",
+                count: attendanceRows.length,
+                badge: `${attendanceRows.filter((v) => ["Checked In", "Inside"].includes(v.visitor_status || v.visit_status)).length} Inside`,
+                grad: "from-emerald-50 via-teal-50/70 to-white border-emerald-200",
+                iconBg: "bg-emerald-600 text-white",
+                icon: ClockIcon,
+                fullTab: "checkin-checkout"
+              },
+              {
+                key: "appointments",
+                title: "Appointments Report",
+                sub: "Scheduled, confirmed & check-in conversions",
+                count: appointmentRows.length,
+                badge: `${appointmentRows.filter((a) => ["Scheduled", "Confirmed"].includes(a.status)).length} Upcoming`,
+                grad: "from-purple-50 via-violet-50/70 to-white border-purple-200",
+                iconBg: "bg-purple-600 text-white",
+                icon: CalendarDaysIcon,
+                fullTab: "appointments"
+              }
+            ];
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                    {[
+                      { k: "today", label: "Today" },
+                      { k: "this_week", label: "This Week" },
+                      { k: "this_month", label: "This Month" }
+                    ].map((tf) => (
+                      <button
+                        key={tf.k}
+                        type="button"
+                        onClick={() => {
+                          setSettingsReportFilter(tf.k);
+                          loadSettingsModuleReports(tf.k);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl cursor-pointer transition-colors ${
+                          settingsReportFilter === tf.k
+                            ? "bg-slate-900 text-white shadow-2xs"
+                            : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {tf.label}
+                      </button>
+                    ))}
+                    <span className="ml-2 text-[11px] text-slate-500">
+                      Branch: <strong className="text-slate-700">{selectedBranch === "ALL" ? "All Branches" : selectedBranch}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => exportToCSV(activeRows, `Reception_${settingsReportModule}_Report`)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      <ArrowDownTrayIcon className="w-4 h-4" />
+                      <span>Export {settingsReportModule === "visitors" ? "Visitors" : settingsReportModule === "attendance" ? "Attendance" : "Appointments"} CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrint}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      <PrinterIcon className="w-4 h-4" />
+                      <span>Print</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3 Sidebar Module Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {moduleCards.map((mc) => {
+                    const McIcon = mc.icon;
+                    const isSelected = settingsReportModule === mc.key;
+                    return (
+                      <div
+                        key={mc.key}
+                        onClick={() => setSettingsReportModule(mc.key)}
+                        className={`bg-gradient-to-br ${mc.grad} rounded-2xl p-4 border transition-all cursor-pointer ${
+                          isSelected ? "ring-2 ring-indigo-500 shadow-sm" : "hover:shadow-xs"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className={`w-9 h-9 rounded-xl ${mc.iconBg} flex items-center justify-center shadow-2xs`}>
+                            <McIcon className="w-4 h-4" />
+                          </div>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-slate-700 border border-slate-200/70">
+                            {mc.badge}
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-end justify-between gap-2">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">{mc.title}</h3>
+                            <p className="text-[11px] text-slate-500 mt-0.5">{mc.sub}</p>
+                          </div>
+                          <div className="text-2xl font-extrabold text-slate-900">{mc.count}</div>
+                        </div>
+                        <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px] font-semibold">
+                          <span className={isSelected ? "text-indigo-700" : "text-slate-500"}>
+                            {isSelected ? "Showing Preview Below" : "Click to Preview"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveReportSubtab(mc.fullTab);
+                              handleTabChange("reports");
+                            }}
+                            className="text-indigo-600 hover:underline cursor-pointer"
+                          >
+                            Full Report Desk →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Live Module Report Table Preview */}
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
+                    <div className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                      {settingsReportModule === "visitors" && "All Visitors Report Preview"}
+                      {settingsReportModule === "attendance" && "Attendance (Check-In / Check-Out) Report Preview"}
+                      {settingsReportModule === "appointments" && "Appointments Report Preview"}
+                    </div>
+                    <span className="text-xs text-slate-500">Records: <strong>{activeRows.length}</strong></span>
+                  </div>
+                  <div className="overflow-x-auto max-h-96">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] text-slate-500 uppercase font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3">Name / Code</th>
+                          <th className="py-2.5 px-3">Host & Dept</th>
+                          <th className="py-2.5 px-3">Branch</th>
+                          <th className="py-2.5 px-3">
+                            {settingsReportModule === "appointments" ? "Appointment Slot" : "Check-In / Out"}
+                          </th>
+                          <th className="py-2.5 px-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {activeRows.slice(0, 25).map((row, i) => (
+                          <tr key={row.id || i} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-slate-900">{row.visitor_name || "Guest"}</div>
+                              <div className="text-[10px] font-mono text-indigo-600">
+                                {row.visitor_code || row.visit_code || row.appointment_code || "—"}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-medium text-slate-800">{row.person_to_meet || row.host_employee_name || "—"}</div>
+                              <div className="text-[10px] text-slate-400">{row.department || "General"}</div>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">{row.branch || "Corporate HQ"}</td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
+                              {settingsReportModule === "appointments"
+                                ? `${row.appointment_date ? formatDate(row.appointment_date) : "—"} ${row.start_time || ""}`
+                                : `${(row.check_in_time || row.check_in_at) ? new Date(row.check_in_time || row.check_in_at).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "Not In"} ${(row.check_out_time || row.check_out_at) ? `→ ${new Date(row.check_out_time || row.check_out_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
+                              }
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                                {row.visitor_status || row.visit_status || row.status || "Recorded"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                        {activeRows.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-400">
+                              No report records found for the selected timeframe/branch.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Subtab B: Dashboard Configuration & Work Corrections */}
+          {activeSettingsSubtab === "dashboard-fix" && (() => {
+            const filteredCorrectionVisitors = visitors.filter((v) => {
+              if (correctionStatusFilter === "INSIDE" && !["Checked In", "Inside"].includes(v.visitor_status)) return false;
+              if (correctionStatusFilter === "EXPECTED" && v.visitor_status !== "Expected") return false;
+              if (correctionSearch.trim()) {
+                const q = correctionSearch.toLowerCase();
+                return (
+                  (v.visitor_name && v.visitor_name.toLowerCase().includes(q)) ||
+                  (v.visitor_code && v.visitor_code.toLowerCase().includes(q)) ||
+                  (v.mobile_number && v.mobile_number.includes(q)) ||
+                  (v.person_to_meet && v.person_to_meet.toLowerCase().includes(q)) ||
+                  (v.department && v.department.toLowerCase().includes(q))
+                );
+              }
+              return true;
+            });
+
+            return (
+              <div className="space-y-5 text-xs">
+                {/* Part 1: Dashboard Display & Filter Settings */}
+                <form onSubmit={handleSaveDashboardSettings} className="bg-slate-50/80 p-5 rounded-2xl border border-slate-200 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <PresentationChartBarIcon className="w-4 h-4 text-indigo-600" />
+                        <span>Dashboard Display & Default Scope</span>
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Configure which branch, chart mode, and dashboard sections appear by default on the Reception Analytical Dashboard.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defaults = {
+                          defaultBranch: "ALL",
+                          defaultAnalyticsView: "daily",
+                          showKpis: true,
+                          showCharts: true,
+                          showOperations: true,
+                          showWorkspaces: true
+                        };
+                        setDashboardSettings(defaults);
+                        localStorage.setItem("hrms_reception_dashboard_settings", JSON.stringify(defaults));
+                        setSelectedBranch("ALL");
+                        setOverviewAnalyticsView("daily");
+                        setSuccessMsg("Dashboard settings reset to default.");
+                      }}
+                      className="px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 rounded-xl font-semibold text-slate-600 cursor-pointer"
+                    >
+                      Reset Defaults
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Default Dashboard Branch Filter</label>
+                      <select
+                        value={dashboardSettings.defaultBranch || "ALL"}
+                        onChange={(e) => setDashboardSettings({ ...dashboardSettings, defaultBranch: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-medium"
+                      >
+                        <option value="ALL">All Branches ({receptionBranches.length || 0})</option>
+                        {receptionBranches.map((b) => (
+                          <option key={b.id || b.branch_name} value={b.branch_name}>
+                            {b.branch_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Default Footfall Trend Graph</label>
+                      <select
+                        value={dashboardSettings.defaultAnalyticsView || "daily"}
+                        onChange={(e) => setDashboardSettings({ ...dashboardSettings, defaultAnalyticsView: e.target.value })}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-medium"
+                      >
+                        <option value="daily">Daily Graph (Last 30 Days)</option>
+                        <option value="weekly">Weekly Graph (Last 4 Weeks)</option>
+                        <option value="monthly">Monthly Graph (Last 6 Months)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                    {[
+                      { k: "showKpis", label: "KPI Summary Strip (6 Cards)" },
+                      { k: "showCharts", label: "Analytical Charts (Trend / Mix / Dept)" },
+                      { k: "showOperations", label: "Desk Operations Feed & Tables" },
+                      { k: "showWorkspaces", label: "Quick Workspaces Strip" }
+                    ].map((opt) => (
+                      <label key={opt.k} className="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={dashboardSettings[opt.k] !== false}
+                          onChange={(e) => setDashboardSettings({ ...dashboardSettings, [opt.k]: e.target.checked })}
+                          className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
+                        />
+                        <span className="font-semibold text-slate-700">{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    >
+                      <CheckIcon className="w-4 h-4" />
+                      <span>Save & Apply to Dashboard</span>
+                    </button>
+                  </div>
+                </form>
+
+                {/* Part 2: Receptionist Desk Record & Work Corrections */}
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                        <PencilSquareIcon className="w-4 h-4 text-amber-600" />
+                        <span>Fix / Update Receptionist Desk Work (Live Records)</span>
+                      </h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Correct wrong visitor details, fix department/branch/host assignment, complete missed check-outs, or adjust visit status directly.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleTabChange("appointments")}
+                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-xl font-semibold cursor-pointer"
+                      >
+                        Fix Appointments →
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={correctionSearch}
+                      onChange={(e) => setCorrectionSearch(e.target.value)}
+                      placeholder="Search visitor name, code, mobile, host, department..."
+                      className="flex-1 min-w-[220px] px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-1.5">
+                      {[
+                        { k: "ALL", label: "All Records" },
+                        { k: "INSIDE", label: "Currently Inside" },
+                        { k: "EXPECTED", label: "Expected / Pending" }
+                      ].map((st) => (
+                        <button
+                          key={st.k}
+                          type="button"
+                          onClick={() => setCorrectionStatusFilter(st.k)}
+                          className={`px-3 py-1.5 rounded-xl font-semibold cursor-pointer ${
+                            correctionStatusFilter === st.k
+                              ? "bg-slate-900 text-white"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto max-h-80">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] text-slate-500 uppercase font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3">Visitor</th>
+                          <th className="py-2.5 px-3">Host & Dept</th>
+                          <th className="py-2.5 px-3">Branch</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Correction Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {filteredCorrectionVisitors.slice(0, 20).map((v) => (
+                          <tr key={v.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-slate-900">{v.visitor_name}</div>
+                              <div className="text-[10px] text-slate-400 font-mono">{v.visitor_code} • {v.mobile_number}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-medium text-slate-800">{v.person_to_meet || "—"}</div>
+                              <div className="text-[10px] text-slate-400">{v.department || "General"}</div>
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">{v.branch || "Corporate HQ"}</td>
+                            <td className="py-2.5 px-3">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                ["Checked In", "Inside"].includes(v.visitor_status)
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : v.visitor_status === "Checked Out"
+                                  ? "bg-slate-100 text-slate-700"
+                                  : "bg-amber-50 text-amber-700 border border-amber-200"
+                              }`}>
+                                {v.visitor_status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditVisitorModal(v)}
+                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                              >
+                                Edit / Fix
+                              </button>
+                              {["Checked In", "Inside"].includes(v.visitor_status) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedVisitor(v);
+                                    setShowCheckOutModal(true);
+                                  }}
+                                  className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                                >
+                                  Check-Out
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                        {filteredCorrectionVisitors.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-400">
+                              No visitor records match your search/filter.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Subtab 1: Categories */}
           {activeSettingsSubtab === "categories" && (
@@ -3300,15 +4554,16 @@ export default function ReceptionistDashboard() {
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Assigned Facility Branch</label>
                     <select
-                      value={deskSettings.defaultBranch || "Headquarters"}
+                      value={deskSettings.defaultBranch || (receptionBranches[0]?.branch_name || "ALL")}
                       onChange={(e) => setDeskSettings({ ...deskSettings, defaultBranch: e.target.value })}
                       className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
                     >
-                      <option value="Headquarters">Headquarters</option>
-                      <option value="Mumbai Corporate Office">Mumbai Corporate Office</option>
-                      <option value="Bengaluru Tech Hub">Bengaluru Tech Hub</option>
-                      <option value="Delhi NCR Hub">Delhi NCR Hub</option>
-                      <option value="Pune Innovation Center">Pune Innovation Center</option>
+                      <option value="ALL">All Branches ({receptionBranches.length || 0})</option>
+                      {receptionBranches.map((b) => (
+                        <option key={b.id || b.branch_name} value={b.branch_name}>
+                          {b.branch_name}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -3459,11 +4714,175 @@ export default function ReceptionistDashboard() {
                 <div><strong>Vehicle #:</strong> {selectedVisitor.vehicle_number || "—"}</div>
               </div>
             </div>
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDetailsModal(false);
+                  openEditVisitorModal(selectedVisitor);
+                }}
+                className="px-4 py-2 border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Edit / Correct Details
+              </button>
               <button onClick={() => setShowDetailsModal(false)} className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold cursor-pointer">
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2B. EDIT / CORRECT VISITOR DETAILS MODAL */}
+      {showEditModal && selectedVisitor && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full p-6 border border-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Edit & Correct Visitor Record</h3>
+                <p className="text-[11px] text-slate-500">
+                  Update incorrect host, branch, department, status, or visitor info ({selectedVisitor.visitor_code})
+                </p>
+              </div>
+              <button onClick={() => setShowEditModal(false)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
+            </div>
+
+            <form onSubmit={handleUpdateVisitorSubmit} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Visitor Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editVisitorForm.visitor_name || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, visitor_name: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Mobile Number</label>
+                  <input
+                    type="text"
+                    value={editVisitorForm.mobile_number || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, mobile_number: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Organization / Company</label>
+                  <input
+                    type="text"
+                    value={editVisitorForm.organization || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, organization: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Visitor Category</label>
+                  <select
+                    value={editVisitorForm.visitor_category || "Guest"}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, visitor_category: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
+                  >
+                    {["Guest", "Vendor", "Client", "Interview Candidate", "VIP", "Government Official", "Contractor"].map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Person to Meet (Host)</label>
+                  <input
+                    type="text"
+                    value={editVisitorForm.person_to_meet || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, person_to_meet: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Department</label>
+                  <input
+                    type="text"
+                    value={editVisitorForm.department || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, department: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Branch</label>
+                  <select
+                    value={editVisitorForm.branch || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, branch: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="">Select Branch</option>
+                    {receptionBranches.map((b) => (
+                      <option key={b.id || b.branch_name} value={b.branch_name}>{b.branch_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Visit Status</label>
+                  <select
+                    value={editVisitorForm.visitor_status || "Expected"}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, visitor_status: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold"
+                  >
+                    <option value="Expected">Expected</option>
+                    <option value="Checked In">Checked In</option>
+                    <option value="Checked Out">Checked Out</option>
+                    <option value="Pending Approval">Pending Approval</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Visit Purpose</label>
+                  <input
+                    type="text"
+                    value={editVisitorForm.purpose_of_visit || ""}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, purpose_of_visit: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Expected Duration (mins)</label>
+                  <input
+                    type="number"
+                    min="10"
+                    max="720"
+                    value={editVisitorForm.expected_duration || 60}
+                    onChange={(e) => setEditVisitorForm({ ...editVisitorForm, expected_duration: parseInt(e.target.value, 10) || 60 })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Correction Remarks / Notes</label>
+                <input
+                  type="text"
+                  value={editVisitorForm.remarks || ""}
+                  onChange={(e) => setEditVisitorForm({ ...editVisitorForm, remarks: e.target.value })}
+                  placeholder="Reason for edit or front desk notes"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className="px-4 py-2 border border-slate-200 rounded-xl font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <CheckIcon className="w-4 h-4" />
+                  <span>Save Correction</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -3655,7 +5074,12 @@ export default function ReceptionistDashboard() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  const res = await createAppointment(appointmentForm);
+                  const res = await createAppointment({
+                    ...appointmentForm,
+                    host_employee_name: appointmentForm.person_to_meet,
+                    appointment_time: appointmentForm.start_time,
+                    purpose: appointmentForm.meeting_purpose
+                  });
                   if (res?.success) {
                     setSuccessMsg("Appointment scheduled successfully!");
                     setShowScheduleAppointmentModal(false);
@@ -3943,6 +5367,31 @@ export default function ReceptionistDashboard() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* RECEPTIONIST EXTENDED MODULES (LEADS, MEETINGS, MAILS, CALLS, HR REPORTS, REQUESTS, UPDATES) */}
+      {/* ============================================================== */}
+      {activeTab === "leads" && <ReceptionistLeadsTab onNotify={handleModuleNotify} />}
+      {activeTab === "meetings" && <ReceptionistMeetingsTab onNotify={handleModuleNotify} />}
+      {activeTab === "mails" && <ReceptionistMailsTab onNotify={handleModuleNotify} />}
+      {activeTab === "calls" && <ReceptionistCallsTab onNotify={handleModuleNotify} />}
+      {activeTab === "hr-reports" && <ReceptionistHrReportsTab onNotify={handleModuleNotify} />}
+      {activeTab.startsWith("requests-") && (
+        <ReceptionistRequestsTab
+          subTab={activeTab.replace("requests-", "")}
+          onChangeSubTab={(st) => handleTabChange(`requests-${st}`)}
+          onNotify={handleModuleNotify}
+        />
+      )}
+      {activeTab === "dept-updates" && (
+        <ReceptionistDeptUpdatesTab
+          selectedBranch={selectedBranch}
+          canAddUpdate={["admin", "superadmin", "hr", "hradmin", "departmenthead", "manager"].includes(
+            String(typeof user?.role === "object" ? user?.role?.name : user?.role || "").toLowerCase().trim()
+          )}
+          onNotify={handleModuleNotify}
+        />
       )}
     </div>
   );

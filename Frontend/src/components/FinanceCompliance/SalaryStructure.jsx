@@ -251,6 +251,9 @@ const SalaryStructure = ({ onRefreshData, dbData }) => {
 
   useEffect(() => {
     loadData();
+    const handleDeptUpdate = () => loadDepartments();
+    window.addEventListener("departments_updated", handleDeptUpdate);
+    return () => window.removeEventListener("departments_updated", handleDeptUpdate);
   }, [filterStatus, filterDept, currentPage]);
 
   useEffect(() => {

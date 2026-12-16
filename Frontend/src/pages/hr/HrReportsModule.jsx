@@ -66,8 +66,8 @@ export default function HrReportsModule({ subTab, onNavigate, onShowToast }) {
   const keysToDisplay = data.length > 0 ? Object.keys(data[0]).slice(0, 8) : [];
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-4">
+    <div className="smarthr-page-layout space-y-4">
+      <div className="smarthr-card bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
@@ -103,9 +103,9 @@ export default function HrReportsModule({ subTab, onNavigate, onShowToast }) {
               <button
                 key={r.id}
                 onClick={() => onNavigate(r.tab)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
                   active
-                    ? "bg-blue-600 text-white shadow-2xs"
+                    ? "bg-[#F26522] text-white shadow-2xs"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >

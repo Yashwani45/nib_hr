@@ -46,7 +46,7 @@ import {
   SAMPLE_APPROVAL_HISTORY
 } from "./workflowData";
 
-const COLORS = ["#6366F1", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6", "#3B82F6", "#EF4444"];
+const COLORS = ["#F26522", "#03C95A", "#FFC107", "#FD3995", "#AB47BC", "#1B84FF", "#E70D0D"];
 
 const WORKFLOW_TABS = [
   { id: "Overview", label: "1. Overview", shortName: "Overview", step: 1, icon: InboxStackIcon },

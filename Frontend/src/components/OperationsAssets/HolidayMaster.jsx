@@ -416,16 +416,8 @@ const HolidayMaster = ({ records: propRecords = [], dbData, onAdd, onUpdate, onD
               <CalendarDaysIcon className="w-8 h-8 stroke-[2.2]" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="px-2.5 py-0.5 bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider">
-                  Corporate Calendar
-                </span>
-                <span className="px-2.5 py-0.5 bg-white/10 text-emerald-100 rounded-full text-[10px] font-bold">
-                  {selectedYear} Official Calendar
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white mt-1">
-                Holiday Master Dashboard
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                Holiday Dashboard
               </h1>
               <p className="text-xs sm:text-sm text-emerald-100/80 font-medium max-w-xl mt-1">
                 Configure corporate holiday lists, gazetted leaves, branch-specific festival closures, and employee schedules.
@@ -433,34 +425,25 @@ const HolidayMaster = ({ records: propRecords = [], dbData, onAdd, onUpdate, onD
             </div>
           </div>
 
-          {/* Right Header Controls: Year Switcher & Action Buttons */}
+          {/* Right Header Controls: Calendar Picker & Action Buttons */}
           <div className="flex items-center gap-2.5 flex-wrap self-stretch lg:self-auto justify-end">
-            {/* Year Switcher */}
-            <div className="flex items-center bg-black/30 backdrop-blur-md p-1 rounded-2xl border border-white/15 text-xs font-bold">
-              {[2025, 2026, 2027].map(yr => (
-                <button
-                  key={yr}
-                  onClick={() => setSelectedYear(yr)}
-                  className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer ${
-                    selectedYear === yr
-                      ? "bg-emerald-500 text-white font-black shadow-sm"
-                      : "text-emerald-100 hover:text-white"
-                  }`}
-                >
-                  {yr}
-                </button>
-              ))}
-            </div>
-
-            {/* Refresh Button */}
-            <button
-              onClick={fetchHolidays}
-              disabled={loading}
-              title="Sync with Database"
-              className="p-2.5 bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl text-white transition cursor-pointer"
-            >
-              <ArrowPathIcon className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            </button>
+            {/* Calendar Picker */}
+            <label className="flex items-center gap-2 bg-black/30 hover:bg-black/40 backdrop-blur-md px-3 py-2 rounded-xl border border-white/15 text-xs font-bold text-white cursor-pointer transition">
+              <CalendarDaysIcon className="w-4 h-4 text-emerald-300 shrink-0" />
+              <input
+                type="month"
+                value={`${selectedYear === "ALL" ? 2026 : selectedYear}-${String(calendarMonth + 1).padStart(2, "0")}`}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) return;
+                  const [yr, mo] = val.split("-").map(Number);
+                  if (yr) setSelectedYear(yr);
+                  if (mo) setCalendarMonth(mo - 1);
+                }}
+                className="bg-transparent text-white text-xs font-bold focus:outline-none cursor-pointer [color-scheme:dark]"
+                title="Select Month & Year"
+              />
+            </label>
 
             {/* Export CSV Button */}
             <button
@@ -559,161 +542,6 @@ const HolidayMaster = ({ records: propRecords = [], dbData, onAdd, onUpdate, onD
             <span className="text-[10px] text-emerald-200 font-bold block">
               {stats.daysUntilNext !== null ? `In ${stats.daysUntilNext} days (${getDayOfWeek(stats.nextHoliday.holidayDate)})` : "Year Complete"}
             </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. MULTI-VIEW SUBTABS BAR */}
-      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-bold">
-          <button
-            onClick={() => setActiveView("list")}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeView === "list"
-                ? "bg-white text-emerald-700 shadow-xs font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>📋</span>
-            <span>Holiday List View</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 font-bold">
-              {filteredHolidays.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveView("calendar")}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeView === "calendar"
-                ? "bg-white text-emerald-700 shadow-xs font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>📅</span>
-            <span>Monthly Calendar</span>
-          </button>
-
-          <button
-            onClick={() => setActiveView("matrix")}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeView === "matrix"
-                ? "bg-white text-emerald-700 shadow-xs font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>🏢</span>
-            <span>Branch Matrix</span>
-          </button>
-
-          <button
-            onClick={() => setActiveView("analytics")}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg transition-all cursor-pointer ${
-              activeView === "analytics"
-                ? "bg-white text-emerald-700 shadow-xs font-black"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span>📊</span>
-            <span>Policy Analytics</span>
-          </button>
-        </div>
-
-        <div className="text-xs text-slate-400 font-bold px-3">
-          Showing {filteredHolidays.length} of {internalList.length} total holiday records
-        </div>
-      </div>
-
-      {/* 4. ADVANCED FILTERS TOOLBAR */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FunnelIcon className="w-4 h-4 text-emerald-600" />
-            <h4 className="text-xs font-black text-slate-700 uppercase tracking-wider">
-              Filter Holiday Records
-            </h4>
-          </div>
-          {(searchTerm || typeFilter !== "ALL" || branchFilter !== "ALL" || monthFilter !== "ALL") && (
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              Filters Active
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-          {/* Search Bar */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Search Holiday</label>
-            <div className="relative">
-              <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search name, description, date..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500 transition shadow-inner"
-              />
-            </div>
-          </div>
-
-          {/* Type Filter */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Holiday Type</label>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500 transition shadow-inner cursor-pointer"
-            >
-              <option value="ALL">All Types</option>
-              <option value="National">National (Gazetted)</option>
-              <option value="Public">Public (Festive)</option>
-              <option value="Restricted">Restricted (Optional)</option>
-              <option value="Company Mandatory">Company Mandatory</option>
-            </select>
-          </div>
-
-          {/* Branch Filter */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Branch / Location</label>
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500 transition shadow-inner cursor-pointer"
-            >
-              <option value="ALL">All Branches</option>
-              {branchOptions.filter(b => b !== "All Branches").map(b => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Month Filter */}
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Month</label>
-            <div className="flex items-center gap-2">
-              <select
-                value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500 transition shadow-inner cursor-pointer"
-              >
-                <option value="ALL">All Months</option>
-                {monthNames.map((m, idx) => (
-                  <option key={m} value={idx}>{m}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm("");
-                  setTypeFilter("ALL");
-                  setBranchFilter("ALL");
-                  setMonthFilter("ALL");
-                }}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer border border-slate-200 shrink-0"
-                title="Reset Filters"
-              >
-                Reset
-              </button>
-            </div>
           </div>
         </div>
       </div>

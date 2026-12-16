@@ -106,11 +106,14 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
   const displayedLeaves = useMemo(() => {
     let base = Array.isArray(leaves) ? leaves : [];
     if (currentView === "pending-leaves") {
-      base = base.filter((l) => (l.status || "Pending").toLowerCase() === "pending");
+      base = base.filter((l) => (l.status || "Pending").toLowerCase().includes("pending"));
     } else if (currentView === "approved-leaves") {
-      base = base.filter((l) => (l.status || "").toLowerCase() === "approved");
+      base = base.filter((l) => {
+        const s = (l.status || "").toLowerCase();
+        return s === "approved" || s === "final approved";
+      });
     } else if (currentView === "rejected-leaves") {
-      base = base.filter((l) => (l.status || "").toLowerCase() === "rejected");
+      base = base.filter((l) => (l.status || "").toLowerCase().includes("rejected"));
     }
 
     const q = String(search || "").toLowerCase().trim();
@@ -132,22 +135,26 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
     return base.filter((exp) => {
       const name = String(exp?.employee_name || "").toLowerCase();
       const cat = String(exp?.category || exp?.expenseCategory || "").toLowerCase();
-      const desc = String(exp?.description || "").toLowerCase();
-      return name.includes(q) || cat.includes(q) || desc.includes(q);
+      const desc = String(exp?.description || exp?.expense_name || "").toLowerCase();
+      const num = String(exp?.claim_number || exp?.id || "").toLowerCase();
+      return name.includes(q) || cat.includes(q) || desc.includes(q) || num.includes(q);
     });
   }, [expenses, search]);
 
   // Counts for Badges & KPI Stats
   const pendingLeavesCount = useMemo(() => {
-    return leaves.filter((l) => (l.status || "Pending").toLowerCase() === "pending").length;
+    return leaves.filter((l) => (l.status || "Pending").toLowerCase().includes("pending")).length;
   }, [leaves]);
 
   const approvedLeavesCount = useMemo(() => {
-    return leaves.filter((l) => (l.status || "").toLowerCase() === "approved").length;
+    return leaves.filter((l) => {
+      const s = (l.status || "").toLowerCase();
+      return s === "approved" || s === "final approved";
+    }).length;
   }, [leaves]);
 
   const rejectedLeavesCount = useMemo(() => {
-    return leaves.filter((l) => (l.status || "").toLowerCase() === "rejected").length;
+    return leaves.filter((l) => (l.status || "").toLowerCase().includes("rejected")).length;
   }, [leaves]);
 
   const totalExpenseAmount = useMemo(() => {
@@ -226,11 +233,11 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
+    <div className="smarthr-page-layout flex flex-col lg:flex-row items-start gap-4">
       {/* ------------------------------------------------------------ */}
       {/* LEFT VERTICAL SUBPOINTS MENU (LEAVE SUITE) */}
       {/* ------------------------------------------------------------ */}
-      <div className="w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5">
+      <div className="smarthr-card w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5 lg:sticky lg:top-[84px]">
         <div className="border-b border-slate-100 pb-2 px-1">
           <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
             LEAVE SUITE
@@ -246,9 +253,9 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
               <button
                 key={sp.id}
                 onClick={() => handleViewChange(sp.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-left transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
+                    ? "bg-[#F26522] text-white font-bold shadow-md shadow-[#F26522]/20 ring-1 ring-[#F26522]"
                     : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                 }`}
               >
@@ -273,7 +280,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                   {sp.count !== undefined && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold min-w-[20px] text-center ${
-                        isActive ? "bg-white text-blue-600 font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
+                        isActive ? "bg-white text-[#F26522] font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
                       }`}
                     >
                       {sp.count}
@@ -290,12 +297,12 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
       {/* ------------------------------------------------------------ */}
       {/* RIGHT WORKBENCH CONTENT AREA */}
       {/* ------------------------------------------------------------ */}
-      <div className="flex-1 min-w-0 w-full space-y-5">
+      <div className="flex-1 min-w-0 w-full space-y-4">
         {/* 4 Pastel KPI Summary Stat Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
           {/* Card 1: Sky Blue */}
-          <div className="bg-sky-50/70 border border-sky-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-sky-100/90 text-sky-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-10 h-10">
               <DocumentCheckIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -307,8 +314,8 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
           </div>
 
           {/* Card 2: Soft Purple */}
-          <div className="bg-purple-50/70 border border-purple-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-purple-100/90 text-purple-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-purple w-10 h-10">
               <ClockIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -320,8 +327,8 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
           </div>
 
           {/* Card 3: Warm Amber */}
-          <div className="bg-amber-50/70 border border-amber-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-10 h-10">
               <CheckCircleIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -333,8 +340,8 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
           </div>
 
           {/* Card 4: Mint Green */}
-          <div className="bg-emerald-50/70 border border-emerald-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100/90 text-emerald-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-green w-10 h-10">
               <ReceiptPercentIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -350,8 +357,8 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
         {/* LEAVES TABLE (All / Pending / Approved / Rejected) */}
         {/* ============================================================== */}
         {currentView !== "expense-approvals" ? (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="smarthr-card bg-white p-5 border border-slate-200/90 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#EDEDED] pb-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="p-1.5 rounded-xl bg-blue-50 text-blue-600 shrink-0">
@@ -375,7 +382,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
               <button
                 onClick={loadLeaves}
                 disabled={loading}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
               >
                 <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin text-blue-600" : ""}`} />
                 <span>Refresh Leaves</span>
@@ -383,19 +390,19 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
             </div>
 
             {/* Filter Bar */}
-            <div className="relative max-w-md">
+            <div className="relative max-w-lg">
               <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by employee name, ID, or leave type..."
-                className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="w-full text-xs pl-10 pr-3 py-2.5 rounded-md border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#F26522]/20 bg-[#F8F9FA]"
               />
             </div>
 
             {/* Leaves Table */}
-            <div className="overflow-x-auto rounded-2xl border border-slate-100">
+            <div className="overflow-x-auto rounded-md border border-[#EDEDED]">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
@@ -431,9 +438,9 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                         <td className="py-2.5 px-3">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              (l.status || "Pending").toLowerCase() === "approved"
+                              ["approved", "final approved"].includes((l.status || "").toLowerCase())
                                 ? "bg-emerald-50 text-emerald-700"
-                                : (l.status || "").toLowerCase() === "rejected"
+                                : (l.status || "").toLowerCase().includes("rejected")
                                   ? "bg-rose-50 text-rose-700"
                                   : "bg-amber-50 text-amber-700"
                             }`}
@@ -442,7 +449,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          {(l.status || "Pending").toLowerCase() === "pending" ? (
+                          {(l.status || "Pending").toLowerCase().includes("pending") ? (
                             <div className="flex items-center justify-center gap-1.5">
                               <button
                                 onClick={() => {
@@ -490,12 +497,12 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
           /* ============================================================== */
           /* EXPENSES TABLE */
           /* ============================================================== */
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-5">
+          <div className="smarthr-card bg-white p-5 border border-slate-200/90 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#EDEDED] pb-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="p-1.5 rounded-xl bg-blue-50 text-blue-600 shrink-0">
-                    <ReceiptPercentIcon className="w-5 h-5 text-blue-600" />
+                  <span className="w-9 h-9 rounded-[5px] bg-[#EBF4FF] text-[#1B84FF] flex items-center justify-center shrink-0">
+                    <ReceiptPercentIcon className="w-5 h-5" />
                   </span>
                   <h2 className="text-lg font-black text-slate-900 tracking-tight">
                     Expense Claims & Reimbursement Approvals
@@ -509,7 +516,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
               <button
                 onClick={loadExpenses}
                 disabled={loading}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] border border-[#EDEDED] bg-white hover:bg-[#F8F9FA] text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
               >
                 <ArrowPathIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin text-blue-600" : ""}`} />
                 <span>Refresh Claims</span>
@@ -517,19 +524,19 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
             </div>
 
             {/* Filter Bar */}
-            <div className="relative max-w-md">
+            <div className="relative max-w-lg">
               <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by staff, category, or description..."
-                className="w-full text-xs pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="w-full text-xs pl-10 pr-3 py-2.5 rounded-[5px] border border-[#EDEDED] focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-[#F8F9FA]"
               />
             </div>
 
             {/* Expense Table */}
-            <div className="overflow-x-auto rounded-2xl border border-slate-100">
+            <div className="overflow-x-auto rounded-[5px] border border-[#EDEDED]">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
@@ -545,31 +552,34 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {displayedExpenses.length > 0 ? (
-                    displayedExpenses.map((exp) => (
+                    displayedExpenses.map((exp) => {
+                      const expStatus = exp.approval_status || exp.status || "Pending";
+                      const isExpPending = expStatus.toLowerCase() === "pending";
+                      return (
                       <tr key={exp.id} className="hover:bg-slate-50/60 transition">
                         <td className="py-2.5 px-3 font-mono font-bold text-blue-600">
-                          {String(exp.id || "").slice(0, 8)}
+                          {exp.claim_number || String(exp.id || "").slice(0, 8)}
                         </td>
                         <td className="py-2.5 px-3 font-bold text-slate-900">{exp.employee_name || "Staff"}</td>
                         <td className="py-2.5 px-3">{exp.category || exp.expenseCategory || "Travel"}</td>
                         <td className="py-2.5 px-3 font-mono text-slate-500">{exp.expense_date || String(exp.created_at || "").slice(0, 10)}</td>
                         <td className="py-2.5 px-3 font-mono font-bold text-slate-900">₹{Number(exp.amount || 0).toLocaleString()}</td>
-                        <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">{exp.description || "—"}</td>
+                        <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">{exp.expense_name || exp.description || "—"}</td>
                         <td className="py-2.5 px-3">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              exp.status === "Approved"
+                              expStatus.toLowerCase() === "approved"
                                 ? "bg-emerald-50 text-emerald-700"
-                                : exp.status === "Rejected"
+                                : expStatus.toLowerCase() === "rejected"
                                   ? "bg-rose-50 text-rose-700"
                                   : "bg-amber-50 text-amber-700"
                             }`}
                           >
-                            {exp.status || "Pending"}
+                            {expStatus}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          {exp.status === "Pending" || !exp.status ? (
+                          {isExpPending ? (
                             <div className="flex items-center justify-center gap-1.5">
                               <button
                                 onClick={() => {
@@ -579,7 +589,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                                   setRemarks("Approved based on submitted invoices.");
                                   setIsModalOpen(true);
                                 }}
-                                className="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs transition cursor-pointer"
+                                className="px-2.5 py-1 rounded-[5px] bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs transition cursor-pointer"
                               >
                                 Approve
                               </button>
@@ -591,7 +601,7 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                                   setRemarks("");
                                   setIsModalOpen(true);
                                 }}
-                                className="px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition cursor-pointer"
+                                className="px-2.5 py-1 rounded-[5px] bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition cursor-pointer"
                               >
                                 Reject
                               </button>
@@ -601,7 +611,8 @@ export default function HrLeaveApprovalsModule({ subTab, onNavigate, onShowToast
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   ) : (
                     <tr>
                       <td colSpan={8} className="py-12 text-center text-slate-400">

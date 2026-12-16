@@ -494,6 +494,16 @@ class DepartmentService {
     // Retrieve updated record
     const updated = await this.getDepartmentById(id, currentUser);
 
+    // Cascade department name update across all related tenant tables
+    if (updateData.deptName && updateData.deptName.trim() !== existing_dept_name) {
+      const { cascadeDepartmentUpdate } = require('../../utils/departmentCascade');
+      await cascadeDepartmentUpdate(sequelize, {
+        oldName: existing_dept_name,
+        newName: updateData.deptName.trim(),
+        departmentId: id
+      });
+    }
+
     // Record Audit Log
     const auditInfo = this._extractReqInfo(currentUser, reqInfo);
     await auditLogService.log({

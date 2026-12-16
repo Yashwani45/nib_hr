@@ -70,6 +70,17 @@ export default function DeptApprovalsModule({ subTab, onNavigate, onShowToast })
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (["leave-approvals", "expense-approvals", "purchase-approvals", "asset-requests", "payroll-approvals"].includes(subTab)) {
+      setCurrentView(subTab);
+    }
+  }, [subTab]);
+
+  const handleSubChange = (id) => {
+    setCurrentView(id);
+    onNavigate?.(id);
+  };
+
   const handleConfirmDecision = async (e) => {
     e.preventDefault();
     if (!selectedItem) return;
@@ -123,13 +134,6 @@ export default function DeptApprovalsModule({ subTab, onNavigate, onShowToast })
       subtitle: "Hardware & devices",
       icon: ComputerDesktopIcon,
       count: approvals.assets.length
-    },
-    {
-      id: "payroll-approvals",
-      title: "Payroll Sign-Offs",
-      subtitle: "Department salary runs",
-      icon: CalculatorIcon,
-      count: approvals.payroll.length
     }
   ];
 
@@ -588,3 +592,4 @@ export default function DeptApprovalsModule({ subTab, onNavigate, onShowToast })
     </div>
   );
 }
+

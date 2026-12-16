@@ -49,7 +49,7 @@ const Designation = ({ records = [], dbData = {}, onRefreshData }) => {
     let isMounted = true;
     const fetchDepartmentsAndEmployees = async () => {
       try {
-        const res = await getTableData("department");
+        const res = await getTableData("department", false, "ALL");
         const list = Array.isArray(res) ? res : (res?.data && Array.isArray(res.data) ? res.data : []);
         if (isMounted && list.length > 0) {
           setLiveDepartments(list);
@@ -59,7 +59,7 @@ const Designation = ({ records = [], dbData = {}, onRefreshData }) => {
       }
 
       try {
-        const resEmp = await getTableData("employee_profile");
+        const resEmp = await getTableData("employee_profile", false, "ALL").catch(() => getTableData("employees", false, "ALL"));
         const listEmp = Array.isArray(resEmp) ? resEmp : (resEmp?.data && Array.isArray(resEmp.data) ? resEmp.data : []);
         if (isMounted && listEmp.length > 0) {
           setLiveEmployees(listEmp);
@@ -287,7 +287,11 @@ const Designation = ({ records = [], dbData = {}, onRefreshData }) => {
   // Dedicated Dashboard Memos for active designation
   const activeDashboardDesig = useMemo(() => {
     if (!dataList || dataList.length === 0) return null;
-    return dataList.find(d => String(d.id) === String(selectedDashboardDesigId) || String(d.desigCode) === String(selectedDashboardDesigId)) || dataList[0];
+    if (selectedDashboardDesigId) {
+      const found = dataList.find(d => String(d.id) === String(selectedDashboardDesigId) || String(d.desigCode) === String(selectedDashboardDesigId));
+      if (found) return found;
+    }
+    return dataList.find(d => d.assignedEmployeesCount > 0) || dataList[0];
   }, [dataList, selectedDashboardDesigId]);
 
   const dashboardDesigEmployees = useMemo(() => {
@@ -645,83 +649,80 @@ const Designation = ({ records = [], dbData = {}, onRefreshData }) => {
       </div>
 
       {/* 2. KPI Metrics cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white border border-blue-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Total Designations</span>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats.total}</p>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Designations</span>
+            <p className="text-2xl font-black text-slate-900 mt-0.5">{stats.total}</p>
           </div>
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+          <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center">
             <BriefcaseIcon className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Active Designations</span>
-            <p className="text-2xl font-black text-emerald-600 mt-1">{stats.active}</p>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Active Designations</span>
+            <p className="text-2xl font-black text-emerald-600 mt-0.5">{stats.active}</p>
           </div>
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
             <CheckCircleIcon className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white border border-indigo-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Mapped Employees</span>
-            <p className="text-2xl font-black text-indigo-600 mt-1">{stats.mapped}</p>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Mapped Employees</span>
+            <p className="text-2xl font-black text-indigo-600 mt-0.5">{stats.mapped}</p>
           </div>
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+          <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
             <UserGroupIcon className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between">
+        <div className="bg-white border border-purple-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Covered Depts</span>
-            <p className="text-2xl font-black text-purple-600 mt-1">{stats.deptsCount}</p>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Covered Depts</span>
+            <p className="text-2xl font-black text-purple-600 mt-0.5">{stats.deptsCount}</p>
           </div>
-          <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-            <UserGroupIcon className="w-5 h-5" />
+          <div className="w-10 h-10 bg-purple-50 text-purple-600 rounded-xl flex items-center justify-center">
+            <BuildingOfficeIcon className="w-5 h-5" />
           </div>
         </div>
       </div>
 
       {/* 2.5 View Mode Toggle Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
         <div>
-          <span className="text-[10px] text-indigo-600 block font-bold uppercase tracking-wider">Designation Workspace</span>
+          <span className="text-[10px] text-indigo-600 block font-black uppercase tracking-wider">Designation Workspace</span>
           <h2 className="text-base font-black text-slate-900 mt-0.5">
             {pageViewMode === "dashboard" ? "Designation Live Dashboard & Team Roster" : "Designation Master Directory"}
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5 font-medium">
-            {pageViewMode === "dashboard"
-              ? "Live designation-specific dashboard showing mapped employees, reporting lines, and job levels."
-              : "Complete directory of organizational job titles, reporting hierarchies, and grades."}
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="flex p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold">
             <button
               onClick={() => setPageViewMode("dashboard")}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
                 pageViewMode === "dashboard"
                   ? "bg-white text-indigo-600 shadow-2xs font-black"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              📊 Designation Dashboard
+              <BriefcaseIcon className="w-3.5 h-3.5" />
+              <span>Designation Dashboard</span>
             </button>
             <button
               onClick={() => setPageViewMode("table")}
-              className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
                 pageViewMode === "table"
                   ? "bg-white text-indigo-600 shadow-2xs font-black"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              📋 Directory Table
+              <FolderIcon className="w-3.5 h-3.5" />
+              <span>Directory Table</span>
             </button>
           </div>
 
@@ -735,234 +736,82 @@ const Designation = ({ records = [], dbData = {}, onRefreshData }) => {
         </div>
       </div>
 
-      {/* VIEW 1: DEDICATED IN-PAGE DESIGNATION DASHBOARD */}
+      {/* VIEW 1: SIMPLE DESIGNATION VIEW */}
       {pageViewMode === "dashboard" && activeDashboardDesig && (
         <div className="space-y-4 animate-in fade-in duration-200">
-          {/* Designation Selector Header */}
-          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600">Active Designation</span>
-                <span className="text-slate-300">•</span>
-                <span className="font-mono px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-200">
-                  {activeDashboardDesig.desigCode}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold border border-slate-200">
-                  {activeDashboardDesig.jobLevel}
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {activeDashboardDesig.status}
-                </span>
-              </div>
-              <h2 className="text-xl font-black text-slate-900 mt-1">
-                {activeDashboardDesig.desigName}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Department: <strong>{activeDashboardDesig.department || "General"}</strong> • Reporting Line: <strong>{activeDashboardDesig.reportingTo || "Top Level Executive"}</strong>
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <label className="text-xs font-bold text-slate-600 shrink-0">Select Designation:</label>
-              <select
-                value={activeDashboardDesig.id || activeDashboardDesig.desigCode}
-                onChange={(e) => setSelectedDashboardDesigId(e.target.value)}
-                className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer max-w-xs truncate"
-              >
-                {dataList.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.desigName} ({d.department || "General"})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* 4 Dedicated KPI Cards for this specific designation (100% Leveled Height & Layout) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Assigned Employees */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition flex flex-col justify-between h-[134px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assigned Employees</span>
-                <span className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
-                  <UserGroupIcon className="w-4 h-4 stroke-[2]" />
-                </span>
-              </div>
-              <div className="my-1">
-                <div className="text-2xl font-black text-indigo-600 leading-tight">
-                  {dashboardDesigEmployees.length} Staff
+          {/* Clean Designation Filter & Active Info Card */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                  <BriefcaseIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-200">
+                      {activeDashboardDesig.desigCode}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold border border-slate-200">
+                      {activeDashboardDesig.jobLevel} • {activeDashboardDesig.grade || "G1"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {activeDashboardDesig.status}
+                    </span>
+                  </div>
+                  <h2 className="text-lg font-black text-slate-900 mt-1">
+                    {activeDashboardDesig.desigName}
+                  </h2>
                 </div>
               </div>
-              <div className="text-[11px] font-semibold flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-emerald-600 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                  <span>Holding this job title</span>
-                </span>
-                <span className="text-[10px] font-bold text-slate-400">Roster</span>
-              </div>
-            </div>
 
-            {/* Card 2: Job Level & Grade */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition flex flex-col justify-between h-[134px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Job Level &amp; Grade</span>
-                <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
-                  <ShieldCheckIcon className="w-4 h-4 stroke-[2]" />
-                </span>
-              </div>
-              <div className="my-1">
-                <div className="text-2xl font-black text-slate-900 leading-tight">
-                  {activeDashboardDesig.jobLevel || "L1"} • {activeDashboardDesig.grade || "G1"}
-                </div>
-              </div>
-              <div className="text-[11px] font-semibold flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-indigo-600 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                  <span>Hierarchical rank</span>
-                </span>
-                <span className="text-[10px] font-bold text-slate-400">Band</span>
-              </div>
-            </div>
-
-            {/* Card 3: Reporting Target */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition flex flex-col justify-between h-[134px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reporting Target</span>
-                <span className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100">
-                  <ArrowsRightLeftIcon className="w-4 h-4 stroke-[2]" />
-                </span>
-              </div>
-              <div className="my-1">
-                <div className="text-base font-black text-slate-900 leading-tight truncate" title={activeDashboardDesig.reportingTo || "Top Level Executive"}>
-                  {activeDashboardDesig.reportingTo || "Top Level Executive"}
-                </div>
-              </div>
-              <div className="text-[11px] font-semibold flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-purple-600 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
-                  <span>Supervising role</span>
-                </span>
-                <span className="text-[10px] font-bold text-slate-400">Manager</span>
-              </div>
-            </div>
-
-            {/* Card 4: Assigned Department */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition flex flex-col justify-between h-[134px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assigned Department</span>
-                <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
-                  <BuildingOfficeIcon className="w-4 h-4 stroke-[2]" />
-                </span>
-              </div>
-              <div className="my-1">
-                <div className="text-base font-black text-slate-900 leading-tight truncate" title={activeDashboardDesig.department || "General"}>
-                  {activeDashboardDesig.department || "General"}
-                </div>
-              </div>
-              <div className="text-[11px] font-semibold flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-blue-600 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                  <span>Functional domain</span>
-                </span>
-                <span className="text-[10px] font-bold text-slate-400">Unit</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Top row: Reporting Hierarchy & Job Specification */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-            {/* Reporting Hierarchy Callout */}
-            <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-sm space-y-3 flex flex-col justify-between h-full">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <ArrowsRightLeftIcon className="w-4 h-4 text-indigo-600" />
-                  <span>Reporting Relationships &amp; Managers</span>
-                </h3>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  value={filterDept}
+                  onChange={(e) => setFilterDept(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                >
+                  <option value="ALL">All Departments</option>
+                  {Array.from(new Set(dataList.map((d) => d.department).filter(Boolean))).sort().map((dept) => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
+                </select>
+                <select
+                  value={activeDashboardDesig.id || activeDashboardDesig.desigCode}
+                  onChange={(e) => setSelectedDashboardDesigId(e.target.value)}
+                  className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition cursor-pointer max-w-xs truncate"
+                >
+                  {(filterDept === "ALL" ? dataList : dataList.filter((d) => d.department === filterDept)).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.desigName} ({d.assignedEmployeesCount || 0} Staff)
+                    </option>
+                  ))}
+                </select>
                 <button
                   onClick={() => handleOpenManageEmployees(activeDashboardDesig)}
-                  className="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold transition cursor-pointer flex items-center gap-1"
                 >
                   <PencilSquareIcon className="w-3.5 h-3.5" />
-                  <span>Configure Managers</span>
+                  <span>Assign Manager</span>
                 </button>
-              </div>
-
-              <div className="p-3 bg-indigo-50/70 border border-indigo-150 rounded-2xl space-y-2 text-xs">
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 block">
-                    Designation Reports To:
-                  </span>
-                  <p className="font-bold text-slate-900 mt-0.5">
-                    {activeDashboardDesig.reportingTo ? (
-                      <span className="text-indigo-950 font-black">{activeDashboardDesig.reportingTo}</span>
-                    ) : (
-                      <span className="text-slate-500 italic">No parent designation (Executive Level)</span>
-                    )}
-                  </p>
-                </div>
-                {activeDashboardDesig.reportingTo && (
-                  <p className="text-[11px] text-indigo-700 font-semibold">
-                    ⭐ Recommended managers hold the <strong>"{activeDashboardDesig.reportingTo}"</strong> title.
-                  </p>
-                )}
-              </div>
-
-              {/* Quick status of employees holding this title */}
-              <div className="text-xs space-y-2">
-                <span className="font-bold text-slate-700 block">Manager Assignment Status:</span>
-                {dashboardDesigEmployees.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic">No employees assigned to this designation yet.</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                    {dashboardDesigEmployees.map(emp => {
-                      const mgr = getEmployeeReportingManager(emp);
-                      return (
-                        <div key={emp.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-xl border border-slate-200/60 text-xs">
-                          <span className="font-bold text-slate-900">{getEmployeeName(emp)}</span>
-                          {mgr ? (
-                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-[10px] font-bold">
-                              ✓ Mgr: {mgr}
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-md text-[10px] font-bold">
-                              ⚠️ No Manager
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Job Specification & Requirements */}
-            <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-sm space-y-3 flex flex-col justify-between h-full">
-              <div className="border-b border-slate-100 pb-2.5">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <BriefcaseIcon className="w-4 h-4 text-blue-600" />
-                  <span>Role Specifications &amp; Requirements</span>
-                </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Department</span>
+                <strong className="text-slate-900 mt-0.5 block truncate">{activeDashboardDesig.department || "General"}</strong>
               </div>
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                  <span className="text-slate-500 font-medium">Job Category</span>
-                  <span className="font-bold text-slate-900">{activeDashboardDesig.jobCategory || "Technical"}</span>
-                </div>
-                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                  <span className="text-slate-500 font-medium">Employment Type</span>
-                  <span className="font-bold text-slate-900">{activeDashboardDesig.employmentType || "Full Time"}</span>
-                </div>
-                <div className="flex justify-between p-2.5 bg-slate-50 rounded-xl">
-                  <span className="text-slate-500 font-medium">Experience Expectation</span>
-                  <span className="font-bold text-slate-900">{activeDashboardDesig.minExperience || "0"} - {activeDashboardDesig.maxExperience || "Any"} Years</span>
-                </div>
-                <div className="p-2.5 bg-slate-50 rounded-xl">
-                  <span className="text-slate-500 font-medium block mb-0.5">Role Description:</span>
-                  <p className="text-slate-700 italic">
-                    {activeDashboardDesig.description || "Core organizational job title with operational and team responsibilities."}
-                  </p>
-                </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Reports To</span>
+                <strong className="text-slate-900 mt-0.5 block truncate">{activeDashboardDesig.reportingTo || "Executive Level"}</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Category &amp; Type</span>
+                <strong className="text-slate-900 mt-0.5 block truncate">{activeDashboardDesig.jobCategory || "Technical"} • {activeDashboardDesig.employmentType || "Full Time"}</strong>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Experience</span>
+                <strong className="text-slate-900 mt-0.5 block">{activeDashboardDesig.minExperience || "0"} - {activeDashboardDesig.maxExperience || "Any"} Years</strong>
               </div>
             </div>
           </div>

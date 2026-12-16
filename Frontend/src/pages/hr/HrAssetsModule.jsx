@@ -24,7 +24,8 @@ import {
   assignHrAsset,
   returnHrAsset,
   fetchHrAssetHistory,
-  fetchHrEmployees
+  fetchHrEmployees,
+  getTableData
 } from "../../services/hrApi";
 
 export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
@@ -81,6 +82,10 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
     remarks: ""
   });
 
+  // Department filters for Assign & Return views
+  const [assignDeptFilter, setAssignDeptFilter] = useState("ALL");
+  const [returnDeptFilter, setReturnDeptFilter] = useState("ALL");
+
   // Assign Asset Form State
   const [assignForm, setAssignForm] = useState({
     employeeId: "",
@@ -125,14 +130,22 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
     }
   };
 
-  // Load Employees
+  // Load Employees (all branches/departments)
   const loadEmployees = async () => {
     try {
-      const res = await fetchHrEmployees({ status: "Active" });
-      if (res?.success && Array.isArray(res.data)) {
-        setEmployees(res.data);
-        if (res.data.length > 0 && !assignForm.employeeId) {
-          setAssignForm((p) => ({ ...p, employeeId: res.data[0].employeeCode || res.data[0].id }));
+      const [hrRes, tableRows] = await Promise.all([
+        fetchHrEmployees({ status: "Active", limit: 500, branch: "ALL" }).catch(() => null),
+        getTableData("employees", false, "ALL").catch(() => [])
+      ]);
+      const hrList = hrRes?.success && Array.isArray(hrRes.data) ? hrRes.data : [];
+      const activeTable = Array.isArray(tableRows)
+        ? tableRows.filter((e) => String(e.employeeStatus || e.status || "Active").toLowerCase() === "active")
+        : [];
+      const merged = activeTable.length >= hrList.length ? activeTable : hrList;
+      if (merged.length > 0) {
+        setEmployees(merged);
+        if (!assignForm.employeeId) {
+          setAssignForm((p) => ({ ...p, employeeId: merged[0].employeeCode || merged[0].id }));
         }
       }
     } catch (e) {}
@@ -162,6 +175,25 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
   const assignedAssets = useMemo(() => {
     return assets.filter((a) => (a.status || "").toLowerCase() === "assigned");
   }, [assets]);
+
+  // Unique departments across employees and assets
+  const departmentList = useMemo(() => {
+    const set = new Set();
+    employees.forEach((e) => e.department && set.add(String(e.department).trim()));
+    assets.forEach((a) => a.department && set.add(String(a.department).trim()));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [employees, assets]);
+
+  // Helper to resolve employee's department for any asset
+  const resolveAssetDept = (asset) => {
+    if (asset.department && asset.department !== "General") return asset.department;
+    const emp = employees.find(
+      (e) =>
+        (asset.empId && (e.employeeCode === asset.empId || String(e.id) === String(asset.empId))) ||
+        (asset.employee && String(e.employee_name || e.employeeName || "").toLowerCase() === String(asset.employee).toLowerCase())
+    );
+    return emp?.department || asset.department || "General";
+  };
 
   // Auto-set default available asset for assign form
   useEffect(() => {
@@ -330,11 +362,11 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
+    <div className="smarthr-page-layout flex flex-col lg:flex-row items-start gap-4">
       {/* ------------------------------------------------------------ */}
       {/* LEFT VERTICAL SUBPOINTS MENU (ASSET SUITE) */}
       {/* ------------------------------------------------------------ */}
-      <div className="w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5">
+      <div className="smarthr-card w-full lg:w-64 xl:w-68 bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm shrink-0 space-y-2.5 lg:sticky lg:top-[84px]">
         <div className="border-b border-slate-100 pb-2 px-1">
           <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
             ASSET SUITE
@@ -350,9 +382,9 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
               <button
                 key={sp.id}
                 onClick={() => handleViewChange(sp.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-left transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
+                    ? "bg-[#F26522] text-white font-bold shadow-md shadow-[#F26522]/20 ring-1 ring-[#F26522]"
                     : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                 }`}
               >
@@ -377,7 +409,7 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
                   {sp.count !== undefined && (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold min-w-[20px] text-center ${
-                        isActive ? "bg-white text-blue-600 font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
+                        isActive ? "bg-white text-[#F26522] font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
                       }`}
                     >
                       {sp.count}
@@ -398,8 +430,8 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
         {/* 4 Pastel KPI Summary Stat Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Sky Blue */}
-          <div className="bg-sky-50/70 border border-sky-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-sky-100/90 text-sky-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-blue w-10 h-10">
               <ComputerDesktopIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -411,8 +443,8 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
           </div>
 
           {/* Card 2: Soft Purple */}
-          <div className="bg-purple-50/70 border border-purple-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-purple-100/90 text-purple-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-purple w-10 h-10">
               <UserIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -424,8 +456,8 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
           </div>
 
           {/* Card 3: Warm Amber */}
-          <div className="bg-amber-50/70 border border-amber-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-warning w-10 h-10">
               <ShieldCheckIcon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -437,8 +469,8 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
           </div>
 
           {/* Card 4: Mint Green */}
-          <div className="bg-emerald-50/70 border border-emerald-100/80 rounded-2xl p-4 flex items-center gap-3 shadow-2xs">
-            <div className="w-10 h-10 rounded-xl bg-emerald-100/90 text-emerald-600 flex items-center justify-center shrink-0">
+          <div className="smarthr-kpi-card p-4 flex items-center gap-3">
+            <div className="smarthr-kpi-icon smarthr-kpi-icon-green w-10 h-10">
               <BuildingOffice2Icon className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -823,100 +855,194 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
               </button>
             </div>
 
-            {availableAssets.length > 0 ? (
-              <form onSubmit={handleAssignAsset} className="space-y-6 max-w-2xl">
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Select Available Asset <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={assignForm.assetId}
-                      onChange={(e) => setAssignForm((p) => ({ ...p, assetId: e.target.value }))}
-                      required
-                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-mono"
-                    >
-                      {availableAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.assetCode || a.asset_code} — {a.brand} {a.model || ''} ({a.category}) [SN: {a.serialNo || a.serial_no || 'N/A'}]
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+            {(() => {
+              const deptFilteredEmployees = assignDeptFilter === "ALL"
+                ? employees
+                : employees.filter((emp) => String(emp.department || "General").trim() === assignDeptFilter);
+              const deptAssignedList = assignDeptFilter === "ALL"
+                ? assignedAssets
+                : assignedAssets.filter((a) => resolveAssetDept(a) === assignDeptFilter);
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Assign to Employee <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={assignForm.employeeId}
-                      onChange={(e) => setAssignForm((p) => ({ ...p, employeeId: e.target.value }))}
-                      required
-                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                    >
-                      {employees.map((emp) => (
-                        <option key={emp.id} value={emp.employeeCode || emp.id}>
-                          {emp.employee_name || emp.employeeName} ({emp.employeeCode}) — {emp.department || "General"}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              return (
+                <div className="space-y-6">
+                  {availableAssets.length > 0 ? (
+                    <form onSubmit={handleAssignAsset} className="space-y-5 max-w-2xl">
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Filter by Department
+                            </label>
+                            <select
+                              value={assignDeptFilter}
+                              onChange={(e) => {
+                                const nextDept = e.target.value;
+                                setAssignDeptFilter(nextDept);
+                                const list = nextDept === "ALL"
+                                  ? employees
+                                  : employees.filter((emp) => String(emp.department || "General").trim() === nextDept);
+                                if (list.length > 0) {
+                                  setAssignForm((p) => ({ ...p, employeeId: list[0].employeeCode || list[0].id }));
+                                }
+                              }}
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-semibold"
+                            >
+                              <option value="ALL">All Departments ({employees.length} Staff)</option>
+                              {departmentList.map((dept) => {
+                                const cnt = employees.filter((e) => String(e.department || "General").trim() === dept).length;
+                                return (
+                                  <option key={dept} value={dept}>
+                                    {dept} ({cnt} Staff)
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Condition at Issue</label>
-                      <select
-                        value={assignForm.condition}
-                        onChange={(e) => setAssignForm((p) => ({ ...p, condition: e.target.value }))}
-                        className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Assign to Employee <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={assignForm.employeeId}
+                              onChange={(e) => setAssignForm((p) => ({ ...p, employeeId: e.target.value }))}
+                              required
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                            >
+                              {deptFilteredEmployees.map((emp) => (
+                                <option key={emp.id} value={emp.employeeCode || emp.id}>
+                                  {emp.employee_name || emp.employeeName} ({emp.employeeCode || emp.id}) — {emp.department || "General"}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            Select Available Asset <span className="text-rose-500">*</span>
+                          </label>
+                          <select
+                            value={assignForm.assetId}
+                            onChange={(e) => setAssignForm((p) => ({ ...p, assetId: e.target.value }))}
+                            required
+                            className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-mono"
+                          >
+                            {availableAssets.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.assetCode || a.asset_code} — {a.brand} {a.model || ''} ({a.category}) [SN: {a.serialNo || a.serial_no || 'N/A'}]
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Condition at Issue</label>
+                            <select
+                              value={assignForm.condition}
+                              onChange={(e) => setAssignForm((p) => ({ ...p, condition: e.target.value }))}
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                            >
+                              <option value="Good">Good / Working</option>
+                              <option value="New">Brand New</option>
+                              <option value="Fair">Fair</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Allocation Remarks</label>
+                            <input
+                              type="text"
+                              value={assignForm.remarks}
+                              onChange={(e) => setAssignForm((p) => ({ ...p, remarks: e.target.value }))}
+                              placeholder="e.g. Work laptop allocated"
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => handleViewChange("all-assets")}
+                          className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                        >
+                          {submitting ? "Allocating..." : "Confirm & Assign Asset"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="py-8 text-center text-slate-400">
+                      <p>No available assets in stock to assign.</p>
+                      <button
+                        onClick={() => handleViewChange("add-asset")}
+                        className="mt-3 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
                       >
-                        <option value="Good">Good / Working</option>
-                        <option value="New">Brand New</option>
-                        <option value="Fair">Fair</option>
-                      </select>
+                        Register New Asset
+                      </button>
                     </div>
+                  )}
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Allocation Remarks</label>
-                      <input
-                        type="text"
-                        value={assignForm.remarks}
-                        onChange={(e) => setAssignForm((p) => ({ ...p, remarks: e.target.value }))}
-                        placeholder="e.g. Work laptop allocated"
-                        className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
+                  {/* Department-Wise Assigned Assets Detail Table */}
+                  <div className="pt-4 border-t border-slate-100 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                        Department-Wise Employee Asset Assignments ({deptAssignedList.length})
+                      </h3>
+                    </div>
+                    <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
+                          <tr>
+                            <th className="py-2.5 px-3">Department</th>
+                            <th className="py-2.5 px-3">Employee</th>
+                            <th className="py-2.5 px-3">Asset</th>
+                            <th className="py-2.5 px-3">Serial No</th>
+                            <th className="py-2.5 px-3">Condition</th>
+                            <th className="py-2.5 px-3">Assigned Date</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-slate-700">
+                          {deptAssignedList.length > 0 ? (
+                            deptAssignedList.map((a) => (
+                              <tr key={a.id} className="hover:bg-slate-50/70 transition">
+                                <td className="py-2.5 px-3 font-semibold text-blue-700">{resolveAssetDept(a)}</td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-bold text-slate-900">{a.employee || "—"}</div>
+                                  <div className="text-[10px] font-mono text-slate-400">{a.empId || ""}</div>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <div className="font-bold">{a.brand} {a.model || ""}</div>
+                                  <div className="text-[10px] font-mono text-slate-400">{a.assetCode || a.asset_code}</div>
+                                </td>
+                                <td className="py-2.5 px-3 font-mono text-slate-500">{a.serialNo || a.serial_no || "—"}</td>
+                                <td className="py-2.5 px-3">{a.condition || "Good"}</td>
+                                <td className="py-2.5 px-3 font-mono text-slate-500">{a.assignedDate ? String(a.assignedDate).slice(0, 10) : "—"}</td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={6} className="py-6 text-center text-slate-400">
+                                No assets assigned in this department.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleViewChange("all-assets")}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-                  >
-                    {submitting ? "Allocating..." : "Confirm & Assign Asset"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="py-12 text-center text-slate-400">
-                <p>No available assets in stock to assign.</p>
-                <button
-                  onClick={() => handleViewChange("add-asset")}
-                  className="mt-3 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  Register New Asset
-                </button>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 
@@ -948,82 +1074,205 @@ export default function HrAssetsModule({ subTab, onNavigate, onShowToast }) {
               </button>
             </div>
 
-            {assignedAssets.length > 0 ? (
-              <form onSubmit={handleReturnAsset} className="space-y-6 max-w-2xl">
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Select Assigned Asset <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={returnForm.assetId}
-                      onChange={(e) => setReturnForm((p) => ({ ...p, assetId: e.target.value }))}
-                      required
-                      className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                    >
-                      {assignedAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.assetCode || a.asset_code} — {a.brand} {a.model || ''} [Currently held by: {a.employee} ({a.empId || ''})]
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+            {(() => {
+              const deptAssigned = returnDeptFilter === "ALL"
+                ? assignedAssets
+                : assignedAssets.filter((a) => resolveAssetDept(a) === returnDeptFilter);
+              const deptReturned = history.filter((h) => {
+                const isReturned = String(h.status || "").toLowerCase() === "returned";
+                if (!isReturned) return false;
+                if (returnDeptFilter === "ALL") return true;
+                return resolveAssetDept(h) === returnDeptFilter;
+              });
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Return Condition</label>
-                      <select
-                        value={returnForm.condition}
-                        onChange={(e) => setReturnForm((p) => ({ ...p, condition: e.target.value }))}
-                        className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                      >
-                        <option value="Good">Good / Undamaged</option>
-                        <option value="Minor Wear">Minor Wear & Tear</option>
-                        <option value="Damaged">Damaged / Needs Servicing</option>
-                      </select>
+              return (
+                <div className="space-y-6">
+                  {assignedAssets.length > 0 ? (
+                    <form onSubmit={handleReturnAsset} className="space-y-5 max-w-2xl">
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Filter by Department
+                            </label>
+                            <select
+                              value={returnDeptFilter}
+                              onChange={(e) => {
+                                const nextDept = e.target.value;
+                                setReturnDeptFilter(nextDept);
+                                const list = nextDept === "ALL"
+                                  ? assignedAssets
+                                  : assignedAssets.filter((a) => resolveAssetDept(a) === nextDept);
+                                if (list.length > 0) {
+                                  setReturnForm((p) => ({ ...p, assetId: list[0].id }));
+                                }
+                              }}
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white font-semibold"
+                            >
+                              <option value="ALL">All Departments ({assignedAssets.length} Assigned)</option>
+                              {departmentList.map((dept) => {
+                                const cnt = assignedAssets.filter((a) => resolveAssetDept(a) === dept).length;
+                                return (
+                                  <option key={dept} value={dept}>
+                                    {dept} ({cnt} Assigned)
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                              Select Assigned Asset <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={returnForm.assetId}
+                              onChange={(e) => setReturnForm((p) => ({ ...p, assetId: e.target.value }))}
+                              required
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                            >
+                              {deptAssigned.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.assetCode || a.asset_code} — {a.brand} {a.model || ''} [{a.employee} • {resolveAssetDept(a)}]
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Return Condition</label>
+                            <select
+                              value={returnForm.condition}
+                              onChange={(e) => setReturnForm((p) => ({ ...p, condition: e.target.value }))}
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                            >
+                              <option value="Good">Good / Undamaged</option>
+                              <option value="Minor Wear">Minor Wear & Tear</option>
+                              <option value="Damaged">Damaged / Needs Servicing</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1">Return Remarks</label>
+                            <input
+                              type="text"
+                              value={returnForm.remarks}
+                              onChange={(e) => setReturnForm((p) => ({ ...p, remarks: e.target.value }))}
+                              placeholder="e.g. Exit handover / upgrade"
+                              className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => handleViewChange("all-assets")}
+                          className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                        >
+                          {submitting ? "Processing Return..." : "Confirm & Return Asset"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="py-8 text-center text-slate-400">
+                      <p>No assets are currently assigned to employees.</p>
                     </div>
+                  )}
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Return Remarks</label>
-                      <input
-                        type="text"
-                        value={returnForm.remarks}
-                        onChange={(e) => setReturnForm((p) => ({ ...p, remarks: e.target.value }))}
-                        placeholder="e.g. Exit handover / upgrade"
-                        className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
+                  {/* Department-Wise Active Assigned & Returned Details */}
+                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                      Department-Wise Held &amp; Returned Asset Details ({deptAssigned.length} Held • {deptReturned.length} Returned)
+                    </h3>
+                    <div className="overflow-x-auto rounded-2xl border border-slate-100">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
+                          <tr>
+                            <th className="py-2.5 px-3">Department</th>
+                            <th className="py-2.5 px-3">Employee</th>
+                            <th className="py-2.5 px-3">Asset</th>
+                            <th className="py-2.5 px-3">Status</th>
+                            <th className="py-2.5 px-3">Date</th>
+                            <th className="py-2.5 px-3">Condition / Remarks</th>
+                            <th className="py-2.5 px-3 text-center">Quick Select</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-slate-700">
+                          {deptAssigned.map((a) => (
+                            <tr key={`held-${a.id}`} className="hover:bg-slate-50/70 transition">
+                              <td className="py-2.5 px-3 font-semibold text-blue-700">{resolveAssetDept(a)}</td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-slate-900">{a.employee || "—"}</div>
+                                <div className="text-[10px] font-mono text-slate-400">{a.empId || ""}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold">{a.brand} {a.model || ""}</div>
+                                <div className="text-[10px] font-mono text-slate-400">{a.assetCode || a.asset_code}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  Assigned
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-slate-500">{a.assignedDate ? String(a.assignedDate).slice(0, 10) : "—"}</td>
+                              <td className="py-2.5 px-3 text-slate-600">{a.condition || "Good"}</td>
+                              <td className="py-2.5 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setReturnForm((p) => ({ ...p, assetId: a.id }))}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold cursor-pointer"
+                                >
+                                  Select to Return
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                          {deptReturned.map((h) => (
+                            <tr key={`ret-${h.id}`} className="bg-emerald-50/20 hover:bg-emerald-50/40 transition">
+                              <td className="py-2.5 px-3 font-semibold text-slate-700">{resolveAssetDept(h)}</td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-slate-900">{h.employee || h.employeeName || "—"}</div>
+                                <div className="text-[10px] font-mono text-slate-400">{h.empId || ""}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold">{h.brand || ""} {h.model || h.assetName || ""}</div>
+                                <div className="text-[10px] font-mono text-slate-400">{h.assetCode || ""}</div>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  Returned
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-slate-500">{h.returnDate ? String(h.returnDate).slice(0, 10) : "—"}</td>
+                              <td className="py-2.5 px-3 text-slate-600">{h.condition || "Good"} {h.remarks ? `• ${h.remarks}` : ""}</td>
+                              <td className="py-2.5 px-3 text-center text-[10px] text-slate-400">Completed</td>
+                            </tr>
+                          ))}
+                          {deptAssigned.length === 0 && deptReturned.length === 0 && (
+                            <tr>
+                              <td colSpan={7} className="py-6 text-center text-slate-400">
+                                No held or returned assets found for this department.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 </div>
-
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleViewChange("all-assets")}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-                  >
-                    {submitting ? "Processing Return..." : "Confirm & Return Asset"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="py-12 text-center text-slate-400">
-                <p>No assets are currently assigned to employees.</p>
-                <button
-                  onClick={() => handleViewChange("all-assets")}
-                  className="mt-3 px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  View All Assets
-                </button>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 

@@ -1,0 +1,53 @@
+
+fix this features 
+-dataase me assests me sab nhi are 
+- vs code company or department ye sab dekhna he 
+
+
+Email: admin@zenithhealthcare.com
+Password: Zenith@123
+
+
+recepnist-anaya sharma
+accountant - nikita Rajput
+
+
+Priya Nair — admin@zenithhealthcare.com (Admin • Administration • Main Headquarters)
+Isha Malviya — ishamalviya@gmail.com (Employee / CEO • Finance & Accounts)
+Yashwani kushwaha — yashwanikushwaha@gmail.com (HR / HR Manager • Finance & Accounts • Main Headquarters)
+Roshni Pal — roshnipal@gmail.com (Employee / General Staff • Finance & Accounts)
+neha rai — neharai@gmail.com (Employee / General Staff • Finance & Accounts)
+Nikita rajput — nikitarajput@gmail.com (Accountant / Chief Accountant • Main Headquarters)
+anaya sharma — anayasharma@gmail.com (Receptionist / Front Desk Executive • Main Headquarters)
+Ajay Sharma — ajaysharma@gmail.com (DepartmentHead • Finance & Accounts • Main Headquarters)
+
+
+
+
+
+#	Name	Designation	Email	Password
+1	Neha Rai (EMP-651452)	Finance Executive	neharai@gmail.com	(existing password — unchanged)
+2	Aarav Mehta (EMP-651453)	Senior Accountant	aaravmehta@gmail.com	Aarav@123
+3	Pooja Verma (EMP-651454)	Payroll Analyst	poojaverma@gmail.com	Pooja@123
+4	Karan Joshi (EMP-651455)	Accounts Associate	karanjoshi@gmail.com	Karan@123
+
+
+
+Employee	Department	Email	Password
+Riya Malhotra — Accounts Payable Executive	Finance & Accounts	riya.malhotra@zenithhealthcare.com	Riya!Fin26#Q7mL2
+Dev Shah — Taxation Analyst	Finance & Accounts	dev.shah@zenithhealthcare.com	Dev!Tax26#K4pN8
+Ananya Iyer — Finance Associate	Finance & Accounts	ananya.iyer@zenithhealthcare.com
+
+
+
+1	Ananya Iyer (EMP-651458)	Finance Analyst	ananya.iyer@zenithhealthcare.com	(existing password — unchanged)
+2	Vikram Rathore (EMP-651459)	Senior Financial Analyst	vikram.rathore@zenithhealthcare.com	Vikram@123
+3	Meera Nair (EMP-651460)	Accounts & Compliance Officer	meera.nair@zenithhealthcare.com	Meera@123
+
+
+sales department 
+
+#	Name (Employee ID)	Designation	Role / Dashboard	Email	Password
+1	Rohan Deshpande (EMP-651470)	Employee	Employee Dashboard	rohan.deshpande@zenithhealthcare.com	Rohan@123
+2	Kavita Kulkarni (EMP-651471)	Employee	Employee Dashboard	kavita.kulkarni@zenithhealthcare.com	Kavita@123
+3	Arjun Verma (EMP-651472)	Employee	Employee Dashboard	arjun.verma@zenithhealthcare.com

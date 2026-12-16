@@ -1,11 +1,38 @@
+@import url("https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap");
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --smarthr-bg: #F8F9FA;
+    --smarthr-surface: #FFFFFF;
+    --smarthr-border: #EDEDED;
+    --smarthr-border-strong: #E5E7EB;
+    --smarthr-navy: #202C4B;
+    --smarthr-dark: #111827;
+    --smarthr-accent: #F26522;
+    --smarthr-accent-hover: #E05615;
+    --smarthr-accent-soft: #FEF1EB;
+    --smarthr-text: #202C4B;
+    --smarthr-muted: #6B7280;
+    --smarthr-success: #03C95A;
+    --smarthr-success-soft: #E8FAF0;
+    --smarthr-info: #1B84FF;
+    --smarthr-info-soft: #EBF4FF;
+    --smarthr-warning: #FFC107;
+    --smarthr-warning-soft: #FFF9E9;
+    --smarthr-danger: #E70D0D;
+    --smarthr-danger-soft: #FAE7E7;
+    --smarthr-secondary: #0C4B5E;
+    --smarthr-pink: #FD3995;
+    --smarthr-purple: #AB47BC;
+  }
+
   html {
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    letter-spacing: -0.011em;
+    font-family: "Roboto", "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: -0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -14,16 +41,28 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--smarthr-bg);
+    color: var(--smarthr-text);
     font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4, h5 {
+    color: var(--smarthr-navy);
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background-color: var(--smarthr-accent);
+    color: #ffffff;
   }
 }
 
-/* Custom Sleek Enterprise Scrollbars */
+/* SmartHR Clean Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -31,31 +70,587 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d1d5db;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9ca3af;
 }
 
-/* Sidebar Gradient Icon Styles */
+/* Global Table & Card Polish */
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+table thead th {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.smarthr-card {
+  background-color: #ffffff;
+  border: 1px solid #EDEDED;
+  border-radius: 5px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.smarthr-card:hover {
+  box-shadow: 0 4px 12px rgba(17, 24, 39, 0.05);
+}
+
+/* =========================================================================
+   SmartHR Unified Theme Across All Pages (Dashboards, HR Hub, Employee, SuperAdmin)
+   ========================================================================= */
+main {
+  background-color: #F8F9FA;
+}
+
+/* SmartHR page shell */
+.smarthr-app-shell {
+  background-color: #F8F9FA;
+}
+
+.smarthr-header {
+  height: 60px !important;
+  background-color: #FFFFFF !important;
+  border-color: #EDEDED !important;
+  box-shadow: 0 1px 4px rgba(32, 44, 75, 0.04);
+}
+
+.smarthr-sidebar {
+  background-color: #FFFFFF !important;
+  border-color: #EDEDED !important;
+}
+
+.smarthr-main-content {
+  background-color: #F8F9FA;
+  padding-top: 80px !important;
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+.smarthr-page-layout {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+@media (min-width: 1024px) {
+  .smarthr-main-content {
+    padding-top: 84px !important;
+  }
+}
+
+/* SmartHR card, control and table geometry across every page */
+main div[class~="bg-white"][class*="rounded"],
+main .smarthr-card {
+  border-radius: 5px !important;
+  border-color: #EDEDED !important;
+  box-shadow: 0 1px 2px rgba(32, 44, 75, 0.03) !important;
+}
+
+main button:not([class*="rounded-full"]) {
+  border-radius: 5px !important;
+  font-weight: 500;
+}
+
+main input:not([type="checkbox"]):not([type="radio"]),
+main select,
+main textarea {
+  border-radius: 5px !important;
+}
+
+main table {
+  border: 1px solid #EDEDED;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+main table thead {
+  background-color: #F8F9FA;
+}
+
+main table thead th {
+  color: #202C4B;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid #EDEDED;
+}
+
+main table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+main table tbody tr:hover {
+  background-color: #FAFAFB;
+}
+
+main table tbody td {
+  border-color: #EDEDED;
+}
+
+main h1 {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+main .company-dark-banner h2,
+main .company-dark-card h3 {
+  color: #FFFFFF !important;
+}
+
+main .hr-dashboard-header h1 {
+  color: #FFFFFF !important;
+}
+
+main .ticket-dark-header h1 {
+  color: #FFFFFF !important;
+}
+
+main h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+main h3 {
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+main h4 {
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+main [role="dialog"],
+main [aria-modal="true"] {
+  border-radius: 5px !important;
+  border-color: #EDEDED !important;
+}
+
+main [class~="bg-gray-50"],
+main [class~="bg-slate-50"] {
+  background-color: #F8F9FA !important;
+}
+
+/* Keep text readable on solid SmartHR primary backgrounds.
+   Opacity utilities such as bg-blue-500/20 are intentionally excluded. */
+main [class~="bg-blue-500"][class*="text-blue-"],
+main [class~="bg-blue-600"][class*="text-blue-"],
+main [class~="bg-indigo-500"][class*="text-indigo-"],
+main [class~="bg-indigo-600"][class*="text-indigo-"],
+main [class~="bg-orange-500"][class*="text-orange-"],
+main [class~="bg-orange-600"][class*="text-orange-"] {
+  color: #FFFFFF !important;
+}
+
+main [class~="bg-blue-500"] [class*="text-blue-"],
+main [class~="bg-blue-600"] [class*="text-blue-"],
+main [class~="bg-indigo-500"] [class*="text-indigo-"],
+main [class~="bg-indigo-600"] [class*="text-indigo-"],
+main [class~="bg-orange-500"] [class*="text-orange-"],
+main [class~="bg-orange-600"] [class*="text-orange-"] {
+  color: #FFFFFF !important;
+}
+
+main table thead {
+  background-color: #F8F9FA;
+}
+
+main table thead th {
+  color: #202C4B;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #EDEDED;
+}
+
+main table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+main table tbody tr:hover {
+  background-color: #FAFAFB;
+}
+
+main input:not([type="checkbox"]):not([type="radio"]):focus,
+main select:focus,
+main textarea:focus {
+  border-color: #F26522 !important;
+  box-shadow: 0 0 0 3px rgba(242, 101, 34, 0.12) !important;
+  outline: none;
+}
+
+main input[type="checkbox"],
+main input[type="radio"] {
+  accent-color: #F26522;
+}
+
+/* SmartHR Card Geometry & Crisp Borders - covers every page/card variant */
+main div[class~="bg-white"][class*="rounded"] {
+  border-radius: 10px !important;
+  border-color: #EDEDED !important;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.03) !important;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+/* SmartHR Typography Colors */
+main h1, main h2, main h3, main h4,
+main .text-slate-900,
+main .text-gray-900 {
+  color: #202C4B;
+}
+
+main .text-slate-500,
+main .text-gray-500 {
+  color: #6B7280;
+}
+
+/* Exact SmartHR dashboard palette */
+main .bg-blue-500,
+main .bg-blue-600 {
+  background-color: #1B84FF !important;
+}
+
+main .hover\:bg-blue-500:hover,
+main .hover\:bg-blue-700:hover {
+  background-color: #1473E6 !important;
+}
+
+main .bg-indigo-500,
+main .bg-indigo-600 {
+  background-color: #F26522 !important;
+}
+
+main .hover\:bg-indigo-500:hover,
+main .hover\:bg-indigo-700:hover {
+  background-color: #E05615 !important;
+}
+
+main .bg-orange-500,
+main .bg-orange-600 {
+  background-color: #F26522 !important;
+}
+
+main .bg-emerald-600,
+main .bg-green-600 {
+  background-color: #03C95A !important;
+}
+
+main .bg-pink-500,
+main .bg-pink-600 {
+  background-color: #FD3995 !important;
+}
+
+main .bg-purple-600,
+main .bg-violet-600 {
+  background-color: #AB47BC !important;
+}
+
+main .bg-rose-600,
+main .bg-red-600 {
+  background-color: #E70D0D !important;
+}
+
+main .bg-teal-600,
+main .bg-cyan-600 {
+  background-color: #0C4B5E !important;
+}
+
+main .bg-slate-900,
+main .bg-gray-900 {
+  background-color: #202C4B !important;
+}
+
+main .text-blue-500,
+main .text-blue-600,
+main .text-blue-700 {
+  color: #1B84FF !important;
+}
+
+main .text-indigo-500,
+main .text-indigo-600,
+main .text-indigo-700 {
+  color: #F26522 !important;
+}
+
+main .text-emerald-600,
+main .text-emerald-700,
+main .text-green-600 {
+  color: #03C95A !important;
+}
+
+main .text-rose-600,
+main .text-rose-700,
+main .text-red-600 {
+  color: #E70D0D !important;
+}
+
+main .bg-blue-50,
+main .bg-indigo-50 {
+  background-color: #FEF1EB !important;
+}
+
+main .bg-blue-50 {
+  background-color: #EBF4FF !important;
+}
+
+main .text-orange-500,
+main .text-orange-600,
+main .text-orange-700 {
+  color: #F26522 !important;
+}
+
+main [class~="bg-[#FF783E]"] {
+  background-color: #F26522 !important;
+}
+
+main [class~="bg-[#FF783E]/10"] {
+  background-color: rgb(242 101 34 / 0.10) !important;
+}
+
+main [class~="bg-[#FF783E]/12"] {
+  background-color: rgb(242 101 34 / 0.12) !important;
+}
+
+main [class~="bg-[#FF783E]/20"] {
+  background-color: rgb(242 101 34 / 0.20) !important;
+}
+
+main [class*="text-[#FF783E]"] {
+  color: #F26522 !important;
+}
+
+main [class*="border-[#FF783E]"] {
+  border-color: #F26522 !important;
+}
+
+main [class*="text-[#2685FF]"],
+main [class*="border-[#2685FF]"] {
+  color: #1B84FF !important;
+}
+
+main [class~="bg-[#2685FF]"] {
+  background-color: #1B84FF !important;
+  color: #FFFFFF !important;
+}
+
+main [class~="bg-[#2685FF]/10"] {
+  background-color: rgb(27 132 255 / 0.10) !important;
+  color: #1B84FF !important;
+}
+
+main [class*="border-[#2685FF]"] {
+  border-color: #1B84FF !important;
+}
+
+main [class~="bg-[#00C875]"] {
+  background-color: #03C95A !important;
+}
+
+main [class~="bg-[#00C875]/10"] {
+  background-color: rgb(3 201 90 / 0.10) !important;
+}
+
+main [class~="bg-[#00C875]/15"] {
+  background-color: rgb(3 201 90 / 0.15) !important;
+}
+
+main [class*="text-[#00C875]"] {
+  color: #03C95A !important;
+}
+
+main [class*="border-[#00C875]"] {
+  border-color: #03C95A !important;
+}
+
+main [class~="bg-[#EF2525]"] {
+  background-color: #E70D0D !important;
+}
+
+main [class~="bg-[#EF2525]/10"] {
+  background-color: rgb(231 13 13 / 0.10) !important;
+}
+
+main [class*="text-[#EF2525]"] {
+  color: #E70D0D !important;
+}
+
+main [class*="border-[#EF2525]"] {
+  border-color: #E70D0D !important;
+}
+
+main [class*="text-[#A947C5]"],
+main [class*="border-[#A947C5]"] {
+  color: #AB47BC !important;
+}
+
+main [class~="bg-[#A947C5]"] {
+  background-color: #AB47BC !important;
+  color: #FFFFFF !important;
+}
+
+main [class~="bg-[#A947C5]/10"] {
+  background-color: rgb(171 71 188 / 0.10) !important;
+  color: #AB47BC !important;
+}
+
+main [class*="border-[#A947C5]"] {
+  border-color: #AB47BC !important;
+}
+
+main [class~="bg-[#F73591]"] {
+  background-color: #FD3995 !important;
+}
+
+main [class~="bg-[#F73591]/10"] {
+  background-color: rgb(253 57 149 / 0.10) !important;
+}
+
+main [class*="text-[#F73591]"] {
+  color: #FD3995 !important;
+}
+
+main [class*="border-[#F73591]"] {
+  border-color: #FD3995 !important;
+}
+
+main [class~="bg-[#0E5268]"] {
+  background-color: #0C4B5E !important;
+}
+
+main [class~="bg-[#0E5268]/10"] {
+  background-color: rgb(12 75 94 / 0.10) !important;
+}
+
+main [class*="text-[#0E5268]"] {
+  color: #0C4B5E !important;
+}
+
+main [class*="border-[#0E5268]"] {
+  border-color: #0C4B5E !important;
+}
+
+main [class~="bg-[#123B5D]"] {
+  background-color: #202C4B !important;
+}
+
+main [class*="text-[#123B5D]"] {
+  color: #202C4B !important;
+}
+
+main [class*="border-[#123B5D]"] {
+  border-color: #202C4B !important;
+}
+
+main [class*="from-[#FFF4EE]"] {
+  --tw-gradient-from: #FEF1EB !important;
+  --tw-gradient-to: rgb(254 241 235 / 0) !important;
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+
+main [class*="hover:bg-[#e5632b]"]:hover {
+  background-color: #E05615 !important;
+}
+
+main [stroke="#FF783E"],
+main [fill="#FF783E"],
+main [stroke="#2685FF"],
+main [fill="#2685FF"],
+main [stroke="#00C875"],
+main [fill="#00C875"],
+main [stroke="#A947C5"],
+main [fill="#A947C5"],
+main [stroke="#F73591"],
+main [fill="#F73591"] {
+  stroke: #F26522 !important;
+  fill: #F26522 !important;
+}
+
+main [stroke="#2685FF"],
+main [fill="#2685FF"] {
+  stroke: #1B84FF !important;
+  fill: #1B84FF !important;
+}
+
+main [stroke="#00C875"],
+main [fill="#00C875"] {
+  stroke: #03C95A !important;
+  fill: #03C95A !important;
+}
+
+main [stroke="#A947C5"],
+main [fill="#A947C5"] {
+  stroke: #AB47BC !important;
+  fill: #AB47BC !important;
+}
+
+main [stroke="#F73591"],
+main [fill="#F73591"] {
+  stroke: #FD3995 !important;
+  fill: #FD3995 !important;
+}
+
+main [stop-color="#FF783E"],
+main [stop-color="#2685FF"],
+main [stop-color="#00C875"],
+main [stop-color="#A947C5"] {
+  stop-color: #F26522 !important;
+}
+
+main [stop-color="#2685FF"] {
+  stop-color: #1B84FF !important;
+}
+
+main [stop-color="#00C875"] {
+  stop-color: #03C95A !important;
+}
+
+main [stop-color="#A947C5"] {
+  stop-color: #AB47BC !important;
+}
+
+main .border-blue-100,
+main .border-blue-200 {
+  border-color: #D6E9FF !important;
+}
+
+main .border-indigo-100,
+main .border-indigo-200 {
+  border-color: #FAD9C8 !important;
+}
+
+main .border-slate-200,
+main .border-slate-100,
+main .border-gray-200 {
+  border-color: #EDEDED !important;
+}
+
+/* SmartHR Sidebar Neutral & Active Icon Colors */
 .sidebar-icon-inactive {
-  stroke: url(#inactive-icon-grad) !important;
+  stroke: #6B7280 !important;
 }
 .sidebar-icon-inactive circle,
 .sidebar-icon-inactive [fill="currentColor"] {
-  fill: url(#inactive-icon-grad) !important;
-  stroke: url(#inactive-icon-grad) !important;
+  fill: #6B7280 !important;
+  stroke: #6B7280 !important;
 }
 
 .sidebar-icon-active {
-  stroke: url(#active-icon-grad) !important;
+  stroke: #F26522 !important;
 }
 .sidebar-icon-active circle,
 .sidebar-icon-active [fill="currentColor"] {
-  fill: url(#active-icon-grad) !important;
-  stroke: url(#active-icon-grad) !important;
+  fill: #F26522 !important;
+  stroke: #F26522 !important;
 }
 
 @keyframes laserScan {
@@ -91,11 +686,11 @@
 }
 
 /* =========================================================================
-   Universal Fix for Chrome/Edge Autofill White/Light-Blue Background
+   Universal Fix for Chrome/Edge Autofill White/Light-Blue Background (Login Page)
    ========================================================================= */
 input:-webkit-autofill,
 input:-webkit-autofill:hover, 
-input:-webkit-autofill:focus,
+input:-webkit-autofill:focus, 
 input:-webkit-autofill:active,
 input:-internal-autofill-selected,
 input:-internal-autofill-previewed {
@@ -119,3 +714,155 @@ input:autofill:focus {
   caret-color: #ffffff !important;
   transition: background-color 9999999s ease-in-out 0s, color 9999999s ease-in-out 0s !important;
 }
+
+/* SmartHR KPI card system */
+.smarthr-kpi-card {
+  background: #FFFFFF !important;
+  border: 1px solid #EDEDED !important;
+  border-radius: 5px !important;
+  box-shadow: 0 1px 2px rgba(32, 44, 75, 0.03) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.smarthr-kpi-card:hover {
+  border-color: #FAD9C8 !important;
+  box-shadow: 0 6px 16px rgba(32, 44, 75, 0.08) !important;
+  transform: translateY(-1px);
+}
+
+.smarthr-kpi-icon {
+  border-radius: 5px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.smarthr-kpi-icon-blue {
+  background: #EBF4FF !important;
+  color: #1B84FF !important;
+}
+
+.smarthr-kpi-icon-orange {
+  background: #FEF1EB !important;
+  color: #F26522 !important;
+}
+
+.smarthr-kpi-icon-green {
+  background: #E8FAF0 !important;
+  color: #03C95A !important;
+}
+
+.smarthr-kpi-icon-purple {
+  background: #F7EEF9 !important;
+  color: #AB47BC !important;
+}
+
+.smarthr-kpi-icon-warning {
+  background: #FFF9E9 !important;
+  color: #FFC107 !important;
+}
+
+.smarthr-kpi-icon-danger {
+  background: #FAE7E7 !important;
+  color: #E70D0D !important;
+}
+
+/* =========================================================================
+   Universal SmartHR UI — applies to every dashboard and page inside MainLayout
+   ========================================================================= */
+main > div {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+main,
+main > div,
+main > div > div {
+  overflow-x: visible;
+}
+
+/* Normalize every card-like surface, including legacy rounded-2xl/3xl cards. */
+main [class*="bg-white"][class*="border"][class*="rounded"]:not([class*="rounded-full"]) {
+  border-radius: 5px !important;
+  border-color: #EDEDED !important;
+  box-shadow: 0 1px 2px rgba(32, 44, 75, 0.03) !important;
+}
+
+/* Normalize legacy card and control radii while keeping circular avatars/badges. */
+main [class*="rounded-"][class*="border"]:not([class*="rounded-full"]) {
+  border-radius: 5px !important;
+}
+
+/* Keep all page surfaces on the same light workspace palette. */
+main [class~="bg-slate-50"],
+main [class~="bg-gray-50"] {
+  background-color: #F8F9FA !important;
+}
+
+/* Standardize page headers and section headings across dashboards/modules. */
+main h1 {
+  font-size: 24px !important;
+  line-height: 1.25 !important;
+  font-weight: 700 !important;
+  color: #202C4B !important;
+}
+
+main h2 {
+  font-size: 20px !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+  color: #202C4B !important;
+}
+
+main h3 {
+  font-size: 18px !important;
+  line-height: 1.4 !important;
+  font-weight: 700 !important;
+  color: #202C4B !important;
+}
+
+/* Consistent compact SmartHR controls on every page. */
+main button:not([class*="rounded-full"]),
+main input:not([type="checkbox"]):not([type="radio"]),
+main select,
+main textarea {
+  border-radius: 5px !important;
+}
+
+main button:not([class*="rounded-full"]) {
+  font-weight: 500;
+}
+
+/* Compact, consistent table/list surfaces in HR, finance, attendance and reports. */
+main table {
+  width: 100%;
+  border: 1px solid #EDEDED;
+  border-radius: 5px;
+  overflow: hidden;
+  background-color: #FFFFFF;
+}
+
+main table thead {
+  background-color: #F8F9FA;
+}
+
+main table thead th {
+  color: #202C4B;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #EDEDED;
+}
+
+main table tbody td {
+  border-color: #EDEDED;
+}
+
+/* Employee dashboard SmartHR visual consistency */
+.employee-dashboard-theme { font-family: Roboto, Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; color: #202C4B; }
+.employee-dashboard-theme h1, .employee-dashboard-theme h2, .employee-dashboard-theme h3, .employee-dashboard-theme h4, .employee-dashboard-theme h5 { color: #202C4B; }
+.employee-dashboard-theme .smarthr-card { border-radius: 5px; border-color: #EDEDED; box-shadow: 0 1px 2px rgba(32, 44, 75, 0.04); }
+.employee-dashboard-theme .smarthr-card:hover { box-shadow: 0 4px 12px rgba(32, 44, 75, 0.07); }
+.employee-dashboard-theme table thead { background: #F8F9FA; }
+.employee-dashboard-theme table thead th { color: #202C4B; font-weight: 600; }

@@ -9,7 +9,7 @@ const router = express.Router();
 
 router.use(verifyJWT);
 
-const allowedRoles = ['DepartmentHead', 'Manager', 'Admin', 'SuperAdmin'];
+const allowedRoles = ['DepartmentHead', 'Manager', 'DepartmentHR', 'Admin', 'SuperAdmin'];
 
 // 1. Dashboard & Overview
 router.get('/overview', authorizeRole(allowedRoles), deptCtrl.getOverview);

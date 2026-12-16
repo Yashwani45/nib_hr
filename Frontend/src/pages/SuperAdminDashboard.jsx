@@ -45,7 +45,12 @@ import {
   UserGroupIcon,
   QuestionMarkCircleIcon,
   UserPlusIcon,
-  ChartBarIcon
+  ChartBarIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  QrCodeIcon,
+  FingerPrintIcon,
+  FaceSmileIcon
 } from "@heroicons/react/24/outline";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:5000";
@@ -113,11 +118,23 @@ const SuperAdminDashboard = () => {
   const [addCompanyChoice, setAddCompanyChoice] = useState("YES");
   const [multiCompanyChoice, setMultiCompanyChoice] = useState("NO");
   const [selectedAdditionalCompanies, setSelectedAdditionalCompanies] = useState([]);
-  const [addBranchesChoice, setAddBranchesChoice] = useState("NO");
+  const [addBranchesChoice, setAddBranchesChoice] = useState("YES");
   const [targetCompanyId, setTargetCompanyId] = useState("");
   const [totalCompanies, setTotalCompanies] = useState(1);
-  const [branchesPerCompany, setBranchesPerCompany] = useState(0);
+  const [branchesPerCompany, setBranchesPerCompany] = useState(2);
   const [initialBranchesList, setInitialBranchesList] = useState([]);
+  const [attendanceMethods, setAttendanceMethods] = useState(["QR"]);
+
+  const toggleAttendanceMethod = (methodKey) => {
+    setAttendanceMethods(prev => {
+      if (prev.includes(methodKey)) {
+        // Keep at least one attendance method selected
+        if (prev.length === 1) return prev;
+        return prev.filter(m => m !== methodKey);
+      }
+      return [...prev, methodKey];
+    });
+  };
 
   const toggleAdditionalCompany = (compCode) => {
     setSelectedAdditionalCompanies(prev =>
@@ -157,6 +174,7 @@ const SuperAdminDashboard = () => {
   const handleOpenRegisterModal = () => {
     if (tenants.length >= MAX_COMPANIES) return;
 
+    setCustomCompanyType("");
     setFormData({
       companyName: "",
       companyCode: "",
@@ -188,11 +206,12 @@ const SuperAdminDashboard = () => {
     setAddCompanyChoice("YES");
     setMultiCompanyChoice("NO");
     setSelectedAdditionalCompanies([]);
-    setAddBranchesChoice("NO");
+    setAddBranchesChoice("YES");
     setTargetCompanyId(tenants[0]?.id || tenants[0]?.db || "");
     setTotalCompanies(1);
-    setBranchesPerCompany(0);
     setInitialBranchesList([]);
+    handleBranchesCountChange(2);
+    setAttendanceMethods(["QR"]);
     setShowPassword(false);
     setShowConfirmPassword(false);
     setFormError("");
@@ -222,10 +241,73 @@ const SuperAdminDashboard = () => {
 
   // Branch Management States for SuperAdmin
   const [isAddBranchModalOpen, setIsAddBranchModalOpen] = useState(false);
+  const [selectedBranchForDetails, setSelectedBranchForDetails] = useState(null);
+  const [isBranchDetailsModalOpen, setIsBranchDetailsModalOpen] = useState(false);
+  const [expandedBranchId, setExpandedBranchId] = useState(null);
   const [branchSubmitting, setBranchSubmitting] = useState(false);
   const [branchError, setBranchError] = useState("");
   const [branchSuccess, setBranchSuccess] = useState("");
   const [togglingBranchId, setTogglingBranchId] = useState(null);
+  const [copiedBranchUuid, setCopiedBranchUuid] = useState(false);
+
+  // Modal for Viewing Company's Branches from Registered Companies Table
+  const [isCompanyBranchesModalOpen, setIsCompanyBranchesModalOpen] = useState(false);
+  const [selectedCompanyForBranches, setSelectedCompanyForBranches] = useState(null);
+  const [companyBranchesList, setCompanyBranchesList] = useState([]);
+  const [loadingCompanyBranches, setLoadingCompanyBranches] = useState(false);
+
+  const toggleExpandBranch = (branchId) => {
+    setExpandedBranchId(prev => prev === branchId ? null : branchId);
+  };
+
+  const handleOpenBranchDetails = (branch) => {
+    setSelectedBranchForDetails(branch);
+    setIsBranchDetailsModalOpen(true);
+  };
+
+  const handleOpenCompanyBranchesModal = async (tenant) => {
+    if (!tenant) return;
+    setSelectedCompanyForBranches(tenant);
+    setIsCompanyBranchesModalOpen(true);
+    setLoadingCompanyBranches(true);
+    const targetCode = tenant.code || tenant.id || tenant.db;
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants/${targetCode}/live-data`, {
+        headers: {
+          "X-Company-Code": targetCode,
+          "X-Tenant-Id": targetCode
+        }
+      });
+      const text = await response.text();
+      const result = text ? JSON.parse(text) : {};
+      if (response.ok && result.success && result.data) {
+        setCompanyBranchesList(result.data.branches || []);
+        if (selectedCompanyForData?.id === tenant.id) {
+          setCompanyLiveData(result.data);
+        }
+      } else {
+        const brRes = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants/${targetCode}/branches`, {
+          headers: {
+            "X-Company-Code": targetCode,
+            "X-Tenant-Id": targetCode
+          }
+        });
+        const brText = await brRes.text();
+        const brResult = brText ? JSON.parse(brText) : {};
+        if (brRes.ok && brResult.success) {
+          setCompanyBranchesList(brResult.data?.branches || brResult.data || []);
+        } else {
+          setCompanyBranchesList([]);
+        }
+      }
+    } catch (err) {
+      console.error("Error fetching branches for company:", err);
+      setCompanyBranchesList([]);
+    } finally {
+      setLoadingCompanyBranches(false);
+    }
+  };
+
   const [newBranchData, setNewBranchData] = useState({
     branchName: "",
     branchCode: "",
@@ -241,8 +323,9 @@ const SuperAdminDashboard = () => {
   });
 
   const handleToggleTenantBranchStatus = async (branch) => {
-    if (!selectedCompanyForData || !branch) return;
-    const companyCode = selectedCompanyForData.code || selectedCompanyForData.id || selectedCompanyForData.db;
+    const activeTarget = selectedCompanyForData || selectedCompanyForBranches;
+    if (!activeTarget || !branch) return;
+    const companyCode = activeTarget.code || activeTarget.id || activeTarget.db;
     const newStatus = branch.status === "Active" ? "Inactive" : "Active";
     setTogglingBranchId(branch.id);
 
@@ -261,6 +344,11 @@ const SuperAdminDashboard = () => {
             ...prev,
             branches: (prev.branches || []).map(b => b.id === branch.id ? { ...b, status: newStatus } : b)
           };
+        });
+        setCompanyBranchesList(prev => (prev || []).map(b => b.id === branch.id ? { ...b, status: newStatus } : b));
+        setSelectedBranchForDetails(prev => {
+          if (!prev || prev.id !== branch.id) return prev;
+          return { ...prev, status: newStatus };
         });
       } else {
         throw new Error(result.message || "Failed to toggle branch status.");
@@ -340,12 +428,18 @@ const SuperAdminDashboard = () => {
 
   const loadCompanyLiveData = async (tenant, switchTab = false) => {
     if (!tenant) return;
+    const targetCode = tenant.code || tenant.id || tenant.db;
     setSelectedCompanyForData(tenant);
     if (switchTab) setActiveTab("company_data");
     setLoadingLiveData(true);
     setLiveDataError("");
     try {
-      const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants/${tenant.code || tenant.id}/live-data`);
+      const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants/${targetCode}/live-data`, {
+        headers: {
+          "X-Company-Code": targetCode,
+          "X-Tenant-Id": targetCode
+        }
+      });
       const text = await response.text();
       const result = text ? JSON.parse(text) : {};
       if (response.ok && result.success) {
@@ -389,6 +483,7 @@ const SuperAdminDashboard = () => {
     password: "",
     confirmPassword: ""
   });
+  const [customCompanyType, setCustomCompanyType] = useState("");
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -588,16 +683,26 @@ const SuperAdminDashboard = () => {
       return;
     }
 
+    const companyType = formData.companyType === "Other"
+      ? customCompanyType.trim()
+      : formData.companyType;
+    if (!companyType) {
+      setFormError("Please enter a custom company type.");
+      return;
+    }
+
     setFormLoading(true);
     try {
       const payload = {
         ...formData,
+        companyType,
         createNewCompany: true,
         setupMode: "FULL_COMPANY_BRANCH",
         totalCompanies: multiCompanyChoice === "YES" ? numCompanies : 1,
         additionalCompanyIds: multiCompanyChoice === "YES" ? selectedAdditionalCompanies : [],
         branchesPerCompany: numBranches,
-        branchesList: addBranchesChoice === "YES" ? initialBranchesList : []
+        branchesList: addBranchesChoice === "YES" ? initialBranchesList : [],
+        attendanceMethods: attendanceMethods.length > 0 ? attendanceMethods : ["QR"]
       };
 
       const response = await fetchWithAuth(`${API_BASE}/api/super-admin/tenants`, {
@@ -627,6 +732,7 @@ const SuperAdminDashboard = () => {
           pincode: "",
           gst: ""
         });
+        setCustomCompanyType("");
         setTotalCompanies(1);
         setBranchesPerCompany(0);
         await loadTenants();
@@ -725,22 +831,20 @@ const SuperAdminDashboard = () => {
   }, [tenants, searchQuery, filterStatus, filterPlan]);
 
   return (
-    <div className="min-h-screen bg-[#f4f7fc] text-slate-800 font-sans antialiased selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-[#F8F9FA] text-[#202C4B] font-sans antialiased selection:bg-[#F26522] selection:text-white">
       
-      {/* 1. Sleek Glassmorphism Header Navbar */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
+      {/* 1. SmartHR Clean White Header Navbar */}
+      <header className="bg-white border-b border-[#EDEDED] sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
           
-          {/* Brand Logo & SuperAdmin Title (Matching Admin Dashboard & 1st line only) */}
-          <div className="flex items-center gap-3.5">
-            <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-indigo-800 p-1 shadow-lg shadow-blue-500/20 flex items-center justify-center shrink-0">
-              <img src={technoLogo} alt="TechnoVani" className="h-7 w-auto object-contain brightness-0 invert" />
-            </div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                Multi-Tenant Platform
+          {/* Brand Logo & SuperAdmin Title */}
+          <div className="flex items-center gap-3">
+            <img src={technoLogo} alt="TechnoHR" className="h-8 w-8 object-contain shrink-0" />
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-[#202C4B] tracking-tight">
+                Techno<span className="text-[#F26522]">HR</span> Platform
               </h1>
-              <span className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-xs">
+              <span className="bg-[#FEF1EB] text-[#F26522] border border-[#FAD9C8] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
                 SUPERADMIN
               </span>
             </div>
@@ -750,20 +854,20 @@ const SuperAdminDashboard = () => {
           <div className="flex items-center gap-3">
 
             {/* SuperAdmin User Chip */}
-            <div className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/80 px-3 py-1.5 rounded-xl">
-              <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center font-black text-[10px] shadow-xs">
+            <div className="flex items-center gap-2.5 bg-[#F8F9FA] border border-[#EDEDED] px-3 py-1 rounded-md">
+              <div className="w-6 h-6 rounded-full bg-[#F26522] text-white flex items-center justify-center font-bold text-[10px]">
                 SA
               </div>
               <div className="hidden lg:block text-left leading-tight">
-                <p className="text-[11px] font-bold text-slate-800 truncate max-w-[140px]">{user?.email || "superadmin@nib.com"}</p>
-                <p className="text-[9px] font-extrabold text-blue-600 uppercase tracking-wider">Root Access</p>
+                <p className="text-[11px] font-semibold text-[#202C4B] truncate max-w-[140px]">{user?.email || "superadmin@nib.com"}</p>
+                <p className="text-[9px] font-bold text-[#F26522] uppercase tracking-wider">Root Access</p>
               </div>
             </div>
 
             {/* Logout button */}
             <button
               onClick={logout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 active:bg-rose-100 rounded-xl transition border border-rose-200/70 shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#E70D0D] hover:bg-[#FAE7E7] rounded-md transition border border-[#F5C2C2] cursor-pointer"
               title="Sign out of SuperAdmin Console"
             >
               <ArrowRightOnRectangleIcon className="h-4 w-4" />
@@ -774,42 +878,44 @@ const SuperAdminDashboard = () => {
       </header>
 
       {/* 2. Main Body Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
         
         {/* =========================================================================
-            EXECUTIVE HERO HEADER & DATE PILL (Matches Mockup)
+            SMARTHR PAGE HEADER & BREADCRUMB
             ========================================================================= */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              {greeting}, {user?.firstName || user?.name?.split(" ")[0] || "SuperAdmin"} 👋
+            <h1 className="text-xl sm:text-2xl font-bold text-[#202C4B] tracking-tight">
+              SuperAdmin Dashboard
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-              Master multi-tenant platform command center & tenant registries.
+            <p className="text-xs text-[#6B7280] font-medium mt-0.5 flex items-center gap-1.5">
+              <span>Dashboard</span>
+              <span>›</span>
+              <span className="text-[#202C4B] font-semibold">Multi-Tenant Registry</span>
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Date pill matching [📅 Tue, 10 Nov 2026 ▾] */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition cursor-default">
-              <CalendarDaysIcon className="w-4 h-4 text-slate-500" />
+            {/* Date pill */}
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white hover:bg-[#F8F9FA] border border-[#EDEDED] text-[#202C4B] text-xs font-medium rounded-md transition cursor-default">
+              <CalendarDaysIcon className="w-4 h-4 text-[#6B7280]" />
               <span>{formattedCurrentDate}</span>
-              <span className="text-slate-400 text-[10px]">▾</span>
+              <span className="text-[#9CA3AF] text-[10px]">▾</span>
             </div>
 
             <button
               onClick={() => loadTenants(true)}
               disabled={loading || isRefreshing}
-              className="p-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl transition shadow-xs cursor-pointer"
+              className="p-1.5 bg-white hover:bg-[#F8F9FA] border border-[#EDEDED] text-[#202C4B] rounded-md transition cursor-pointer"
               title="Reload master tenant registry"
             >
-              <ArrowPathIcon className={`w-4 h-4 ${isRefreshing ? "animate-spin text-blue-600" : ""}`} />
+              <ArrowPathIcon className={`w-4 h-4 ${isRefreshing ? "animate-spin text-[#F26522]" : ""}`} />
             </button>
 
             <button
               onClick={handleOpenRegisterModal}
               disabled={isCompanyLimitReached}
-              className={`inline-flex items-center justify-center gap-2 font-black text-xs px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-xs transition cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 font-semibold text-xs px-3.5 py-2 bg-[#F26522] hover:bg-[#E05615] text-white rounded-md shadow-xs transition cursor-pointer ${
                 isCompanyLimitReached ? "opacity-50 cursor-not-allowed" : ""
               }`}
               title={isCompanyLimitReached ? `Maximum of ${MAX_COMPANIES} companies reached` : "Register a new company"}
@@ -837,16 +943,16 @@ const SuperAdminDashboard = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           
           {/* Card 1: Total Companies */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+          <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-5 shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#2685FF]/40 transition flex items-center justify-between overflow-hidden relative">
             <div className="flex items-center gap-3.5 z-10">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100/80">
-                <BuildingOffice2Icon className="w-6 h-6 stroke-[2]" />
+              <div className="w-11 h-11 rounded-full bg-[#2685FF] text-white flex items-center justify-center shrink-0">
+                <BuildingOffice2Icon className="w-5 h-5 stroke-[2]" />
               </div>
               <div>
-                <span className="text-xs font-semibold text-slate-500 block">Total Companies</span>
+                <span className="text-xs font-medium text-[#718096] block">Total Companies</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{totalTenants}</span>
-                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 12%</span>
+                  <span className="text-2xl sm:text-3xl font-bold text-[#172B4D] tracking-tight">{totalTenants}</span>
+                  <span className="text-xs font-bold text-[#00C875] inline-flex items-center">↑ 12%</span>
                 </div>
               </div>
             </div>
@@ -855,27 +961,27 @@ const SuperAdminDashboard = () => {
               <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
                 <defs>
                   <linearGradient id="sa-spark-blue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#2685FF" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#2685FF" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 <path d="M0,32 Q25,28 45,34 T75,18 T100,8 L100,40 L0,40 Z" fill="url(#sa-spark-blue)" />
-                <path d="M0,32 Q25,28 45,34 T75,18 T100,8" fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M0,32 Q25,28 45,34 T75,18 T100,8" fill="none" stroke="#2685FF" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
             </div>
           </div>
 
           {/* Card 2: Active Databases */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+          <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-5 shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#A947C5]/40 transition flex items-center justify-between overflow-hidden relative">
             <div className="flex items-center gap-3.5 z-10">
-              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-100/80">
-                <ServerStackIcon className="w-6 h-6 stroke-[2]" />
+              <div className="w-11 h-11 rounded-full bg-[#A947C5] text-white flex items-center justify-center shrink-0">
+                <ServerStackIcon className="w-5 h-5 stroke-[2]" />
               </div>
               <div>
-                <span className="text-xs font-semibold text-slate-500 block">Active Databases</span>
+                <span className="text-xs font-medium text-[#718096] block">Active Databases</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{activeTenants}</span>
-                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 8%</span>
+                  <span className="text-2xl sm:text-3xl font-bold text-[#172B4D] tracking-tight">{activeTenants}</span>
+                  <span className="text-xs font-bold text-[#00C875] inline-flex items-center">↑ 8%</span>
                 </div>
               </div>
             </div>
@@ -884,27 +990,27 @@ const SuperAdminDashboard = () => {
               <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
                 <defs>
                   <linearGradient id="sa-spark-purple" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#a855f7" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#A947C5" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#A947C5" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 <path d="M0,30 Q25,35 48,22 T78,25 T100,10 L100,40 L0,40 Z" fill="url(#sa-spark-purple)" />
-                <path d="M0,30 Q25,35 48,22 T78,25 T100,10" fill="none" stroke="#a855f7" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M0,30 Q25,35 48,22 T78,25 T100,10" fill="none" stroke="#A947C5" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
             </div>
           </div>
 
           {/* Card 3: Platform Users */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+          <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-5 shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#00C875]/40 transition flex items-center justify-between overflow-hidden relative">
             <div className="flex items-center gap-3.5 z-10">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100/80">
-                <UsersIcon className="w-6 h-6 stroke-[2]" />
+              <div className="w-11 h-11 rounded-full bg-[#00C875] text-white flex items-center justify-center shrink-0">
+                <UsersIcon className="w-5 h-5 stroke-[2]" />
               </div>
               <div>
-                <span className="text-xs font-semibold text-slate-500 block">Platform Users</span>
+                <span className="text-xs font-medium text-[#718096] block">Platform Users</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">{platformUsersCount}</span>
-                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 15%</span>
+                  <span className="text-2xl sm:text-3xl font-bold text-[#172B4D] tracking-tight">{platformUsersCount}</span>
+                  <span className="text-xs font-bold text-[#00C875] inline-flex items-center">↑ 15%</span>
                 </div>
               </div>
             </div>
@@ -913,27 +1019,27 @@ const SuperAdminDashboard = () => {
               <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
                 <defs>
                   <linearGradient id="sa-spark-emerald" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#00C875" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#00C875" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 <path d="M0,35 Q20,32 45,28 T72,15 T100,6 L100,40 L0,40 Z" fill="url(#sa-spark-emerald)" />
-                <path d="M0,35 Q20,32 45,28 T72,15 T100,6" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M0,35 Q20,32 45,28 T72,15 T100,6" fill="none" stroke="#00C875" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
             </div>
           </div>
 
           {/* Card 4: Monthly SaaS Income */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-sm transition flex items-center justify-between overflow-hidden relative">
+          <div className="bg-white rounded-[10px] border border-[#E5E7EB] p-5 shadow-[0_2px_6px_rgba(23,43,77,0.04)] hover:shadow-[0_6px_16px_rgba(23,43,77,0.08)] hover:border-[#FF783E]/40 transition flex items-center justify-between overflow-hidden relative">
             <div className="flex items-center gap-3.5 z-10">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100/80">
-                <CreditCardIcon className="w-6 h-6 stroke-[2]" />
+              <div className="w-11 h-11 rounded-full bg-[#FF783E] text-white flex items-center justify-center shrink-0">
+                <CreditCardIcon className="w-5 h-5 stroke-[2]" />
               </div>
               <div>
-                <span className="text-xs font-semibold text-slate-500 block">Monthly SaaS ARR</span>
+                <span className="text-xs font-medium text-[#718096] block">Monthly SaaS ARR</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
-                  <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">₹{monthlySaasIncome.toLocaleString("en-IN")}</span>
-                  <span className="text-xs font-bold text-emerald-500 inline-flex items-center">↑ 20%</span>
+                  <span className="text-2xl sm:text-3xl font-bold text-[#172B4D] tracking-tight">₹{monthlySaasIncome.toLocaleString("en-IN")}</span>
+                  <span className="text-xs font-bold text-[#00C875] inline-flex items-center">↑ 20%</span>
                 </div>
               </div>
             </div>
@@ -942,358 +1048,13 @@ const SuperAdminDashboard = () => {
               <svg className="w-full h-full overflow-visible" viewBox="0 0 100 40">
                 <defs>
                   <linearGradient id="sa-spark-amber" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.35" />
-                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="#FF783E" stopOpacity="0.35" />
+                    <stop offset="100%" stopColor="#FF783E" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
                 <path d="M0,32 Q25,36 50,25 T80,18 T100,8 L100,40 L0,40 Z" fill="url(#sa-spark-amber)" />
-                <path d="M0,32 Q25,36 50,25 T80,18 T100,8" fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M0,32 Q25,36 50,25 T80,18 T100,8" fill="none" stroke="#FF783E" strokeWidth="2.5" strokeLinecap="round" />
               </svg>
-            </div>
-          </div>
-
-        </div>
-
-        {/* =========================================================================
-            MIDDLE ROW: PLATFORM HEALTH & RECENT ACTIVITIES (Matches Mockup)
-            ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          
-          {/* Platform Health & Tenant Isolation (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl overflow-hidden shadow-xs border border-slate-200/80 bg-white flex flex-col justify-between">
-            <div className="bg-[#071330] text-white px-5 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <ServerStackIcon className="w-5 h-5 text-blue-400" />
-                <h3 className="font-bold text-sm tracking-wide text-white">Platform Health & Tenant Isolation</h3>
-              </div>
-              <button
-                onClick={() => setActiveTab("registers")}
-                className="text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
-              >
-                <span>View Details</span>
-                <span>&rarr;</span>
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center flex-1">
-              {/* Donut Gauge 98% Health */}
-              <div className="sm:col-span-4 flex flex-col items-center justify-center">
-                <div className="relative w-32 h-32 flex items-center justify-center">
-                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="38" stroke="#f1f5f9" strokeWidth="10" fill="none" />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r="38"
-                      stroke="#10b981"
-                      strokeWidth="10"
-                      fill="none"
-                      strokeDasharray="233.9 238.7"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  <div className="absolute text-center leading-tight">
-                    <span className="text-2xl font-black text-slate-900 tracking-tight">98%</span>
-                  </div>
-                </div>
-                <span className="text-xs font-bold text-slate-700 mt-2 block text-center">Platform Health</span>
-              </div>
-
-              {/* Checklist */}
-              <div className="sm:col-span-4 space-y-2.5 text-xs font-semibold text-slate-700">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
-                  <span>Master Database</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
-                  <span>Schema Isolation</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
-                  <span>Dynamic Route Scoping</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
-                  <span>JWT Multi-Tenant Auth</span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>
-                  <span>Automated DB Backups</span>
-                </div>
-              </div>
-
-              {/* Compliance Badge Card */}
-              <div className="sm:col-span-4 h-full flex flex-col items-center justify-center text-center p-5 rounded-2xl bg-gradient-to-br from-blue-50/90 via-sky-50/50 to-indigo-50/80 border border-blue-100">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-2.5 border border-emerald-500/20">
-                  <ShieldCheckIcon className="w-7 h-7" />
-                </div>
-                <h4 className="font-extrabold text-xs text-slate-800 leading-snug">
-                  Tenant Ecosystem is<br />
-                  <span className="text-emerald-700 font-extrabold">fully operational & secure!</span>
-                </h4>
-              </div>
-            </div>
-          </div>
-
-          {/* Recent Activities (5 cols) */}
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden shadow-xs border border-slate-200/80 bg-white flex flex-col justify-between">
-            <div className="bg-[#071330] text-white px-5 py-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <ClockIcon className="w-5 h-5 text-indigo-400" />
-                <h3 className="font-bold text-sm tracking-wide text-white">Recent Activities</h3>
-              </div>
-              <button
-                onClick={() => setActiveTab("registers")}
-                className="text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition cursor-pointer"
-              >
-                <span>View All</span>
-                <span>&rarr;</span>
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 flex-1 relative">
-              {/* Vertical connector line */}
-              <div className="absolute left-8 top-7 bottom-7 w-0.5 bg-slate-100"></div>
-
-              <div className="space-y-4 relative">
-                {/* Node 1 */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
-                    <BuildingOffice2Icon className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1 flex items-baseline justify-between gap-2">
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-900 leading-tight">New company provisioned</h5>
-                      <p className="text-[11px] text-slate-500">{tenants[0]?.name || "NIB Insurance"} • DB: {tenants[0]?.db || "nib_insurance"}</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">2h ago</span>
-                  </div>
-                </div>
-
-                {/* Node 2 */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
-                    <SparklesIcon className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1 flex items-baseline justify-between gap-2">
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Subscription renewed</h5>
-                      <p className="text-[11px] text-slate-500">Enterprise Multi-Branch License</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">3h ago</span>
-                  </div>
-                </div>
-
-                {/* Node 3 */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
-                    <CheckCircleIcon className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1 flex items-baseline justify-between gap-2">
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Security audit passed</h5>
-                      <p className="text-[11px] text-slate-500 font-mono">Isolated Multi-Tenant DB</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">4h ago</span>
-                  </div>
-                </div>
-
-                {/* Node 4 */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center z-10 shrink-0 mt-0.5 border-2 border-white shadow-xs">
-                    <CircleStackIcon className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1 flex items-baseline justify-between gap-2">
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-900 leading-tight">Automated DB backup</h5>
-                      <p className="text-[11px] text-slate-500">Master snapshot stored securely</p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">5h ago</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        {/* =========================================================================
-            BOTTOM ROW: SUBSCRIPTION DISTRIBUTION, INFLOW, LICENSE DETAILS (Matches Mockup)
-            ========================================================================= */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          
-          {/* Card 1: Tenant Subscription Distribution */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <BuildingOfficeIcon className="w-4 h-4 text-blue-600" />
-                  <h4 className="font-extrabold text-sm text-slate-900">Subscription Distribution</h4>
-                </div>
-                <button
-                  onClick={() => setActiveTab("registers")}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer flex items-center gap-0.5"
-                >
-                  <span>View Report</span>
-                  <span>&rarr;</span>
-                </button>
-              </div>
-
-              <div className="pt-4 flex items-center justify-between gap-3">
-                {/* Donut Chart */}
-                <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="36" stroke="#f1f5f9" strokeWidth="12" fill="none" />
-                    {/* Enterprise 50% */}
-                    <circle cx="50" cy="50" r="36" stroke="#3b82f6" strokeWidth="12" fill="none" strokeDasharray="113.1 226.2" strokeDashoffset="0" />
-                    {/* Pro 30% */}
-                    <circle cx="50" cy="50" r="36" stroke="#a855f7" strokeWidth="12" fill="none" strokeDasharray="67.9 226.2" strokeDashoffset="-113.1" />
-                    {/* Standard 15% */}
-                    <circle cx="50" cy="50" r="36" stroke="#10b981" strokeWidth="12" fill="none" strokeDasharray="33.9 226.2" strokeDashoffset="-181.0" />
-                    {/* Starter 5% */}
-                    <circle cx="50" cy="50" r="36" stroke="#f59e0b" strokeWidth="12" fill="none" strokeDasharray="11.3 226.2" strokeDashoffset="-214.9" />
-                  </svg>
-                  <div className="absolute text-center leading-tight">
-                    <span className="text-xs font-black text-slate-900 block tracking-tight">{totalTenants}</span>
-                    <span className="text-[8px] font-bold text-slate-400 uppercase block">Total Tenants</span>
-                  </div>
-                </div>
-
-                {/* Legend */}
-                <div className="flex-1 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                      <span className="font-semibold text-slate-600 text-[11px]">Enterprise Plan</span>
-                    </div>
-                    <span className="font-bold text-slate-900 font-mono text-[11px]">50%</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                      <span className="font-semibold text-slate-600 text-[11px]">Pro Multi-Branch</span>
-                    </div>
-                    <span className="font-bold text-slate-900 font-mono text-[11px]">30%</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                      <span className="font-semibold text-slate-600 text-[11px]">Standard Plan</span>
-                    </div>
-                    <span className="font-bold text-slate-900 font-mono text-[11px]">15%</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                      <span className="font-semibold text-slate-600 text-[11px]">Starter Plan</span>
-                    </div>
-                    <span className="font-bold text-slate-900 font-mono text-[11px]">5%</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Tenant Inflow & Growth */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <ChartBarIcon className="w-4 h-4 text-blue-600" />
-                  <h4 className="font-extrabold text-sm text-slate-900">Tenant Growth Overview</h4>
-                </div>
-                <button
-                  onClick={() => setActiveTab("registers")}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer flex items-center gap-0.5"
-                >
-                  <span>View All</span>
-                  <span>&rarr;</span>
-                </button>
-              </div>
-
-              {/* Vertical Bar Chart */}
-              <div className="pt-4">
-                <div className="flex items-end justify-between h-28 gap-2 px-1 border-b border-slate-100 pb-1">
-                  {/* Jun: 4 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "28%" }} title="Jun: 4" />
-                    <span className="text-[10px] font-semibold text-slate-500">Jun</span>
-                  </div>
-                  {/* Jul: 7 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "45%" }} title="Jul: 7" />
-                    <span className="text-[10px] font-semibold text-slate-500">Jul</span>
-                  </div>
-                  {/* Aug: 6 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "38%" }} title="Aug: 6" />
-                    <span className="text-[10px] font-semibold text-slate-500">Aug</span>
-                  </div>
-                  {/* Sep: 10 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "65%" }} title="Sep: 10" />
-                    <span className="text-[10px] font-semibold text-slate-500">Sep</span>
-                  </div>
-                  {/* Oct: 8 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-500 hover:bg-blue-600 transition rounded-t-md" style={{ height: "52%" }} title="Oct: 8" />
-                    <span className="text-[10px] font-semibold text-slate-500">Oct</span>
-                  </div>
-                  {/* Nov: 14 */}
-                  <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                    <div className="w-full max-w-[28px] bg-blue-600 hover:bg-blue-700 transition rounded-t-md" style={{ height: "88%" }} title="Nov: 14" />
-                    <span className="text-[10px] font-bold text-blue-700">Nov</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Master SaaS License & System Quota */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <SparklesIcon className="w-4 h-4 text-amber-500" />
-                  <h4 className="font-extrabold text-sm text-slate-900">Master SaaS License</h4>
-                </div>
-                <span className="text-xs font-bold text-blue-600 flex items-center gap-0.5">
-                  <span>Quota: {tenants.length}/{MAX_COMPANIES}</span>
-                </span>
-              </div>
-
-              <div className="pt-4 grid grid-cols-2 gap-3 items-center">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h5 className="font-extrabold text-xs text-slate-900">Enterprise License</h5>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 text-emerald-800">Active</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-1">Valid Till: <strong className="text-slate-700 font-mono">31 Dec 2026</strong></p>
-                  <button
-                    onClick={handleOpenRegisterModal}
-                    className="mt-3 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    <PlusIcon className="w-3.5 h-3.5" />
-                    <span>Deploy Tenant</span>
-                  </button>
-                </div>
-
-                <div className="space-y-1.5 text-xs text-slate-700">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-600 font-bold">✓</span>
-                    <span className="text-[11px] font-medium">50 Tenant Pools Allowed</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-600 font-bold">✓</span>
-                    <span className="text-[11px] font-medium">Isolated DB Architecture</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-emerald-600 font-bold">✓</span>
-                    <span className="text-[11px] font-medium">Unlimited Admins & Staff</span>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
 
@@ -2035,169 +1796,6 @@ const SuperAdminDashboard = () => {
               </div>
             </div>
 
-            {/* Two Column Layout: Employees Roster & Departments Table */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              
-              {/* Left Column (2 cols): Employees Roster */}
-              <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <UsersIcon className="h-5 w-5 text-blue-600" />
-                    <div>
-                      <h3 className="text-sm font-black text-slate-900 tracking-tight">Active Employee Roster</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">Live records from tenant database</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-black rounded-lg border border-blue-100">
-                    {companyLiveData?.recentEmployees?.length || 0} shown of {companyLiveData?.stats?.employeesCount || 0}
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 font-black uppercase tracking-wider text-[10px] border-b border-slate-200/80">
-                        <th className="px-4 py-3">Employee</th>
-                        <th className="px-4 py-3">Contact</th>
-                        <th className="px-4 py-3">Department</th>
-                        <th className="px-4 py-3">Designation</th>
-                        <th className="px-4 py-3 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {loadingLiveData ? (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400 font-medium">
-                            <ArrowPathIcon className="h-6 w-6 animate-spin mx-auto mb-2 text-indigo-500" />
-                            Loading live records from database...
-                          </td>
-                        </tr>
-                      ) : (!companyLiveData?.recentEmployees || companyLiveData.recentEmployees.length === 0) ? (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-400 font-medium">
-                            No employee records found in this tenant database.
-                          </td>
-                        </tr>
-                      ) : (
-                        companyLiveData.recentEmployees.map((emp, idx) => {
-                          const fullName = [emp.first_name || emp.firstName, emp.last_name || emp.lastName].filter(Boolean).join(" ") || emp.name || "Employee";
-                          const empCode = emp.employee_code || emp.emp_code || emp.empCode || emp.code || `#${idx + 1}`;
-                          const email = emp.email || emp.official_email || "N/A";
-                          const phone = emp.phone || emp.mobile || emp.mobile_number || "-";
-                          const dept = emp.department || emp.department_name || "-";
-                          const desig = emp.designation || "-";
-                          const status = emp.status || "Active";
-
-                          return (
-                            <tr key={emp.id || idx} className="hover:bg-slate-50/70 transition">
-                              <td className="px-4 py-3">
-                                <div className="font-black text-slate-800">{fullName}</div>
-                                <div className="font-mono text-[10px] text-slate-400 font-bold">{empCode}</div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="text-slate-700 font-mono text-[11px]">{email}</div>
-                                <div className="text-slate-400 text-[10px]">{phone}</div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <span className="inline-flex px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
-                                  {dept}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 text-slate-600 font-medium">
-                                {desig}
-                              </td>
-                              <td className="px-4 py-3 text-center">
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                  status.toLowerCase() === "active" 
-                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200" 
-                                    : "bg-rose-50 text-rose-700 border border-rose-200"
-                                }`}>
-                                  {status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Right Column (1 col): Departments Table */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
-                <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <BuildingOffice2Icon className="h-5 w-5 text-emerald-600" />
-                    <div>
-                      <h3 className="text-sm font-black text-slate-900 tracking-tight">Departments</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">Operational Units</p>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-black rounded-lg border border-emerald-100">
-                    {companyLiveData?.departments?.length || 0}
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 font-black uppercase tracking-wider text-[10px] border-b border-slate-200/80">
-                        <th className="px-4 py-3">Dept Name</th>
-                        <th className="px-4 py-3 text-right">Code</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {loadingLiveData ? (
-                        <tr>
-                          <td colSpan={2} className="py-8 text-center text-slate-400 font-medium">
-                            <ArrowPathIcon className="h-5 w-5 animate-spin mx-auto mb-1 text-emerald-500" />
-                            Loading...
-                          </td>
-                        </tr>
-                      ) : (!companyLiveData?.departments || companyLiveData.departments.length === 0) ? (
-                        <tr>
-                          <td colSpan={2} className="py-8 text-center text-slate-400 font-medium">
-                            No departments found.
-                          </td>
-                        </tr>
-                      ) : (
-                        companyLiveData.departments.map((dept, idx) => (
-                          <tr key={dept.id || idx} className="hover:bg-slate-50/70 transition">
-                            <td className="px-4 py-3 font-bold text-slate-800">
-                              {dept.department_name || dept.departmentName || dept.name || "Department"}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <span className="font-mono text-[10px] font-black bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
-                                {dept.department_code || dept.departmentCode || dept.code || `#${idx + 1}`}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Bottom Quick Action Card */}
-                <div className="p-4 bg-slate-50/70 border-t border-slate-100 text-center">
-                  <button
-                    onClick={() => {
-                      if (selectedCompanyForData) {
-                        handleEnterCompanyPortal(selectedCompanyForData);
-                      }
-                    }}
-                    className="w-full py-2.5 px-4 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-indigo-700 font-black text-xs rounded-xl transition shadow-2xs cursor-pointer flex items-center justify-center gap-1.5"
-                  >
-                    <ArrowTopRightOnSquareIcon className="h-4 w-4 text-indigo-600" />
-                    <span>Open Company Admin Console</span>
-                  </button>
-                </div>
-
-              </div>
-
-            </div>
-
             {/* =========================================================================
                 SECTION: TENANT BRANCH NETWORK & OPERATIONAL POLICIES (MAX 50)
                 ========================================================================= */}
@@ -2275,255 +1873,296 @@ const SuperAdminDashboard = () => {
                       companyLiveData.branches.map((b) => {
                         const isBranchActive = (b.status || "Active").toLowerCase() === "active";
                         const isToggling = togglingBranchId === b.id;
+                        const isExpanded = expandedBranchId === b.id;
 
                         return (
-                          <tr key={b.id} className="hover:bg-slate-50/70 transition">
-                            {/* Branch Name & Code */}
-                            <td className="px-4 py-3.5">
-                              <div className="font-black text-slate-900 flex items-center gap-1.5">
-                                <BuildingOfficeIcon className="w-4 h-4 text-blue-600 shrink-0" />
-                                <span>{b.branch_name || b.branchName || "Main Facility"}</span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-0.5 text-[10px]">
-                                <span className="font-mono font-bold text-slate-500 bg-slate-100 px-1.5 py-0.2 rounded">
-                                  {b.branch_code || b.branchCode || "HQ"}
+                          <React.Fragment key={b.id}>
+                            <tr 
+                              onClick={() => toggleExpandBranch(b.id)}
+                              className={`cursor-pointer transition-colors ${
+                                isExpanded 
+                                  ? "bg-blue-50/70 border-l-4 border-l-blue-600 shadow-xs" 
+                                  : "hover:bg-blue-50/40"
+                              }`}
+                              title="Click row to view all branch info & policies"
+                            >
+                              {/* Branch Name & Code */}
+                              <td className="px-4 py-3.5">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleExpandBranch(b.id);
+                                    }}
+                                    className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-100/50 transition cursor-pointer"
+                                    title={isExpanded ? "Collapse branch info" : "Expand branch info"}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronUpIcon className="w-4 h-4 text-blue-600" />
+                                    ) : (
+                                      <ChevronDownIcon className="w-4 h-4" />
+                                    )}
+                                  </button>
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenBranchDetails(b);
+                                      }}
+                                      className="font-black text-slate-900 hover:text-blue-600 transition flex items-center gap-1.5 text-left cursor-pointer group"
+                                      title="Click to view full branch modal"
+                                    >
+                                      <BuildingOfficeIcon className="w-4 h-4 text-blue-600 shrink-0 group-hover:scale-110 transition-transform" />
+                                      <span className="underline decoration-slate-300 decoration-dotted group-hover:decoration-blue-600">
+                                        {b.branch_name || b.branchName || "Main Facility"}
+                                      </span>
+                                    </button>
+                                    <div className="flex items-center gap-1.5 mt-0.5 text-[10px]">
+                                      <span className="font-mono font-bold text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded">
+                                        {b.branch_code || b.branchCode || "HQ"}
+                                      </span>
+                                      <span className="text-slate-400">
+                                        {[b.city, b.state].filter(Boolean).join(", ") || "India"}
+                                      </span>
+                                      {b.branch_type && (
+                                        <span className="text-indigo-600 bg-indigo-50 px-1 rounded text-[9px] font-bold">
+                                          {b.branch_type}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              {/* Branch Manager */}
+                              <td className="px-4 py-3.5">
+                                <div className="font-bold text-slate-800">
+                                  {b.manager || "Unassigned"}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {b.email || b.phone || "No contact"}
+                                </div>
+                              </td>
+
+                              {/* Working Hours & Shifts */}
+                              <td className="px-4 py-3.5">
+                                <div className="font-mono font-bold text-slate-800 flex items-center gap-1">
+                                  <ClockIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                  <span>{b.opening_time || "09:00"} - {b.closing_time || "18:00"}</span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 mt-0.5">
+                                  Off: <strong className="text-slate-600">{b.weekly_off || "Sunday"}</strong>
+                                </div>
+                              </td>
+
+                              {/* Attendance & Grace */}
+                              <td className="px-4 py-3.5">
+                                <div className="text-slate-700 font-semibold">
+                                  Grace: <strong className="text-slate-900">{b.grace_period_mins || 15}m</strong>
+                                </div>
+                                <div className="text-[10px] text-slate-400 mt-0.5">
+                                  Half: {b.half_day_hours || 4.5}h | Full: {b.full_day_hours || 8.5}h
+                                </div>
+                              </td>
+
+                              {/* Payroll & Compliance */}
+                              <td className="px-4 py-3.5">
+                                <div className="text-slate-700 font-semibold flex items-center gap-1">
+                                  <BanknotesIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                  <span>PT: {b.pt_state || b.state || "Default"}</span>
+                                </div>
+                                <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                                  CC: {b.cost_center || "CC-MAIN"}
+                                </div>
+                              </td>
+
+                              {/* Headcount */}
+                              <td className="px-4 py-3.5 text-center">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-100">
+                                  <UsersIcon className="w-3 h-3" />
+                                  <span>{b.employee_count ?? 0}</span>
                                 </span>
-                                <span className="text-slate-400">
-                                  {[b.city, b.state].filter(Boolean).join(", ") || "India"}
-                                </span>
-                              </div>
-                            </td>
+                              </td>
 
-                            {/* Branch Manager */}
-                            <td className="px-4 py-3.5">
-                              <div className="font-bold text-slate-800">
-                                {b.manager || "Unassigned"}
-                              </div>
-                              <div className="text-[10px] text-slate-400">
-                                {b.email || b.phone || "No contact"}
-                              </div>
-                            </td>
-
-                            {/* Working Hours & Shifts */}
-                            <td className="px-4 py-3.5">
-                              <div className="font-mono font-bold text-slate-800 flex items-center gap-1">
-                                <ClockIcon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                <span>{b.opening_time || "09:00"} - {b.closing_time || "18:00"}</span>
-                              </div>
-                              <div className="text-[10px] text-slate-400 mt-0.5">
-                                Off: <strong className="text-slate-600">{b.weekly_off || "Sunday"}</strong>
-                              </div>
-                            </td>
-
-                            {/* Attendance & Grace */}
-                            <td className="px-4 py-3.5">
-                              <div className="text-slate-700 font-semibold">
-                                Grace: <strong className="text-slate-900">{b.grace_period_mins || 15}m</strong>
-                              </div>
-                              <div className="text-[10px] text-slate-400 mt-0.5">
-                                Half: {b.half_day_hours || 4.5}h | Full: {b.full_day_hours || 8.5}h
-                              </div>
-                            </td>
-
-                            {/* Payroll & Compliance */}
-                            <td className="px-4 py-3.5">
-                              <div className="text-slate-700 font-semibold flex items-center gap-1">
-                                <BanknotesIcon className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                <span>PT: {b.pt_state || b.state || "Default"}</span>
-                              </div>
-                              <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                                CC: {b.cost_center || "CC-01"}
-                              </div>
-                            </td>
-
-                            {/* Headcount */}
-                            <td className="px-4 py-3.5 text-center">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-100">
-                                <UsersIcon className="w-3 h-3" />
-                                <span>{b.employee_count ?? 0}</span>
-                              </span>
-                            </td>
-
-                            {/* Status */}
-                            <td className="px-4 py-3.5 text-center">
-                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                isBranchActive
-                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                  : "bg-slate-100 text-slate-600 border border-slate-200"
-                              }`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${isBranchActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`}></span>
-                                <span>{isBranchActive ? "Active" : "Inactive"}</span>
-                              </span>
-                            </td>
-
-                            {/* 1-Click Status Toggle Action */}
-                            <td className="px-4 py-3.5 text-right">
-                              <button
-                                onClick={() => handleToggleTenantBranchStatus(b)}
-                                disabled={isToggling}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer border ${
+                              {/* Status */}
+                              <td className="px-4 py-3.5 text-center">
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
                                   isBranchActive
-                                    ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
-                                    : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                } disabled:opacity-50`}
-                                title={isBranchActive ? "Deactivate branch" : "Activate branch"}
-                              >
-                                {isToggling ? (
-                                  <ArrowPathIcon className="w-3.5 h-3.5 animate-spin mx-auto" />
-                                ) : isBranchActive ? (
-                                  "Deactivate"
-                                ) : (
-                                  "Activate"
-                                )}
-                              </button>
-                            </td>
-                          </tr>
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-slate-100 text-slate-600 border border-slate-200"
+                                }`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${isBranchActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`}></span>
+                                  <span>{isBranchActive ? "Active" : "Inactive"}</span>
+                                </span>
+                              </td>
+
+                              {/* Actions: View Details + Status Toggle */}
+                              <td className="px-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenBranchDetails(b)}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-black text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer flex items-center gap-1 shadow-2xs"
+                                    title="View complete branch facility specifications & audit"
+                                  >
+                                    <EyeIcon className="w-3.5 h-3.5" />
+                                    <span>Details</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleTenantBranchStatus(b)}
+                                    disabled={isToggling}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer border ${
+                                      isBranchActive
+                                        ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                                        : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                    } disabled:opacity-50`}
+                                    title={isBranchActive ? "Deactivate branch" : "Activate branch"}
+                                  >
+                                    {isToggling ? (
+                                      <ArrowPathIcon className="w-3.5 h-3.5 animate-spin mx-auto" />
+                                    ) : isBranchActive ? (
+                                      "Deactivate"
+                                    ) : (
+                                      "Activate"
+                                    )}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {/* INLINE EXPANDED BRANCH DETAILS ACCORDION ROW */}
+                            {isExpanded && (
+                              <tr className="bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50/60 border-y-2 border-blue-200">
+                                <td colSpan={8} className="p-4 sm:p-5">
+                                  <div className="space-y-4">
+                                    {/* Subheader */}
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-blue-200/70">
+                                      <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs">
+                                          <BuildingOffice2Icon className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-black text-sm text-slate-900">{b.branch_name || b.branchName}</span>
+                                            <span className="font-mono text-xs font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded">{b.branch_code || b.branchCode}</span>
+                                            <span className="text-[10px] font-bold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">{b.branch_type || "Facility"}</span>
+                                          </div>
+                                          <p className="text-xs text-slate-500 mt-0.5">
+                                            {[b.city, b.state, b.country || "India"].filter(Boolean).join(", ")} &bull; Assigned: <strong className="text-blue-700">{b.employee_count ?? 0} active employees</strong>
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenBranchDetails(b)}
+                                          className="px-3 py-1.5 rounded-xl text-xs font-black text-blue-700 bg-white border border-blue-300 hover:bg-blue-50 shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                          <EyeIcon className="w-4 h-4 text-blue-600" />
+                                          <span>Full Modal View</span>
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {/* 4 Detailed Cards */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                                      {/* Card 1: Address & Facility */}
+                                      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                                        <div className="font-black text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-100">
+                                          <MapPinIcon className="w-3.5 h-3.5 text-blue-600" />
+                                          <span>Address & Location</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Street Address:</span>
+                                          <p className="font-bold text-slate-700">{b.address || "Address not provided"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">City / State / Pin:</span>
+                                          <p className="font-bold text-slate-700">{[b.city, b.state, b.pincode].filter(Boolean).join(", ") || "Not set"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Timezone:</span>
+                                          <p className="font-mono font-bold text-slate-600">{b.timezone || "Asia/Kolkata (GMT+5:30)"}</p>
+                                        </div>
+                                      </div>
+
+                                      {/* Card 2: Management & Contact */}
+                                      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                                        <div className="font-black text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-100">
+                                          <IdentificationIcon className="w-3.5 h-3.5 text-indigo-600" />
+                                          <span>Management & Contact</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Branch Manager:</span>
+                                          <p className="font-black text-slate-900">{b.manager || "Unassigned"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Official Email:</span>
+                                          <p className="font-bold text-blue-600 truncate">{b.email || "No email registered"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Direct Phone:</span>
+                                          <p className="font-bold text-slate-700">{b.phone || "No phone registered"}</p>
+                                        </div>
+                                      </div>
+
+                                      {/* Card 3: Shifts & Attendance */}
+                                      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                                        <div className="font-black text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-100">
+                                          <ClockIcon className="w-3.5 h-3.5 text-purple-600" />
+                                          <span>Shifts & Timings</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Shift Hours:</span>
+                                          <p className="font-mono font-black text-slate-900">{b.opening_time || "09:00"} &mdash; {b.closing_time || "18:00"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Weekly Off:</span>
+                                          <p className="font-bold text-indigo-700">{b.weekly_off || "Sunday"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Grace & Thresholds:</span>
+                                          <p className="font-bold text-slate-700">{b.grace_period_mins || 15}m Grace | Half: {b.half_day_hours || 4.5}h | Full: {b.full_day_hours || 8.5}h</p>
+                                        </div>
+                                      </div>
+
+                                      {/* Card 4: Payroll & Geo-Fencing */}
+                                      <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                                        <div className="font-black text-slate-800 text-[11px] uppercase tracking-wider flex items-center gap-1.5 pb-1 border-b border-slate-100">
+                                          <ShieldCheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                          <span>Payroll & Geo-Fencing</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">PT State Jurisdiction:</span>
+                                          <p className="font-bold text-slate-800">{b.pt_state || b.state || "Madhya Pradesh"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Cost Center:</span>
+                                          <p className="font-mono font-black text-emerald-700">{b.cost_center || "CC-MAIN"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] text-slate-400 font-bold block">Geo-Fencing:</span>
+                                          <p className="font-bold text-slate-700">
+                                            {Number(b.geo_fencing) === 1 ? `Enforced (${b.geo_radius || 200}m)` : `Disabled (${b.geo_radius || 200}m radius)`}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
                         );
                       })
                     )}
                   </tbody>
                 </table>
               </div>
-            </div>
-
-            {/* =========================================================================
-                TWO COLUMNS: EMPLOYEE TRANSFERS AUDIT & BRANCH HOLIDAY CALENDARS
-                ========================================================================= */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              
-              {/* Left Column: Tenant Employee Transfers Log */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ArrowsRightLeftIcon className="h-5 w-5 text-indigo-600" />
-                    <div>
-                      <h3 className="text-sm font-black text-slate-900 tracking-tight">Employee Branch Transfers</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">Inter-facility relocation audit log</p>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-black rounded-lg border border-indigo-100">
-                    {(companyLiveData?.transfers || []).length} Recorded
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 font-black uppercase tracking-wider text-[10px] border-b border-slate-200/80">
-                        <th className="px-4 py-3">Employee</th>
-                        <th className="px-4 py-3">Transfer Route</th>
-                        <th className="px-4 py-3">Effective Date</th>
-                        <th className="px-4 py-3 text-right">Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {loadingLiveData ? (
-                        <tr>
-                          <td colSpan={4} className="py-6 text-center text-slate-400 font-medium">
-                            <ArrowPathIcon className="h-5 w-5 animate-spin mx-auto mb-1 text-indigo-500" />
-                            Loading transfers...
-                          </td>
-                        </tr>
-                      ) : (!companyLiveData?.transfers || companyLiveData.transfers.length === 0) ? (
-                        <tr>
-                          <td colSpan={4} className="py-6 text-center text-slate-400 font-medium">
-                            No employee transfer records in this tenant.
-                          </td>
-                        </tr>
-                      ) : (
-                        companyLiveData.transfers.map((t, idx) => (
-                          <tr key={t.id || idx} className="hover:bg-slate-50/70 transition">
-                            <td className="px-4 py-3 font-bold text-slate-800">
-                              <div>{t.employee_name || "Employee"}</div>
-                              <div className="font-mono text-[10px] text-slate-400">{t.employee_code || `#${t.employee_id}`}</div>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="flex items-center gap-1.5 font-bold text-slate-700 text-xs">
-                                <span className="text-slate-500">{t.from_branch_name || "HQ"}</span>
-                                <span className="text-indigo-600">→</span>
-                                <span className="text-indigo-700 font-black">{t.to_branch_name || "Target"}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                              {t.effective_date ? new Date(t.effective_date).toLocaleDateString("en-GB") : "--"}
-                            </td>
-                            <td className="px-4 py-3 text-right text-slate-500 text-[11px] max-w-[150px] truncate">
-                              {t.reason || "Operational Transfer"}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Right Column: Branch Holiday Calendars */}
-              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CalendarDaysIcon className="h-5 w-5 text-amber-600" />
-                    <div>
-                      <h3 className="text-sm font-black text-slate-900 tracking-tight">Regional Holiday Calendar</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">Branch-specific and regional observances</p>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-xs font-black rounded-lg border border-amber-100">
-                    {(companyLiveData?.holidays || []).length} Holidays
-                  </span>
-                </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-500 font-black uppercase tracking-wider text-[10px] border-b border-slate-200/80">
-                        <th className="px-4 py-3">Holiday Name</th>
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Applicable Branch</th>
-                        <th className="px-4 py-3 text-right">Type</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {loadingLiveData ? (
-                        <tr>
-                          <td colSpan={4} className="py-6 text-center text-slate-400 font-medium">
-                            <ArrowPathIcon className="h-5 w-5 animate-spin mx-auto mb-1 text-amber-500" />
-                            Loading holidays...
-                          </td>
-                        </tr>
-                      ) : (!companyLiveData?.holidays || companyLiveData.holidays.length === 0) ? (
-                        <tr>
-                          <td colSpan={4} className="py-6 text-center text-slate-400 font-medium">
-                            No specific branch holidays registered. Standard statutory rules apply.
-                          </td>
-                        </tr>
-                      ) : (
-                        companyLiveData.holidays.map((h, idx) => (
-                          <tr key={h.id || idx} className="hover:bg-slate-50/70 transition">
-                            <td className="px-4 py-3 font-bold text-slate-800">
-                              {h.holiday_name || h.name || "Holiday"}
-                            </td>
-                            <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                              {h.holiday_date ? new Date(h.holiday_date).toLocaleDateString("en-GB") : "--"}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
-                                {h.branch_name || "All Branches"}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                                {h.holiday_type || "Regional"}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
             </div>
 
           </div>
@@ -2565,171 +2204,42 @@ const SuperAdminDashboard = () => {
               <div className="flex items-center gap-2">
                 <QuestionMarkCircleIcon className="h-5 w-5 text-indigo-600 shrink-0" />
                 <span className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Step 1: Configuration Prompt (Company, Multi-Company & Branch Options)
+                  Step 1: Configuration Prompt (Single-Company & Multi-Branch Setup)
                 </span>
               </div>
-              <span className="text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                Action Required
+              <span className="text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                Single Company • Multi-Branch
               </span>
             </div>
 
             <p className="text-xs text-slate-600 font-medium leading-relaxed">
-              Configure the exact enterprise scope for this Administrator: whether to register a <strong className="text-slate-900">New Company</strong>, manage <strong className="text-slate-900">Multiple Companies</strong>, or setup a <strong className="text-slate-900">Branch Network</strong>.
+              Configure a dedicated <strong className="text-slate-900">Single Company</strong> with a <strong className="text-slate-900">Multi-Branch Network</strong> (up to 50 branches) managed by the same Company Admin.
             </p>
 
-            {/* Prompt Question 1: Company Setup */}
+            {/* Option 1: Register New Company (Enabled) */}
             <div className="space-y-2">
               <label className="block text-[11px] font-black uppercase tracking-wider text-slate-700">
-                1. Do you want to add / register a new Company for this Admin?
+                1. Register New Company
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddCompanyChoice("YES");
-                    setSetupMode("FULL_COMPANY_BRANCH");
-                  }}
-                  className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                    addCompanyChoice === "YES"
-                      ? "border-blue-600 bg-blue-50/60 text-slate-900 shadow-xs ring-1 ring-blue-500/30"
-                      : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700"
-                  }`}
-                >
-                  <div>
-                    <span className="block text-xs font-black text-slate-900">Yes, Register New Company</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Create isolated database & corporate profile</span>
-                  </div>
-                  {addCompanyChoice === "YES" && <CheckCircleIcon className="h-5 w-5 text-blue-600 shrink-0" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddCompanyChoice("NO");
-                    setSetupMode("ADMIN_ONLY");
-                  }}
-                  className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                    addCompanyChoice === "NO"
-                      ? "border-emerald-600 bg-emerald-50/60 text-slate-900 shadow-xs ring-1 ring-emerald-500/30"
-                      : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700"
-                  }`}
-                >
-                  <div>
-                    <span className="block text-xs font-black text-slate-900">No, Assign to Existing Company</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Create Admin only (skip company setup)</span>
-                  </div>
-                  {addCompanyChoice === "NO" && <CheckCircleIcon className="h-5 w-5 text-emerald-600 shrink-0" />}
-                </button>
+              <div className="p-3 rounded-xl border border-blue-600 bg-blue-50/60 text-slate-900 shadow-xs ring-1 ring-blue-500/30 flex items-center justify-between">
+                <div>
+                  <span className="block text-xs font-black text-slate-900">Yes, Register New Company</span>
+                  <span className="text-[10px] text-slate-500 font-medium">Create isolated single-company database &amp; corporate profile (Multi-Company Admin disabled)</span>
+                </div>
+                <CheckCircleIcon className="h-5 w-5 text-blue-600 shrink-0" />
               </div>
             </div>
 
-            {/* Prompt Question 2: Multi-Company Management for Admin */}
+            {/* Option 2: Multi-Branch Network (Up to 50 Branches) */}
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-black uppercase tracking-wider text-slate-700">
-                  2. Does this Administrator need to manage multiple companies?
+                  2. Multi-Branch Network (Up to 50 Branches)
                 </label>
                 <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                  {multiCompanyChoice === "YES" ? "Multi-Company Group" : "Single Company"}
+                  Same Company Admin manages all branches
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMultiCompanyChoice("NO");
-                    setSelectedAdditionalCompanies([]);
-                    setTotalCompanies(1);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                    multiCompanyChoice === "NO"
-                      ? "border-indigo-600 bg-indigo-50/60 text-slate-900 shadow-xs ring-1 ring-indigo-500/30"
-                      : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700"
-                  }`}
-                >
-                  <div>
-                    <span className="block text-xs font-black text-slate-900">No, Dedicated Single Company</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Admin manages only this primary company</span>
-                  </div>
-                  {multiCompanyChoice === "NO" && <CheckCircleIcon className="h-5 w-5 text-indigo-600 shrink-0" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMultiCompanyChoice("YES");
-                    if (totalCompanies < 2 && addCompanyChoice === "YES") setTotalCompanies(2);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
-                    multiCompanyChoice === "YES"
-                      ? "border-violet-600 bg-violet-50/60 text-slate-900 shadow-xs ring-1 ring-violet-500/30"
-                      : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700"
-                  }`}
-                >
-                  <div>
-                    <span className="block text-xs font-black text-slate-900">Yes, Multi-Company Group Admin</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Admin can oversee &amp; switch between multiple companies</span>
-                  </div>
-                  {multiCompanyChoice === "YES" && <CheckCircleIcon className="h-5 w-5 text-violet-600 shrink-0" />}
-                </button>
-              </div>
-
-              {/* Sub-Panel when Multi-Company is selected */}
-              {multiCompanyChoice === "YES" && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3 mt-2 animate-fade-in">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <BuildingOffice2Icon className="h-4 w-4 text-indigo-600" />
-                      <span>Assign Access to Existing Companies:</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200">
-                      {selectedAdditionalCompanies.length} selected
-                    </span>
-                  </div>
-
-                  {tenants.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
-                      {tenants.map((t) => {
-                        const compId = t.id || t.db || t.code;
-                        const isChecked = selectedAdditionalCompanies.includes(compId);
-                        return (
-                          <label
-                            key={compId}
-                            className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer transition ${
-                              isChecked
-                                ? "bg-white border-indigo-600 text-indigo-950 font-bold shadow-xs"
-                                : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleAdditionalCompany(compId)}
-                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <span className="truncate">{t.name}</span>
-                            <span className="text-[9px] font-mono text-slate-400 ml-auto shrink-0">({t.db || t.id})</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-500">No other existing companies registered yet.</p>
-                  )}
-
-                  <div className="p-2.5 bg-indigo-50 border border-indigo-100 rounded-lg text-[11px] text-indigo-900 flex items-center gap-2">
-                    <SparklesIcon className="h-4 w-4 text-indigo-600 shrink-0" />
-                    <span>The Admin's dashboard header will include a <strong>Unified Company Switcher</strong> to jump between assigned companies seamlessly.</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Prompt Question 3: Branch Network Setup */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-700">
-                3. Do you want to configure Branch Network?
-              </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -2767,25 +2277,104 @@ const SuperAdminDashboard = () => {
                 >
                   <div>
                     <span className="block text-xs font-black text-slate-900">Yes, Add Multi-Branch Network</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Configure up to 50 branch facilities</span>
+                    <span className="text-[10px] text-slate-500 font-medium">Configure up to 50 branch facilities under this company</span>
                   </div>
                   {addBranchesChoice === "YES" && <CheckCircleIcon className="h-5 w-5 text-indigo-600 shrink-0" />}
                 </button>
               </div>
 
-              {/* Informative Guidance: Branch Addition Anytime Later */}
               {addBranchesChoice === "NO" ? (
                 <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 flex items-center gap-2 mt-1">
                   <CheckCircleIcon className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span><strong>Headquarters Only mode:</strong> Only the primary Head Office will be provisioned. Additional branches can easily be added at any time later through <strong>Core Setup → Branches</strong> or the Branches tab.</span>
+                  <span><strong>Headquarters Only mode:</strong> Only the primary Head Office will be provisioned. Additional branches can be added anytime later by the Company Admin.</span>
                 </div>
               ) : (
                 <div className="p-2.5 bg-indigo-50 border border-indigo-200 rounded-xl text-[11px] text-indigo-900 flex items-center gap-2 mt-1">
                   <SparklesIcon className="h-4 w-4 text-indigo-600 shrink-0" />
-                  <span>You can configure initial branch details below. More branches can also be created dynamically at any time in the future.</span>
+                  <span>Configure up to 50 initial branches below. All branches under this company are managed centrally by the same Company Admin.</span>
                 </div>
               )}
             </div>
+
+            {/* Option 3: Organization Attendance Method Selection */}
+            {addCompanyChoice === "YES" && (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-[11px] font-black uppercase tracking-wider text-slate-700">
+                    3. Which Attendance Method(s) will this organization use?
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAttendanceMethods(["QR", "BIOMETRIC", "FACE"])}
+                      className="text-[9px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-full border border-indigo-200 transition cursor-pointer"
+                    >
+                      Select All (3)
+                    </button>
+                    <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      {attendanceMethods.length} Selected (Multi-Select)
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    {
+                      key: "QR",
+                      label: "QR Based",
+                      desc: "Dynamic QR scan via Kiosk / Mobile",
+                      icon: QrCodeIcon,
+                      activeClass: "border-blue-600 bg-blue-50/70 ring-1 ring-blue-500/30",
+                      iconClass: "text-blue-600 bg-blue-100"
+                    },
+                    {
+                      key: "BIOMETRIC",
+                      label: "Biometric",
+                      desc: "Fingerprint / Hardware terminal sync",
+                      icon: FingerPrintIcon,
+                      activeClass: "border-purple-600 bg-purple-50/70 ring-1 ring-purple-500/30",
+                      iconClass: "text-purple-600 bg-purple-100"
+                    },
+                    {
+                      key: "FACE",
+                      label: "Face Recognition",
+                      desc: "AI webcam & liveness check-in",
+                      icon: FaceSmileIcon,
+                      activeClass: "border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500/30",
+                      iconClass: "text-emerald-600 bg-emerald-100"
+                    }
+                  ].map((item) => {
+                    const IconComp = item.icon;
+                    const isSelected = attendanceMethods.includes(item.key);
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => toggleAttendanceMethod(item.key)}
+                        className={`p-3 rounded-xl border text-left transition flex items-start justify-between gap-2 cursor-pointer ${
+                          isSelected
+                            ? `${item.activeClass} text-slate-900 shadow-xs`
+                            : "border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? item.iconClass : "bg-slate-100 text-slate-500"}`}>
+                            <IconComp className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <span className="block text-xs font-black text-slate-900">{item.label}</span>
+                            <span className="text-[10px] text-slate-500 font-medium leading-tight block mt-0.5">{item.desc}</span>
+                          </div>
+                        </div>
+                        {isSelected && <CheckCircleIcon className="h-4 w-4 text-slate-800 shrink-0 mt-0.5" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-slate-500 font-medium">
+                  Selected method(s) will be automatically configured for this company and reflected on its <strong>Admin Panel</strong> &amp; <strong>Employee Attendance</strong>.
+                </p>
+              </div>
+            )}
           </div>
 
           {isCompanyLimitReached && addCompanyChoice === "YES" && (
@@ -3090,18 +2679,28 @@ const SuperAdminDashboard = () => {
                   <select
                     name="companyType"
                     value={formData.companyType}
-                    onChange={handleInputChange}
+                    onChange={(e) => {
+                      handleInputChange(e);
+                      if (e.target.value !== "Other") setCustomCompanyType("");
+                    }}
                     className="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                   >
                     <option value="Pvt Ltd">Private Limited (Pvt Ltd)</option>
                     <option value="Public Ltd">Public Limited (Public Ltd)</option>
                     <option value="LLP">Limited Liability Partnership (LLP)</option>
-                    <option value="Proprietorship">Sole Proprietorship</option>
-                    <option value="Partnership">Partnership Firm</option>
-                    <option value="LLC">Limited Liability Company (LLC)</option>
-                    <option value="One Person Company (OPC)">One Person Company (OPC)</option>
-                    <option value="Non-Profit">Non-Profit / NGO</option>
+                    <option value="Other">Other (Custom)</option>
                   </select>
+                  {formData.companyType === "Other" && (
+                    <input
+                      type="text"
+                      value={customCompanyType}
+                      onChange={(e) => setCustomCompanyType(e.target.value)}
+                      required
+                      maxLength={100}
+                      placeholder="Enter company type"
+                      className="mt-2 w-full px-3 py-2 text-xs font-medium border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -3616,6 +3215,479 @@ const SuperAdminDashboard = () => {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* =========================================================================
+          MODAL: BRANCH FACILITY SPECIFICATIONS & AUDIT DETAILS
+          ========================================================================= */}
+      <Modal
+        isOpen={isBranchDetailsModalOpen && Boolean(selectedBranchForDetails)}
+        onClose={() => {
+          setIsBranchDetailsModalOpen(false);
+          setSelectedBranchForDetails(null);
+        }}
+        title="BRANCH FACILITY SPECIFICATIONS & AUDIT"
+        size="2xl"
+      >
+        {selectedBranchForDetails && (
+          <div className="space-y-5">
+            {/* Facility Hero Card */}
+            <div className="p-4 bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-2xl shadow-md relative overflow-hidden">
+              <div className="absolute -right-6 -bottom-6 w-32 h-32 bg-blue-500/10 rounded-full blur-xl pointer-events-none" />
+              
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center shrink-0">
+                    <BuildingOffice2Icon className="w-6 h-6 text-blue-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-lg font-black tracking-tight text-white">
+                        {selectedBranchForDetails.branch_name || selectedBranchForDetails.branchName || "Main Facility"}
+                      </h3>
+                      <span className="font-mono text-xs font-bold bg-white/20 px-2 py-0.5 rounded-md text-blue-200">
+                        {selectedBranchForDetails.branch_code || selectedBranchForDetails.branchCode || "HQ"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-blue-200/80 mt-0.5">
+                      Facility Type: <span className="text-white font-semibold">{selectedBranchForDetails.branch_type || selectedBranchForDetails.branchType || "Standard Facility"}</span>
+                      {selectedCompanyForData && (
+                        <span> &bull; Company: <strong className="text-white">{selectedCompanyForData.name || selectedCompanyForData.company_name}</strong></span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* Status Badge */}
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider ${
+                    (selectedBranchForDetails.status || "Active").toLowerCase() === "active"
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                      : "bg-slate-500/20 text-slate-300 border border-slate-400/30"
+                  }`}>
+                    <span className={`w-2 h-2 rounded-full ${
+                      (selectedBranchForDetails.status || "Active").toLowerCase() === "active"
+                        ? "bg-emerald-400 animate-pulse"
+                        : "bg-slate-400"
+                    }`} />
+                    <span>{selectedBranchForDetails.status || "Active"}</span>
+                  </span>
+
+                  {/* Headcount Badge */}
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/15 text-white border border-white/20">
+                    <UsersIcon className="w-3.5 h-3.5 text-blue-300" />
+                    <span>{selectedBranchForDetails.employee_count ?? 0} Employees</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 4 Information Pillar Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              
+              {/* Card 1: Physical Location & Facility */}
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800 pb-2 border-b border-slate-200">
+                  <MapPinIcon className="w-4 h-4 text-blue-600" />
+                  <span>Facility Location & Address</span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Street Address</span>
+                    <p className="font-semibold text-slate-800">
+                      {selectedBranchForDetails.address || "Address not provided"}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">City / District</span>
+                      <p className="font-bold text-slate-700">
+                        {[selectedBranchForDetails.city, selectedBranchForDetails.district].filter(Boolean).join(" / ") || "Not set"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">State & Pincode</span>
+                      <p className="font-bold text-slate-700">
+                        {[selectedBranchForDetails.state, selectedBranchForDetails.pincode].filter(Boolean).join(" - ") || "Not set"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Country</span>
+                      <p className="font-bold text-slate-700">{selectedBranchForDetails.country || "India"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Timezone</span>
+                      <p className="font-mono font-bold text-slate-700">{selectedBranchForDetails.timezone || "Asia/Kolkata (GMT+5:30)"}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Branch Management & Contact */}
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800 pb-2 border-b border-slate-200">
+                  <IdentificationIcon className="w-4 h-4 text-indigo-600" />
+                  <span>Facility Administration & Contact</span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Branch Head / Manager</span>
+                      <p className="font-bold text-slate-900">{selectedBranchForDetails.manager || "Unassigned"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Manager ID</span>
+                      <p className="font-mono text-[11px] font-bold text-slate-600">{selectedBranchForDetails.manager_id || "N/A"}</p>
+                    </div>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Official Branch Email</span>
+                    <p className="font-semibold text-blue-600 flex items-center gap-1.5 mt-0.5">
+                      <EnvelopeIcon className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{selectedBranchForDetails.email || "No email configured"}</span>
+                    </p>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Direct Telephone / Helpdesk</span>
+                    <p className="font-semibold text-slate-800 flex items-center gap-1.5 mt-0.5">
+                      <PhoneIcon className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{selectedBranchForDetails.phone || "No phone registered"}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Shift Hours & Attendance Policies */}
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800 pb-2 border-b border-slate-200">
+                  <ClockIcon className="w-4 h-4 text-purple-600" />
+                  <span>Operating Hours & Shift Policies</span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Daily Shift Hours</span>
+                      <p className="font-mono font-black text-slate-900">
+                        {selectedBranchForDetails.opening_time || "09:00"} &mdash; {selectedBranchForDetails.closing_time || "18:00"}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Weekly Off</span>
+                      <p className="font-bold text-indigo-700">{selectedBranchForDetails.weekly_off || "Sunday"}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 bg-white p-2.5 rounded-xl border border-slate-200/60">
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Grace Period</span>
+                      <p className="font-black text-slate-800">{selectedBranchForDetails.grace_period_mins || 15} mins</p>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Half-Day Min</span>
+                      <p className="font-black text-slate-800">{selectedBranchForDetails.half_day_hours || 4.5} hrs</p>
+                    </div>
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block">Full-Day Min</span>
+                      <p className="font-black text-slate-800">{selectedBranchForDetails.full_day_hours || 8.5} hrs</p>
+                    </div>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Working Days</span>
+                    <p className="font-semibold text-slate-700">{selectedBranchForDetails.working_days || selectedBranchForDetails.workingDays || "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday"}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Payroll, Compliance & Geo-Fencing */}
+              <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl space-y-3">
+                <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800 pb-2 border-b border-slate-200">
+                  <ShieldCheckIcon className="w-4 h-4 text-emerald-600" />
+                  <span>Statutory Payroll & Geo-Fencing</span>
+                </div>
+                <div className="space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Professional Tax (PT) State</span>
+                      <p className="font-bold text-slate-800">{selectedBranchForDetails.pt_state || selectedBranchForDetails.state || "Madhya Pradesh"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Cost Center</span>
+                      <p className="font-mono font-black text-emerald-700">{selectedBranchForDetails.cost_center || "CC-MAIN"}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Geo-Fencing Enforcement</span>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-bold mt-0.5 ${
+                        Number(selectedBranchForDetails.geo_fencing) === 1 ? "text-emerald-700" : "text-slate-500"
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${Number(selectedBranchForDetails.geo_fencing) === 1 ? "bg-emerald-500" : "bg-slate-400"}`} />
+                        {Number(selectedBranchForDetails.geo_fencing) === 1 ? "Enforced" : "Disabled"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Permitted Radius</span>
+                      <p className="font-mono font-bold text-slate-700">{selectedBranchForDetails.geo_radius || 200} Meters</p>
+                    </div>
+                  </div>
+                  <div className="pt-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">System Facility UUID</span>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <code className="text-[10px] font-mono text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded truncate max-w-[280px]">
+                        {selectedBranchForDetails.id}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(selectedBranchForDetails.id);
+                          setCopiedBranchUuid(true);
+                          setTimeout(() => setCopiedBranchUuid(false), 2000);
+                        }}
+                        className="text-[10px] font-bold px-2 py-0.5 bg-slate-200 hover:bg-slate-300 rounded text-slate-700 cursor-pointer"
+                        title="Copy Branch UUID"
+                      >
+                        {copiedBranchUuid ? "Copied!" : "Copy"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            {/* Audit Timestamps & Footer Action Bar */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
+              <div className="text-[11px] text-slate-400">
+                <span>Created: <strong>{selectedBranchForDetails.created_at ? new Date(selectedBranchForDetails.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : "Initial"}</strong></span>
+                <span className="mx-2">&bull;</span>
+                <span>Last Updated: <strong>{selectedBranchForDetails.updated_at ? new Date(selectedBranchForDetails.updated_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : "Recent"}</strong></span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleTenantBranchStatus(selectedBranchForDetails)}
+                  disabled={togglingBranchId === selectedBranchForDetails.id}
+                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer border flex items-center gap-1.5 ${
+                    (selectedBranchForDetails.status || "Active").toLowerCase() === "active"
+                      ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                      : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                  } disabled:opacity-50`}
+                >
+                  {togglingBranchId === selectedBranchForDetails.id && <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {(selectedBranchForDetails.status || "Active").toLowerCase() === "active"
+                      ? "Deactivate Branch"
+                      : "Activate Branch"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBranchDetailsModalOpen(false);
+                    setSelectedBranchForDetails(null);
+                  }}
+                  className="px-5 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* =========================================================================
+          MODAL: COMPANY BRANCH NETWORK & SPECIFICATIONS (FROM REGISTERED COMPANIES TABLE)
+          ========================================================================= */}
+      <Modal
+        isOpen={isCompanyBranchesModalOpen && Boolean(selectedCompanyForBranches)}
+        onClose={() => {
+          setIsCompanyBranchesModalOpen(false);
+          setSelectedCompanyForBranches(null);
+        }}
+        title={`${selectedCompanyForBranches?.name || "Company"} — BRANCH NETWORK & FACILITIES`}
+        size="3xl"
+      >
+        {selectedCompanyForBranches && (
+          <div className="space-y-5">
+            {/* Company Banner */}
+            <div className="p-4 bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-2xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center font-black text-lg text-white">
+                  {getInitials(selectedCompanyForBranches.name)}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-black text-white">{selectedCompanyForBranches.name}</h3>
+                    <span className="font-mono text-xs font-bold bg-white/20 text-blue-200 px-2 py-0.5 rounded">
+                      DB: {selectedCompanyForBranches.db}
+                    </span>
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                      {selectedCompanyForBranches.status || "Active"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-blue-200/80 mt-1">
+                    Owner: <strong className="text-white">{selectedCompanyForBranches.ownerName}</strong> &bull; Email: <span className="font-mono text-white">{selectedCompanyForBranches.emailAddress}</span> &bull; Quota: <strong className="text-white">{companyBranchesList.length} / 50 Facilities</strong>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCompanyBranchesModalOpen(false);
+                    loadCompanyLiveData(selectedCompanyForBranches, true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-black text-indigo-900 bg-white hover:bg-blue-50 transition shadow-xs cursor-pointer flex items-center gap-1.5"
+                  title="Inspect full live data in Company Inspector tab"
+                >
+                  <span>Open Full Inspector</span>
+                  <ArrowTopRightOnSquareIcon className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Branches Content */}
+            {loadingCompanyBranches ? (
+              <div className="py-12 text-center text-slate-500 font-medium space-y-2">
+                <ArrowPathIcon className="w-7 h-7 text-blue-600 animate-spin mx-auto" />
+                <p className="text-xs font-bold">Querying live branch facilities from tenant database...</p>
+              </div>
+            ) : companyBranchesList.length === 0 ? (
+              <div className="py-10 text-center bg-slate-50 border border-slate-200/80 rounded-2xl p-6 space-y-2">
+                <BuildingOffice2Icon className="w-10 h-10 text-slate-300 mx-auto" />
+                <p className="text-sm font-bold text-slate-800">No branch facilities configured</p>
+                <p className="text-xs text-slate-500">This company tenant currently has no branches recorded in its database.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-500 px-1">
+                  <span>Configured Branch Facilities ({companyBranchesList.length})</span>
+                  <span className="text-[11px] text-slate-400">All statutory policies and operating shifts active</span>
+                </div>
+
+                <div className="space-y-3 max-h-[58vh] overflow-y-auto pr-1">
+                  {companyBranchesList.map((b) => {
+                    const isBranchActive = (b.status || "Active").toLowerCase() === "active";
+                    const isToggling = togglingBranchId === b.id;
+
+                    return (
+                      <div key={b.id} className="p-4 bg-white border border-slate-200/90 rounded-2xl shadow-xs hover:border-blue-300 transition space-y-3">
+                        {/* Branch Card Top Row */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+                              <BuildingOfficeIcon className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h4 className="font-black text-slate-900 text-sm">{b.branch_name || b.branchName || "Main Facility"}</h4>
+                                <span className="font-mono text-xs font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                                  {b.branch_code || b.branchCode || "HQ"}
+                                </span>
+                                {b.branch_type && (
+                                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                                    {b.branch_type}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {[b.address, b.city, b.state].filter(Boolean).join(", ") || "India"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {/* Headcount */}
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-blue-50 text-blue-700 border border-blue-100">
+                              <UsersIcon className="w-3.5 h-3.5" />
+                              <span>{b.employee_count ?? 0} Employees</span>
+                            </span>
+
+                            {/* Status */}
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                              isBranchActive
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${isBranchActive ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+                              <span>{isBranchActive ? "Active" : "Inactive"}</span>
+                            </span>
+
+                            {/* 1-Click Status Toggle */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTenantBranchStatus(b)}
+                              disabled={isToggling}
+                              className={`px-3 py-1 rounded-lg text-xs font-black transition cursor-pointer border ${
+                                isBranchActive
+                                  ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                                  : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                              } disabled:opacity-50`}
+                            >
+                              {isToggling ? (
+                                <ArrowPathIcon className="w-3.5 h-3.5 animate-spin mx-auto" />
+                              ) : isBranchActive ? (
+                                "Deactivate"
+                              ) : (
+                                "Activate"
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 3 Grid Specs */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          {/* Management & Contact */}
+                          <div className="bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/60 space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Administration</span>
+                            <p className="font-bold text-slate-900">{b.manager || "Unassigned"}</p>
+                            <p className="text-[11px] text-blue-600 truncate">{b.email || "No email"}</p>
+                            <p className="text-[11px] text-slate-500">{b.phone || "No phone"}</p>
+                          </div>
+
+                          {/* Shifts & Timings */}
+                          <div className="bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/60 space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Shift Policies</span>
+                            <p className="font-mono font-bold text-slate-900">{b.opening_time || "09:00"} - {b.closing_time || "18:00"}</p>
+                            <p className="text-[11px] text-slate-600">Off: <strong className="text-slate-800">{b.weekly_off || "Sunday"}</strong></p>
+                            <p className="text-[11px] text-slate-500">Grace: {b.grace_period_mins || 15}m | Half: {b.half_day_hours || 4.5}h</p>
+                          </div>
+
+                          {/* Statutory & Location */}
+                          <div className="bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/60 space-y-1">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block">Payroll & Location</span>
+                            <p className="font-semibold text-slate-800">PT: {b.pt_state || b.state || "Default"}</p>
+                            <p className="font-mono text-[11px] text-emerald-700 font-bold">CC: {b.cost_center || "CC-MAIN"}</p>
+                            <p className="text-[11px] text-slate-500">Geo: {Number(b.geo_fencing) === 1 ? `Enforced (${b.geo_radius || 200}m)` : `Disabled`}</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Footer */}
+            <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+              <span className="text-xs text-slate-400">Total {companyBranchesList.length} operational facilities in tenant database</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCompanyBranchesModalOpen(false);
+                  setSelectedCompanyForBranches(null);
+                }}
+                className="px-5 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* =========================================================================

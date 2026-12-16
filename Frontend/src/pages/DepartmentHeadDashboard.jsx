@@ -7,7 +7,6 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   ExclamationTriangleIcon,
-  BuildingOffice2Icon,
   HomeIcon,
   ChevronRightIcon,
   ArrowLeftIcon
@@ -102,7 +101,7 @@ export default function DepartmentHeadDashboard() {
       return "reports";
     }
     if (rawTab.includes("approval") || ["leave-approvals", "expense-approvals", "purchase-approvals", "asset-requests", "payroll-approvals"].includes(rawTab) || rawModule === "approvals") {
-      return "tickets";
+      return "approvals";
     }
     if (["alerts", "announcements", "messages", "notifications"].includes(rawTab) || rawModule === "notifications") {
       return "settings";
@@ -139,12 +138,10 @@ export default function DepartmentHeadDashboard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const activeCompany = localStorage.getItem("selected_company_name") || "NIB Insurance";
-
   return (
-    <div className="w-full space-y-5">
+    <div className="smarthr-page-layout w-full space-y-4 pb-10">
       {/* 1. TOP HEADER & BREADCRUMBS */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs">
+      <div className="smarthr-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-[5px] border border-[#EDEDED] shadow-xs">
         <div className="flex items-center gap-2 text-xs">
           <button
             onClick={() => setSearchParams({ module: "dashboard", tab: "overview" })}
@@ -161,18 +158,13 @@ export default function DepartmentHeadDashboard() {
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800 shadow-2xs">
-            <BuildingOffice2Icon className="w-4 h-4 text-slate-500" />
-            <span>{activeCompany}</span>
-          </div>
-
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => window.location.reload()}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[5px] border border-[#E5E7EB] bg-white hover:bg-[#F9FAFB] text-xs font-semibold text-slate-700 transition cursor-pointer"
             title="Sync Data"
           >
-            <ArrowPathIcon className="w-3.5 h-3.5 text-slate-600" />
+            <ArrowPathIcon className="w-3.5 h-3.5 text-[#F26522]" />
             <span>Sync Data</span>
           </button>
         </div>
@@ -278,6 +270,14 @@ export default function DepartmentHeadDashboard() {
           <DeptSettingsModule
             subTab={activeSubTab}
             onNavigate={handleSubNavigate}
+            onOpenModule={(mod, tab) => {
+              if (mod === "tickets") {
+                navigate("/tickets");
+              } else {
+                setSearchParams(tab ? { module: mod, tab } : { module: mod });
+              }
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
             onShowToast={showToast}
           />
         )}
@@ -319,3 +319,4 @@ export default function DepartmentHeadDashboard() {
     </div>
   );
 }
+

@@ -21,12 +21,40 @@ const getBranchFilter = (req, tableAlias = '') => {
     return {
       branchId: activeBranchId,
       branchName: activeBranchName,
-      sql: `AND (${prefix}branch_id = :branchId OR ${prefix}branch = :branchName OR ${prefix}branch_id IS NULL OR :branchName IS NULL)`,
-      replacements: { branchId: activeBranchId, branchName: activeBranchName || null }
+      sql: `AND (${prefix}branch_id = :branchId OR ${prefix}branch = :branchName OR ${prefix}branch = :branchId OR ${prefix}branch_id IS NULL)`,
+      replacements: { branchId: activeBranchId, branchName: activeBranchName || String(activeBranchId) }
     };
   }
   return { sql: '', replacements: {} };
 };
+
+/**
+ * 0. Reception Active Branches List (Real Tenant Company Branches)
+ */
+const getReceptionBranches = asyncHandler(async (req, res) => {
+  const branches = await req.tenantDb.query(`
+    SELECT b.id, b.branch_code, b.branch_name, b.city, b.state, b.status,
+           COALESCE(e.emp_count, 0) as headcount,
+           COALESCE(v.visitor_count, 0) as visitor_count
+    FROM branches b
+    LEFT JOIN (
+      SELECT branch_id, COUNT(*) as emp_count
+      FROM employees
+      WHERE branch_id IS NOT NULL
+      GROUP BY branch_id
+    ) e ON b.id = e.branch_id
+    LEFT JOIN (
+      SELECT branch_id, COUNT(*) as visitor_count
+      FROM visitors
+      WHERE deleted_at IS NULL
+      GROUP BY branch_id
+    ) v ON b.id = v.branch_id
+    WHERE b.deleted_at IS NULL AND b.status = 'Active'
+    ORDER BY headcount DESC, b.branch_name ASC
+  `, { type: QueryTypes.SELECT });
+
+  return res.status(200).json(new ApiResponse(200, branches, 'Active reception branches retrieved successfully.'));
+});
 
 /**
  * Helper to build Date filter clause
@@ -135,10 +163,10 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
     : `SELECT COUNT(*) as count FROM visitors WHERE deleted_at IS NULL AND YEAR(created_at) = :targetYear AND MONTH(created_at) = :targetMonth ${branchFilter.sql}`;
   const [totalVisitorsRes] = await req.tenantDb.query(totalVisitorsSql, { replacements, type: QueryTypes.SELECT });
 
-  // 2. Currently Inside Visitors (Checked In and check_out_time IS NULL)
+  // 2. Currently Inside Visitors (Checked In / Inside and check_out_time IS NULL)
   const [currentlyInsideRes] = await req.tenantDb.query(`
     SELECT COUNT(*) as count FROM visitors 
-    WHERE visitor_status = 'Checked In' 
+    WHERE visitor_status IN ('Checked In', 'Inside') 
       AND check_in_time IS NOT NULL 
       AND check_out_time IS NULL 
       AND deleted_at IS NULL 
@@ -193,8 +221,8 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
 
   // 8. Upcoming Appointments count
   const apptSql = targetDate
-    ? `SELECT COUNT(*) as count FROM visitor_appointments WHERE status = 'Scheduled' AND DATE(appointment_date) = :targetDate AND deleted_at IS NULL ${branchFilter.sql}`
-    : `SELECT COUNT(*) as count FROM visitor_appointments WHERE status = 'Scheduled' AND YEAR(appointment_date) = :targetYear AND MONTH(appointment_date) = :targetMonth AND deleted_at IS NULL ${branchFilter.sql}`;
+    ? `SELECT COUNT(*) as count FROM visitor_appointments WHERE status IN ('Scheduled', 'Confirmed') AND DATE(appointment_date) = :targetDate AND deleted_at IS NULL ${branchFilter.sql}`
+    : `SELECT COUNT(*) as count FROM visitor_appointments WHERE status IN ('Scheduled', 'Confirmed') AND YEAR(appointment_date) = :targetYear AND MONTH(appointment_date) = :targetMonth AND deleted_at IS NULL ${branchFilter.sql}`;
   const [upcomingAppRes] = await req.tenantDb.query(apptSql, { replacements, type: QueryTypes.SELECT });
 
   // 9. Today's / Date / Month's Meetings count
@@ -227,11 +255,11 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
     WHERE delivery_status IN ('Received at Desk', 'Notified Receiver') AND deleted_at IS NULL ${branchFilter.sql}
   `, { replacements: branchFilter.replacements, type: QueryTypes.SELECT });
 
-  // 14. Total Visitors This Calendar Month (Unified across visits & visitors)
+  // 14. Total Visitors This Calendar Month
   const [monthTotalRes] = await req.tenantDb.query(`
     SELECT COUNT(*) as count FROM visitors 
-    WHERE deleted_at IS NULL AND YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE()) ${branchFilter.sql}
-  `, { replacements: branchFilter.replacements, type: QueryTypes.SELECT }).catch(() => [[{ count: 0 }]]);
+    WHERE deleted_at IS NULL AND YEAR(created_at) = :targetYear AND MONTH(created_at) = :targetMonth ${branchFilter.sql}
+  `, { replacements: { targetYear, targetMonth, ...branchFilter.replacements }, type: QueryTypes.SELECT }).catch(() => [[{ count: 0 }]]);
 
   // 15. Pending Check-Outs (Currently Inside awaiting departure)
   const [pendingCheckoutsRes] = await req.tenantDb.query(`
@@ -239,11 +267,11 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
     WHERE visitor_status IN ('Checked In', 'Inside') AND check_in_time IS NOT NULL AND check_out_time IS NULL AND deleted_at IS NULL ${branchFilter.sql}
   `, { replacements: branchFilter.replacements, type: QueryTypes.SELECT }).catch(() => [[{ count: 0 }]]);
 
-  // Analytics: Daily Trend (Last 7 Days)
+  // Analytics: Daily Trend (Last 30 Days)
   const dailyAnalytics = await req.tenantDb.query(`
     SELECT DATE_FORMAT(created_at, '%Y-%m-%d') as date, DATE_FORMAT(created_at, '%d %b') as display_date, COUNT(*) as visitor_count
     FROM visitors
-    WHERE created_at >= CURDATE() - INTERVAL 7 DAY AND deleted_at IS NULL ${branchFilter.sql}
+    WHERE created_at >= CURDATE() - INTERVAL 30 DAY AND deleted_at IS NULL ${branchFilter.sql}
     GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d'), DATE_FORMAT(created_at, '%d %b')
     ORDER BY date ASC
   `, { replacements: branchFilter.replacements, type: QueryTypes.SELECT }).catch(() => []);
@@ -316,7 +344,7 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
            department, branch, pass_number, check_in_time, expected_duration, photo,
            TIMESTAMPDIFF(MINUTE, check_in_time, NOW()) as live_duration_mins
     FROM visitors
-    WHERE visitor_status = 'Checked In' AND check_in_time IS NOT NULL AND check_out_time IS NULL AND deleted_at IS NULL ${branchFilter.sql}
+    WHERE visitor_status IN ('Checked In', 'Inside') AND check_in_time IS NOT NULL AND check_out_time IS NULL AND deleted_at IS NULL ${branchFilter.sql}
     ORDER BY check_in_time ASC
   `, { replacements: branchFilter.replacements, type: QueryTypes.SELECT });
 
@@ -351,9 +379,10 @@ const getReceptionOverviewStats = asyncHandler(async (req, res) => {
 
   // Upcoming Appointments List
   const upcomingAppointmentsList = await req.tenantDb.query(`
-    SELECT id, appointment_code, visitor_name, mobile_number, email, company_name,
-           person_to_meet, department, appointment_date, start_time, end_time,
-           meeting_purpose, status
+    SELECT id, appointment_code, visitor_name, mobile_number, email,
+           COALESCE(NULLIF(TRIM(organization), ''), 'Guest') as company_name,
+           host_employee_name as person_to_meet, department, appointment_date, start_time, end_time,
+           purpose as meeting_purpose, status
     FROM visitor_appointments
     WHERE status IN ('Scheduled', 'Confirmed') AND deleted_at IS NULL ${branchFilter.sql}
     ORDER BY appointment_date ASC, start_time ASC LIMIT 6
@@ -1030,8 +1059,25 @@ const updateVisitor = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const {
     visitor_name, mobile_number, email, organization, designation,
-    department, person_to_meet, purpose_of_visit, remarks, expected_duration
+    department, person_to_meet, purpose_of_visit, remarks, expected_duration,
+    branch, branch_id, visitor_category, visitor_status
   } = req.body;
+
+  let resolvedBranchId = branch_id || null;
+  if (!resolvedBranchId && branch) {
+    const [bRow] = await req.tenantDb.query(
+      "SELECT id FROM branches WHERE branch_name = :branch AND deleted_at IS NULL LIMIT 1",
+      { replacements: { branch }, type: QueryTypes.SELECT }
+    ).catch(() => []);
+    if (bRow?.id) resolvedBranchId = bRow.id;
+  }
+
+  let extraTimeSql = '';
+  if (visitor_status && ['Checked In', 'Inside'].includes(visitor_status)) {
+    extraTimeSql = `, check_in_time = COALESCE(check_in_time, NOW()), check_out_time = NULL`;
+  } else if (visitor_status === 'Checked Out') {
+    extraTimeSql = `, check_in_time = COALESCE(check_in_time, NOW()), check_out_time = COALESCE(check_out_time, NOW())`;
+  }
 
   await req.tenantDb.query(`
     UPDATE visitors 
@@ -1045,6 +1091,11 @@ const updateVisitor = asyncHandler(async (req, res) => {
         purpose_of_visit = COALESCE(:purpose_of_visit, purpose_of_visit),
         remarks = COALESCE(:remarks, remarks),
         expected_duration = COALESCE(:expected_duration, expected_duration),
+        branch = COALESCE(:branch, branch),
+        branch_id = COALESCE(:branch_id, branch_id),
+        visitor_category = COALESCE(:visitor_category, visitor_category),
+        visitor_status = COALESCE(:visitor_status, visitor_status)
+        ${extraTimeSql},
         updated_at = NOW()
     WHERE id = :id
   `, {
@@ -1059,11 +1110,26 @@ const updateVisitor = asyncHandler(async (req, res) => {
       person_to_meet: person_to_meet || null,
       purpose_of_visit: purpose_of_visit || null,
       remarks: remarks || null,
-      expected_duration: expected_duration ? parseInt(expected_duration, 10) : null
+      expected_duration: expected_duration ? parseInt(expected_duration, 10) : null,
+      branch: branch || null,
+      branch_id: resolvedBranchId || null,
+      visitor_category: visitor_category || null,
+      visitor_status: visitor_status || null
     }
   });
 
   const [updated] = await req.tenantDb.query("SELECT * FROM visitors WHERE id = ? LIMIT 1", { replacements: [id], type: QueryTypes.SELECT });
+  if (updated) {
+    await logVisitorAction(req.tenantDb, {
+      visitorId: updated.id,
+      visitorCode: updated.visitor_code,
+      passNumber: updated.pass_number,
+      action: 'Record Updated / Corrected',
+      performedBy: req.user?.email || 'Receptionist',
+      performerRole: req.user?.role || 'Receptionist',
+      details: { visitor_status, branch, department, person_to_meet }
+    });
+  }
   return res.status(200).json(new ApiResponse(200, updated, 'Visitor details updated successfully.'));
 });
 
@@ -1304,11 +1370,15 @@ const getAppointments = asyncHandler(async (req, res) => {
 const createAppointment = asyncHandler(async (req, res) => {
   const {
     visitor_name, mobile_number, email, organization, host_employee_id,
-    host_employee_name, department, appointment_date, appointment_time,
-    expected_duration = 60, purpose, notes
+    host_employee_name, person_to_meet, department, appointment_date, appointment_time, start_time,
+    expected_duration = 60, purpose, meeting_purpose, notes
   } = req.body;
 
-  if (!visitor_name || !host_employee_name || !appointment_date || !appointment_time) {
+  const resolvedHostName = host_employee_name || person_to_meet;
+  const resolvedApptTime = appointment_time || start_time;
+  const resolvedPurpose = purpose || meeting_purpose || 'Business Meeting';
+
+  if (!visitor_name || !resolvedHostName || !appointment_date || !resolvedApptTime) {
     throw new ApiError(400, 'Visitor name, host employee, appointment date and time are required.');
   }
 
@@ -1335,10 +1405,10 @@ const createAppointment = asyncHandler(async (req, res) => {
     replacements: {
       id, appointment_code, visitor_name, mobile_number: mobile_number || null,
       email: email || null, organization: organization || 'Guest',
-      host_employee_id: host_employee_id || null, host_employee_name,
+      host_employee_id: host_employee_id || null, host_employee_name: resolvedHostName,
       department: department || null, branchId, branch,
-      appointment_date, appointment_time, expected_duration: parseInt(expected_duration, 10) || 60,
-      purpose: purpose || 'Official Discussion', notes: notes || null, createdBy
+      appointment_date, appointment_time: resolvedApptTime, expected_duration: parseInt(expected_duration, 10) || 60,
+      purpose: resolvedPurpose, notes: notes || null, createdBy
     }
   });
 
@@ -1347,7 +1417,7 @@ const createAppointment = asyncHandler(async (req, res) => {
     visitorId: null,
     visitorName: visitor_name,
     hostId: host_employee_id,
-    hostName: host_employee_name,
+    hostName: resolvedHostName,
     title: `New Appointment Scheduled: ${visitor_name}`,
     message: `Appointment scheduled for ${appointment_date} at ${appointment_time} regarding ${purpose || 'Meeting'}.`,
     type: 'APPOINTMENT_SCHEDULED'
@@ -1974,6 +2044,7 @@ const getReceptionEmployeeDirectory = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  getReceptionBranches,
   getReceptionOverviewStats,
   getVisitors,
   lookupRepeatVisitor,

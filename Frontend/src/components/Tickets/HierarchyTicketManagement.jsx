@@ -117,6 +117,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [ticketLoadError, setTicketLoadError] = useState("");
 
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState("");
@@ -218,11 +219,15 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
       };
 
       const res = await fetchHierarchyTickets(params);
-      if (res?.data) {
-        setTickets(Array.isArray(res.data) ? res.data : []);
+      if (!Array.isArray(res?.data)) {
+        throw new Error("Ticket response was not a list.");
       }
+
+      setTicketLoadError("");
+      setTickets(res.data.filter(ticket => !ticket?.is_demo));
     } catch (err) {
       console.error("Failed to load tickets:", err);
+      setTicketLoadError(err.message || "Failed to load tickets.");
       showToast(err.message || "Failed to load tickets", "error");
     } finally {
       setLoading(false);
@@ -519,9 +524,10 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
     selectedTicket.raised_by_email === user?.email
   );
   const canActOnTicket = isSuperOrAdmin || isAssignee || (isManager && !isCreator);
+  const displayedStats = stats;
 
   return (
-    <div className="space-y-6">
+    <div className="smarthr-page-layout space-y-6">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -540,15 +546,19 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
         </div>
       )}
 
-      {/* 1. Clean Header & Action Button */}
-      <div className="bg-slate-900 rounded-2xl p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800">
+      {/* 1. SmartHR Dark Header & Action Button */}
+      <div className="ticket-dark-header bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-[5px] p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-800">
         <div className="flex items-center gap-3">
-          <span className="p-2.5 bg-indigo-500/20 text-indigo-300 rounded-xl border border-indigo-400/30">
+          <span className="p-2.5 bg-indigo-500/20 text-indigo-300 rounded-[5px] border border-indigo-400/30">
             <TicketIcon className="w-6 h-6" />
           </span>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white">Ticket</h1>
-            <p className="text-xs text-slate-400 font-medium">Hierarchy Support & Dual-Approval Workflow</p>
+            <h1
+              className="text-base sm:text-lg font-bold tracking-tight text-white"
+              style={{ color: "#FFFFFF" }}
+            >
+              Hierarchy Support & Dual-Approval Workflow
+            </h1>
           </div>
         </div>
 
@@ -558,7 +568,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
               loadStatsAndCategories();
               loadTickets(true);
             }}
-            className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 transition flex items-center justify-center text-xs font-bold"
+            className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-[5px] border border-slate-700 transition flex items-center justify-center text-xs font-bold"
             title="Refresh Tickets"
           >
             <ArrowPathIcon className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
@@ -566,7 +576,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
 
           <button
             onClick={handleOpenCreateModal}
-            className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all border border-indigo-400/40"
+            className="inline-flex items-center gap-2 bg-[#F26522] hover:bg-[#E05615] active:bg-[#C94A12] text-white px-5 py-2.5 rounded-[5px] font-bold text-xs shadow-lg shadow-[#F26522]/30 transition-all border border-[#F26522]"
           >
             <PlusIcon className="w-4 h-4" />
             <span>Raise New Ticket</span>
@@ -581,7 +591,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <span className="text-[11px] font-bold uppercase tracking-wider">Total</span>
             <TicketIcon className="w-4 h-4 text-slate-400" />
           </div>
-          <p className="text-2xl font-black text-slate-800 mt-2">{stats.total || 0}</p>
+          <p className="text-2xl font-black text-slate-800 mt-2">{displayedStats.total || 0}</p>
           <span className="text-[10px] text-slate-400 font-medium">All logged tickets</span>
         </div>
 
@@ -591,7 +601,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <ClockIcon className="w-4 h-4 text-sky-500" />
           </div>
           <p className="text-2xl font-black text-sky-700 mt-2">
-            {(stats.open || 0) + (stats.assigned || 0)}
+            {(displayedStats.open || 0) + (displayedStats.assigned || 0)}
           </p>
           <span className="text-[10px] text-sky-500 font-medium">Awaiting action</span>
         </div>
@@ -601,7 +611,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <span className="text-[11px] font-bold uppercase tracking-wider">In Progress</span>
             <ArrowTrendingUpIcon className="w-4 h-4 text-blue-500" />
           </div>
-          <p className="text-2xl font-black text-blue-700 mt-2">{stats.in_progress || 0}</p>
+          <p className="text-2xl font-black text-blue-700 mt-2">{displayedStats.in_progress || 0}</p>
           <span className="text-[10px] text-blue-500 font-medium">Currently being resolved</span>
         </div>
 
@@ -610,7 +620,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <span className="text-[11px] font-bold uppercase tracking-wider">Escalated</span>
             <ArrowUpRightIcon className="w-4 h-4 text-purple-500" />
           </div>
-          <p className="text-2xl font-black text-purple-700 mt-2">{stats.escalated || 0}</p>
+          <p className="text-2xl font-black text-purple-700 mt-2">{displayedStats.escalated || 0}</p>
           <span className="text-[10px] text-purple-500 font-medium">Higher management queue</span>
         </div>
 
@@ -619,7 +629,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <span className="text-[11px] font-bold uppercase tracking-wider">Resolved</span>
             <CheckCircleIcon className="w-4 h-4 text-emerald-500" />
           </div>
-          <p className="text-2xl font-black text-emerald-700 mt-2">{stats.resolved || 0}</p>
+          <p className="text-2xl font-black text-emerald-700 mt-2">{displayedStats.resolved || 0}</p>
           <span className="text-[10px] text-emerald-500 font-medium">Completed resolutions</span>
         </div>
 
@@ -628,7 +638,7 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
             <span className="text-[11px] font-bold uppercase tracking-wider">Closed</span>
             <LockClosedIcon className="w-4 h-4 text-slate-400" />
           </div>
-          <p className="text-2xl font-black text-slate-700 mt-2">{stats.closed || 0}</p>
+          <p className="text-2xl font-black text-slate-700 mt-2">{displayedStats.closed || 0}</p>
           <span className="text-[10px] text-slate-400 font-medium">Archived & finalized</span>
         </div>
       </div>
@@ -775,6 +785,12 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
           </div>
         </div>
 
+        {ticketLoadError && (
+          <div role="alert" className="mx-5 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+            Could not refresh tickets: {ticketLoadError}.
+          </div>
+        )}
+
         {/* Tickets Table */}
         <div className="overflow-x-auto">
           {loading ? (
@@ -830,16 +846,11 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
                       </td>
 
                       {/* Subject & Category & Description */}
-                      <td className="py-3.5 px-4 max-w-sm">
-                        <div className="font-bold text-slate-800" title={t.subject}>
+                      <td className="py-2.5 px-4 max-w-xs">
+                        <div className="font-bold text-slate-800 truncate" title={t.description ? `${t.subject} — ${t.description}` : t.subject}>
                           {t.subject}
                         </div>
-                        {t.description && (
-                          <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-2" title={t.description}>
-                            {t.description}
-                          </div>
-                        )}
-                        <div className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-1">
+                        <div className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                           <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
                             {t.category}
                           </span>
@@ -873,22 +884,24 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
                       {/* Dual Approvals (Dept Head & HR) */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="flex flex-col gap-1 text-[10px]">
-                          <div className="flex items-center gap-1">
-                            <span className="font-semibold text-slate-400 w-9">Dept:</span>
-                            {t.dept_head_status === "Approved" ? (
-                              <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
-                                <CheckCircleIcon className="w-3 h-3 text-emerald-600" /> Approved
-                              </span>
-                            ) : t.dept_head_status === "Rejected" ? (
-                              <span className="text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
-                                <XMarkIcon className="w-3 h-3 text-rose-600" /> Rejected
-                              </span>
-                            ) : (
-                              <span className="text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
-                                <ClockIcon className="w-3 h-3 text-amber-500" /> Pending
-                              </span>
-                            )}
-                          </div>
+                          {!["head", "hod", "departmenthead"].some((r) => String(t.raised_by_role || "").toLowerCase().includes(r)) && (
+                            <div className="flex items-center gap-1">
+                              <span className="font-semibold text-slate-400 w-9">Dept:</span>
+                              {t.dept_head_status === "Approved" ? (
+                                <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
+                                  <CheckCircleIcon className="w-3 h-3 text-emerald-600" /> Approved
+                                </span>
+                              ) : t.dept_head_status === "Rejected" ? (
+                                <span className="text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
+                                  <XMarkIcon className="w-3 h-3 text-rose-600" /> Rejected
+                                </span>
+                              ) : (
+                                <span className="text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-bold flex items-center gap-0.5">
+                                  <ClockIcon className="w-3 h-3 text-amber-500" /> Pending
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <div className="flex items-center gap-1">
                             <span className="font-semibold text-slate-400 w-9">HR:</span>
                             {t.hr_status === "Approved" ? (
@@ -942,101 +955,43 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
                       {/* Actions & Quick Approval directly in Listing */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          {/* Case 1: Rejected by either authority */}
                           {t.dept_head_status === "Rejected" || t.hr_status === "Rejected" || t.status === "Rejected" ? (
                             <span className="text-[11px] font-black text-rose-800 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-full flex items-center gap-1">
-                              <XMarkIcon className="w-3.5 h-3.5 text-rose-600" />
-                              Not Approved
+                              <XMarkIcon className="w-3.5 h-3.5 text-rose-600" />Not Approved
                             </span>
-                          ) : /* Case 2: Accepted by BOTH authorities */
-                          t.dept_head_status === "Approved" && t.hr_status === "Approved" ? (
+                          ) : t.dept_head_status === "Approved" && t.hr_status === "Approved" ? (
                             <span className="text-[11px] font-black text-emerald-800 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-full flex items-center gap-1">
-                              <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />
-                              Accepted
+                              <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />Accepted
                             </span>
-                          ) : /* Case 3: Logged-in user is HR Admin */
-                          isStrictHR ? (
+                          ) : isStrictHR ? (
                             t.hr_status !== "Approved" ? (
                               <>
-                                <button
-                                  onClick={(e) => handleQuickApproval(t.id, "hr", "Approved", e)}
-                                  disabled={approvingTicketId === t.id}
-                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
-                                  title="Approve ticket as HR"
-                                >
-                                  {approvingTicketId === t.id ? (
-                                    <ArrowPathIcon className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <CheckCircleIcon className="w-3.5 h-3.5" />
-                                  )}
+                                <button onClick={(e) => handleQuickApproval(t.id, "hr", "Approved", e)} disabled={approvingTicketId === t.id} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer" title="Approve ticket as HR">
+                                  {approvingTicketId === t.id ? <ArrowPathIcon className="w-3 h-3 animate-spin" /> : <CheckCircleIcon className="w-3.5 h-3.5" />}
                                   <span>Approve</span>
                                 </button>
-                                <button
-                                  onClick={(e) => handleQuickApproval(t.id, "hr", "Rejected", e)}
-                                  disabled={approvingTicketId === t.id}
-                                  className="px-2 py-1 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200 font-bold text-[11px] rounded-lg transition cursor-pointer"
-                                  title="Not Approve / Reject as HR"
-                                >
-                                  Not Approve
-                                </button>
+                                <button onClick={(e) => handleQuickApproval(t.id, "hr", "Rejected", e)} disabled={approvingTicketId === t.id} className="px-2 py-1 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200 font-bold text-[11px] rounded-lg transition cursor-pointer" title="Not Approve / Reject as HR">Not Approve</button>
                               </>
-                            ) : (
-                              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
-                                HR Approved • Awaiting Dept Head
-                              </span>
-                            )
-                          ) : /* Case 4: Logged-in user is Department Head */
-                          isStrictDeptHead ? (
-                            t.dept_head_status !== "Approved" ? (
+                            ) : <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">HR Approved • Awaiting Dept Head</span>
+                          ) : isStrictDeptHead ? (
+                            (t.dept_head_status !== "Approved" && !["head", "hod", "departmenthead"].some((r) => String(t.raised_by_role || "").toLowerCase().includes(r))) ? (
                               <>
-                                <button
-                                  onClick={(e) => handleQuickApproval(t.id, "dept_head", "Approved", e)}
-                                  disabled={approvingTicketId === t.id}
-                                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
-                                  title="Approve ticket as Department Head"
-                                >
-                                  {approvingTicketId === t.id ? (
-                                    <ArrowPathIcon className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <CheckCircleIcon className="w-3.5 h-3.5" />
-                                  )}
+                                <button onClick={(e) => handleQuickApproval(t.id, "dept_head", "Approved", e)} disabled={approvingTicketId === t.id} className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer" title="Approve ticket as Department Head">
+                                  {approvingTicketId === t.id ? <ArrowPathIcon className="w-3 h-3 animate-spin" /> : <CheckCircleIcon className="w-3.5 h-3.5" />}
                                   <span>Approve</span>
                                 </button>
-                                <button
-                                  onClick={(e) => handleQuickApproval(t.id, "dept_head", "Rejected", e)}
-                                  disabled={approvingTicketId === t.id}
-                                  className="px-2 py-1 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200 font-bold text-[11px] rounded-lg transition cursor-pointer"
-                                  title="Not Approve / Reject as Department Head"
-                                >
-                                  Not Approve
-                                </button>
+                                <button onClick={(e) => handleQuickApproval(t.id, "dept_head", "Rejected", e)} disabled={approvingTicketId === t.id} className="px-2 py-1 bg-rose-50 hover:bg-rose-100 active:bg-rose-200 text-rose-700 border border-rose-200 font-bold text-[11px] rounded-lg transition cursor-pointer" title="Not Approve / Reject as Department Head">Not Approve</button>
                               </>
-                            ) : (
-                              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
-                                Dept Approved • Awaiting HR
-                              </span>
-                            )
-                          ) : /* Case 5: Logged-in user is Elevated Admin / SuperAdmin (View Status Only - No actions) */
-                          isElevatedSuperOrAdmin ? (
-                            (t.dept_head_status === "Approved" || t.hr_status === "Approved") ? (
-                              <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
-                                Pending (1 of 2 Approved)
-                              </span>
-                            ) : (
-                              <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">
-                                Pending (Dept & HR)
-                              </span>
-                            )
-                          ) : /* Case 6: Logged-in user is Employee */
-                          (t.dept_head_status === "Approved" || t.hr_status === "Approved") ? (
-                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
-                              Pending (1 of 2 Approved)
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">
-                              Pending Approval
-                            </span>
-                          )}
+                            ) : <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">{["head", "hod", "departmenthead"].some((r) => String(t.raised_by_role || "").toLowerCase().includes(r)) ? "Awaiting HR Approval" : "Dept Approved • Awaiting HR"}</span>
+                          ) : isElevatedSuperOrAdmin ? (
+                            ["head", "hod", "departmenthead"].some((r) => String(t.raised_by_role || "").toLowerCase().includes(r)) ? (
+                              <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">Awaiting HR Approval</span>
+                            ) : (t.dept_head_status === "Approved" || t.hr_status === "Approved") ? (
+                              <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">Pending (1 of 2 Approved)</span>
+                            ) : <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">Pending (Dept & HR)</span>
+                          ) : (t.dept_head_status === "Approved" || t.hr_status === "Approved") ? (
+                            <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">Pending (1 of 2 Approved)</span>
+                          ) : <span className="text-[11px] font-semibold text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md">Pending Approval</span>}
                         </div>
                       </td>
                     </tr>
@@ -1184,7 +1139,9 @@ export default function HierarchyTicketManagement({ defaultTab = null }) {
                   )}
                 </select>
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Automatically defaults to your Reporting Manager. You can also route to Department Head or Senior HR.
+                  {hierarchyPreview?.isDeptHead
+                    ? "Department Head tickets automatically route to HR or Admin."
+                    : "Automatically defaults to your Reporting Manager. You can also route to Department Head or Senior HR."}
                 </p>
               </div>
 

@@ -34,6 +34,17 @@ export const getActiveCompanyContext = () => {
     }
   } catch (e) {}
 
+  // Employee requests must stay in the tenant assigned at login, even if this browser
+  // has a stale company selector value from a previous session.
+  try {
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const role = String(typeof user.role === "object" ? user.role?.name : user.role || "").toLowerCase().trim();
+    const assignedTenant = user.companyCode || user.company_code || user.companyId || user.company_id || user.tenantDb;
+    if (role === "employee" && assignedTenant && String(assignedTenant).trim() && assignedTenant !== "system_master_db") {
+      return String(assignedTenant).trim();
+    }
+  } catch (e) {}
+
   // 1. Explicit user selection has highest precedence
   const selectedDb = localStorage.getItem("selected_tenant_db");
   if (selectedDb && selectedDb.trim() && selectedDb !== "system_master_db") {
@@ -156,7 +167,11 @@ export const apiFetch = async (path, options = {}) => {
     if (!headers["X-Branch-Id"]) {
       if (activeBranchId && activeBranchId !== "ALL") {
         headers["X-Branch-Id"] = activeBranchId;
-        if (activeBranchName) headers["X-Branch-Name"] = encodeURIComponent(activeBranchName);
+        if (activeBranchName) {
+          headers["X-Branch-Name"] = /^[\x20-\x7E]+$/.test(activeBranchName)
+            ? activeBranchName
+            : encodeURIComponent(activeBranchName);
+        }
         if (activeBranchCode) headers["X-Branch-Code"] = activeBranchCode;
       } else {
         headers["X-Branch-Id"] = "ALL";
@@ -200,7 +215,17 @@ export const apiFetch = async (path, options = {}) => {
     }
 
     const text = await response.text();
-    const data = text ? JSON.parse(text) : {};
+    let data = {};
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        if (!response.ok) {
+          throw new Error(`Request failed (${response.status}): Endpoint unavailable.`);
+        }
+        throw new Error("Server returned an unexpected non-JSON response.");
+      }
+    }
 
     if (response.status === 401) {
       localStorage.removeItem("token");
@@ -254,6 +279,14 @@ export const invalidateTableCache = (tableName) => {
 // Generic MySQL Table CRUD Operations (with Instant In-Memory SWR Caching & Deduping)
 export const getTableData = async (tableName, bypassCache = false, branchScopeOverride = null) => {
   const isBranchTable = tableName === 'branch' || tableName === 'branches';
+  // Older backend instances may still reject the singular `department` alias
+  // for Employee, even though the canonical `departments` table is readable.
+  let requestTableName = tableName;
+  try {
+    const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+    const currentRole = String(typeof currentUser.role === "object" ? currentUser.role?.name : currentUser.role || "").toLowerCase().trim();
+    if (currentRole === "employee" && tableName === "department") requestTableName = "departments";
+  } catch (e) {}
   const currentCompany = getActiveCompanyContext();
   const currentBranch = branchScopeOverride || (isBranchTable ? 'ALL' : (localStorage.getItem("selected_branch_id") || "ALL"));
   const cacheKey = `${currentCompany}:${currentBranch}:${tableName}`;
@@ -277,7 +310,7 @@ export const getTableData = async (tableName, bypassCache = false, branchScopeOv
       if (branchScopeOverride) {
         fetchHeaders["X-Branch-Id"] = branchScopeOverride;
       }
-      const response = await apiFetch(`/api/table/${tableName}`, { headers: fetchHeaders });
+      const response = await apiFetch(`/api/table/${requestTableName}`, { headers: fetchHeaders });
       const data = response && response.success ? response.data : [];
       tableCache.set(cacheKey, { data, time: Date.now() });
       return data;
@@ -311,6 +344,7 @@ export const updateTableRecord = async (tableName, id, data) => {
   const response = await apiFetch(`/api/table/${tableName}/${id}`, {
     method: "PUT",
     body: JSON.stringify(data),
+    timeout: 30000,
   });
   invalidateTableCache(tableName);
   return response.success ? response.data : null;
@@ -743,6 +777,10 @@ export const buildCleanQuery = (params = {}) => {
 };
 
 // --- RECEPTIONIST APIS ---
+export const fetchReceptionBranches = async () => {
+  return await apiFetch('/api/reception/branches');
+};
+
 export const fetchReceptionOverview = async (params = {}) => {
   return await apiFetch(`/api/reception/overview${buildCleanQuery(params)}`);
 };
@@ -1166,6 +1204,104 @@ export const recordHrCheckOut = async (data) => {
     method: 'POST',
     body: JSON.stringify(data)
   });
+};
+
+export const fetchHrAutoPunchRules = async () => {
+  try {
+    return await apiFetch('/api/hr/attendance/auto-punch');
+  } catch (err) {
+    if (!String(err.message || '').includes('404')) throw err;
+    const settingsRes = await fetchHrSettings();
+    let rules = [];
+    try {
+      const raw = settingsRes?.data?.auto_punch_rules;
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) rules = parsed;
+    } catch {}
+    return { success: true, data: { rules, shifts: [] } };
+  }
+};
+
+export const saveHrAutoPunchRule = async (data) => {
+  try {
+    return await apiFetch('/api/hr/attendance/auto-punch', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  } catch (err) {
+    if (!String(err.message || '').includes('404')) throw err;
+    const current = await fetchHrAutoPunchRules();
+    const rules = [...(current?.data?.rules || [])];
+    const nextRule = {
+      employeeId: data.employeeId,
+      employeeCode: data.employeeCode,
+      checkInTime: data.checkInTime || '09:00',
+      checkOutTime: data.checkOutTime || '18:00',
+      autoCheckIn: Boolean(data.autoCheckIn),
+      autoCheckOut: Boolean(data.autoCheckOut),
+      enabled: Boolean(data.enabled),
+      updatedAt: new Date().toISOString()
+    };
+    const idx = rules.findIndex(
+      (r) => String(r.employeeId) === String(nextRule.employeeId) || (nextRule.employeeCode && r.employeeCode === nextRule.employeeCode)
+    );
+    if (idx >= 0) rules[idx] = { ...rules[idx], ...nextRule };
+    else rules.push(nextRule);
+
+    await updateHrSettings({ auto_punch_rules: JSON.stringify(rules) });
+    return { success: true, data: { rule: nextRule, rules, syncResult: { checkedIn: 0, checkedOut: 0 } } };
+  }
+};
+
+export const runHrAutoPunchSync = async () => {
+  try {
+    return await apiFetch('/api/hr/attendance/auto-punch/run', {
+      method: 'POST'
+    });
+  } catch (err) {
+    if (!String(err.message || '').includes('404')) throw err;
+    const current = await fetchHrAutoPunchRules();
+    const activeRules = (current?.data?.rules || []).filter((r) => r && r.enabled && (r.autoCheckIn || r.autoCheckOut));
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const currentHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const dailyRes = await fetchHrDailyAttendance({ date: todayStr }).catch(() => ({ data: [] }));
+    const todayRows = dailyRes?.data || [];
+
+    let checkedIn = 0;
+    let checkedOut = 0;
+    for (const rule of activeRules) {
+      const inHHMM = String(rule.checkInTime || '09:00').slice(0, 5);
+      const outHHMM = String(rule.checkOutTime || '18:00').slice(0, 5);
+      const att = todayRows.find(
+        (a) => String(a.empId) === String(rule.employeeCode) || String(a.empId) === String(rule.employeeId) || String(a.employeeCode) === String(rule.employeeCode)
+      );
+      if (rule.autoCheckIn && currentHHMM >= inHHMM && (!att || !att.checkIn)) {
+        await recordHrCheckIn({
+          employee_id: rule.employeeCode || rule.employeeId,
+          date: todayStr,
+          check_in_time: `${inHHMM}:00`,
+          source: 'Auto-Timing',
+          remarks: 'Auto Punch-In at Office Timing'
+        }).catch(() => {});
+        checkedIn++;
+      }
+      if (rule.autoCheckOut && currentHHMM >= outHHMM && att?.checkIn && !att?.checkOut) {
+        await recordHrCheckOut({
+          employee_id: rule.employeeCode || rule.employeeId,
+          date: todayStr,
+          check_out_time: `${outHHMM}:00`,
+          remarks: 'Auto Punch-Out at Office Timing'
+        }).catch(() => {});
+        checkedOut++;
+      }
+    }
+    return {
+      success: true,
+      data: { checkedIn, checkedOut },
+      message: `Auto-punch sync completed (${checkedIn} check-in, ${checkedOut} check-out).`
+    };
+  }
 };
 
 export const fetchHrSalaryProcess = async (params = {}) => {

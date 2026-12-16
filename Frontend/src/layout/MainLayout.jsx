@@ -7,7 +7,8 @@ import { useAuth } from "../auth/AuthProvider";
 const MainLayout = () => {
   const { user } = useAuth();
   const [isPinned, setIsPinned] = useState(() => {
-    return localStorage.getItem("sidebar_pinned") === "true";
+    const saved = localStorage.getItem("sidebar_pinned");
+    return saved === null ? true : saved === "true";
   });
   const [isOpen, setIsOpen] = useState(isPinned);
   const location = useLocation();
@@ -33,16 +34,20 @@ const MainLayout = () => {
 
   if (isSuperAdminRoute) {
     return (
-      <div className="min-h-screen bg-slate-50">
-        <main className="min-w-0">
+      <div className="smarthr-app-shell min-h-screen flex flex-col">
+        <main className="min-w-0 flex-1">
           <Outlet />
         </main>
+        <footer className="bg-white border-t border-[#EDEDED] px-6 py-3.5 text-xs text-[#6B7280] flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>2014 - 2026 © <strong className="text-[#202C4B]">TechnoHR</strong>. All rights reserved.</span>
+          <span>Enterprise Multi-Tenant HRMS</span>
+        </footer>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/70">
+    <div className="smarthr-app-shell min-h-screen flex flex-col">
       <Sidebar
         isOpen={isOpen}
         setIsOpen={setIsOpen}
@@ -51,15 +56,20 @@ const MainLayout = () => {
       />
 
       <div
-        className={`transition-all duration-300 min-w-0 ${
-          isOpen ? "lg:ml-72" : "lg:ml-20"
+        className={`transition-all duration-300 min-w-0 flex-1 flex flex-col ${
+          isOpen ? "lg:ml-64" : "lg:ml-20"
         }`}
       >
         <Navbar isOpen={isOpen} setIsOpen={setIsOpen} />
 
-        <main className="min-w-0 px-4 py-5 pt-24 sm:px-6 lg:p-6 lg:pt-24">
+        <main className="smarthr-main-content min-w-0 flex-1 px-3.5 py-4 sm:px-5 lg:p-6">
           <Outlet />
         </main>
+
+        <footer className="bg-white border-t border-[#EDEDED] px-6 py-3.5 text-xs text-[#6B7280] flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span>2014 - 2026 © <strong className="text-[#202C4B]">TechnoHR</strong>. All rights reserved.</span>
+          <span>Enterprise Multi-Tenant HRMS</span>
+        </footer>
       </div>
     </div>
   );

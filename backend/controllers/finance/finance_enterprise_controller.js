@@ -9,15 +9,15 @@ const crypto = require('crypto');
  * Helper to build branch filter for queries
  */
 const getBranchFilter = (req) => {
-  const activeBranchId = req.user?.branchId || req.branchId || req.headers['x-branch-id'] || req.query.branchId;
-  const activeBranchName = req.user?.branchName || req.branchName || req.headers['x-branch-name'] || req.query.branchName;
+  const activeBranchId = req.query.branch || req.query.branchId || req.headers['x-branch-id'] || req.user?.branchId || req.branchId;
+  const activeBranchName = req.query.branchName || req.headers['x-branch-name'] || req.user?.branchName || req.branchName;
   
   if (activeBranchId && String(activeBranchId).toUpperCase() !== 'ALL') {
     return {
       branchId: activeBranchId,
-      branchName: activeBranchName,
-      sql: 'AND (branch_id = :branchId OR branch = :branchName OR :branchName IS NULL)',
-      replacements: { branchId: activeBranchId, branchName: activeBranchName || null }
+      branchName: activeBranchName || String(activeBranchId),
+      sql: 'AND (branch_id = :branchId OR branch = :branchName OR branch = :branchId)',
+      replacements: { branchId: activeBranchId, branchName: activeBranchName || String(activeBranchId) }
     };
   }
   return { sql: '', replacements: {} };
@@ -260,11 +260,73 @@ const getEmployeeSalaryRecords = asyncHandler(async (req, res) => {
     replacements.search = `%${search}%`;
   }
 
-  const records = await req.tenantDb.query(`
+  const structureRecords = await req.tenantDb.query(`
     SELECT * FROM employee_salary_structures
     ${whereSql}
     ORDER BY employee_name ASC
   `, { replacements, type: QueryTypes.SELECT });
+
+  // Also include company employees who do not have a salary structure row yet
+  let empSql = `
+    SELECT * FROM employees
+    WHERE (status IS NULL OR LOWER(status) != 'inactive')
+  `;
+  const empReplacements = {};
+  if (branchFilter.sql) {
+    empSql += ` AND (branch_id = :branchId OR branch = :branchName OR branch = :branchId OR (branch_id IS NULL AND branch IS NULL))`;
+    Object.assign(empReplacements, branchFilter.replacements);
+  }
+  if (department && department !== 'ALL') {
+    empSql += ' AND department = :department';
+    empReplacements.department = department;
+  }
+  if (branch && branch !== 'ALL') {
+    empSql += ' AND (branch = :branch OR branchName = :branch)';
+    empReplacements.branch = branch;
+  }
+  if (search) {
+    empSql += ' AND (employeeName LIKE :search OR employeeCode LIKE :search OR designation LIKE :search)';
+    empReplacements.search = `%${search}%`;
+  }
+  const companyEmps = await req.tenantDb.query(empSql, { replacements: empReplacements, type: QueryTypes.SELECT }).catch(() => []);
+
+  const existingIds = new Set(structureRecords.map(r => String(r.employee_id || '')).filter(Boolean));
+  const existingCodes = new Set(structureRecords.map(r => String(r.employee_code || '').toLowerCase()).filter(Boolean));
+  const existingNames = new Set(structureRecords.map(r => String(r.employee_name || '').toLowerCase().trim()).filter(Boolean));
+
+  const mergedFromEmployees = [];
+  if (!status || status === 'ALL' || status === 'Pending Setup') {
+    for (const emp of companyEmps) {
+      const eId = String(emp.id || '');
+      const eCode = String(emp.employeeCode || emp.emp_code || emp.empCode || `EMP-${eId.slice(0, 6)}`).trim();
+      const eName = String(emp.employeeName || emp.employee_name || [emp.firstName, emp.lastName].filter(Boolean).join(' ') || 'Employee').trim();
+      if ((eId && existingIds.has(eId)) || (eCode && existingCodes.has(eCode.toLowerCase())) || (eName && existingNames.has(eName.toLowerCase()))) {
+        continue;
+      }
+      const baseSal = parseFloat(emp.basicSalary || emp.salary || 0) || 0;
+      const grossSal = parseFloat(emp.grossSalary || baseSal) || 0;
+      const netSal = parseFloat(emp.netSalary || grossSal) || 0;
+      mergedFromEmployees.push({
+        id: `emp-${eId}`,
+        employee_id: eId,
+        employee_code: eCode,
+        employee_name: eName,
+        department: emp.department || emp.departmentName || 'General',
+        designation: emp.designation || emp.role || 'Staff',
+        branch: emp.branch || emp.branchName || '',
+        basic_salary: baseSal,
+        gross_salary: grossSal,
+        total_deductions: 0,
+        net_salary: netSal,
+        salary_status: 'Pending Setup',
+        is_unconfigured: true
+      });
+    }
+  }
+
+  const records = [...structureRecords, ...mergedFromEmployees].sort((a, b) =>
+    String(a.employee_name || '').localeCompare(String(b.employee_name || ''))
+  );
 
   // Summary Metrics
   const totalEmployees = records.length;
@@ -383,6 +445,129 @@ const updateEmployeeSalaryRecord = asyncHandler(async (req, res) => {
     total_deductions: totalD,
     net_salary: net
   }, 'Employee salary record updated successfully.'));
+});
+
+/**
+ * Create a new employee salary record in employee_salary_structures
+ */
+const createEmployeeSalaryRecord = asyncHandler(async (req, res) => {
+  const {
+    employee_id,
+    employee_code,
+    employee_name,
+    department,
+    designation,
+    branch,
+    branch_id,
+    structure_id,
+    salary_structure_name,
+    basic_salary,
+    hra,
+    conveyance_allowance,
+    special_allowance,
+    other_allowances,
+    pf_deduction,
+    esi_deduction,
+    professional_tax,
+    tds,
+    other_deductions,
+    effective_date,
+    salary_status
+  } = req.body;
+
+  if (!employee_name || !basic_salary) {
+    throw new ApiError(400, 'Employee name and basic salary are required.');
+  }
+
+  let resolvedBranchId = branch_id || null;
+  let resolvedBranchName = branch || 'NIB Corporate Headquarters';
+  if (!resolvedBranchId && resolvedBranchName) {
+    const [bRow] = await req.tenantDb.query(
+      'SELECT id, branch_name FROM branches WHERE branch_name = :branch AND deleted_at IS NULL LIMIT 1',
+      { replacements: { branch: resolvedBranchName }, type: QueryTypes.SELECT }
+    ).catch(() => []);
+    if (bRow?.id) {
+      resolvedBranchId = bRow.id;
+      resolvedBranchName = bRow.branch_name;
+    }
+  }
+
+  let resolvedEmpId = employee_id || null;
+  if (!resolvedEmpId && employee_code) {
+    const [eRow] = await req.tenantDb.query(
+      'SELECT id FROM employees WHERE emp_code = :code OR employeeCode = :code LIMIT 1',
+      { replacements: { code: employee_code }, type: QueryTypes.SELECT }
+    ).catch(() => []);
+    if (eRow?.id) resolvedEmpId = eRow.id;
+  }
+
+  const basic = parseFloat(basic_salary) || 0;
+  const h = parseFloat(hra) || 0;
+  const conv = parseFloat(conveyance_allowance) || 0;
+  const spec = parseFloat(special_allowance) || 0;
+  const otherA = parseFloat(other_allowances) || 0;
+  const gross = basic + h + conv + spec + otherA;
+
+  const pf = pf_deduction !== undefined && pf_deduction !== '' ? parseFloat(pf_deduction) : Math.round(basic * 0.12);
+  const esi = parseFloat(esi_deduction) || 0;
+  const pt = professional_tax !== undefined && professional_tax !== '' ? parseFloat(professional_tax) : 200;
+  const t = parseFloat(tds) || 0;
+  const otherD = parseFloat(other_deductions) || 0;
+  const totalD = pf + esi + pt + t + otherD;
+  const net = gross - totalD;
+
+  const newId = crypto.randomUUID();
+  const code = employee_code || `EMP-${Date.now().toString().slice(-6)}`;
+
+  await req.tenantDb.query(`
+    INSERT INTO employee_salary_structures (
+      id, branch_id, employee_id, employee_code, employee_name, department, designation, branch,
+      structure_id, salary_structure_name, basic_salary, hra, conveyance_allowance, special_allowance, other_allowances,
+      gross_salary, pf_deduction, esi_deduction, professional_tax, tds, other_deductions, total_deductions, net_salary,
+      effective_date, salary_status, created_by, created_at, updated_at
+    ) VALUES (
+      :id, :branchId, :empId, :code, :name, :dept, :desig, :branch,
+      :structId, :structName, :basic, :h, :conv, :spec, :otherA,
+      :gross, :pf, :esi, :pt, :t, :otherD, :totalD, :net,
+      :effDate, :status, :createdBy, NOW(), NOW()
+    )
+  `, {
+    replacements: {
+      id: newId,
+      branchId: resolvedBranchId || resolvedBranchName,
+      empId: resolvedEmpId,
+      code,
+      name: employee_name,
+      dept: department || 'General',
+      desig: designation || 'Associate',
+      branch: resolvedBranchName,
+      structId: structure_id || null,
+      structName: salary_structure_name || 'Standard Compensation Band',
+      basic,
+      h,
+      conv,
+      spec,
+      otherA,
+      gross,
+      pf,
+      esi,
+      pt,
+      t,
+      otherD,
+      totalD,
+      net,
+      effDate: effective_date || new Date().toISOString().split('T')[0],
+      status: salary_status || 'Active',
+      createdBy: req.user?.email || 'Finance Admin'
+    }
+  });
+
+  const [created] = await req.tenantDb.query('SELECT * FROM employee_salary_structures WHERE id = :id LIMIT 1', {
+    replacements: { id: newId },
+    type: QueryTypes.SELECT
+  });
+
+  return res.status(201).json(new ApiResponse(201, created, 'Employee salary record added successfully.'));
 });
 
 // =========================================================================
@@ -1081,6 +1266,7 @@ module.exports = {
   updateSalaryStructure,
   deleteSalaryStructure,
   getEmployeeSalaryRecords,
+  createEmployeeSalaryRecord,
   updateEmployeeSalaryRecord,
   getPayrollBatches,
   generatePayrollBatch,

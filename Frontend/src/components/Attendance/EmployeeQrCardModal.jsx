@@ -355,8 +355,8 @@ const EmployeeQrCardModal = ({ isOpen, onClose, employee, onUpdated }) => {
   const isRevoked = qrData?.status === "REVOKED";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto animate-fadeIn">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto animate-fadeIn">
+      <div className="relative w-full max-w-lg max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-slate-900 text-white">
           <div className="flex items-center gap-2.5">
@@ -377,7 +377,7 @@ const EmployeeQrCardModal = ({ isOpen, onClose, employee, onUpdated }) => {
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-6">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto min-h-0">
           {errorMsg && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -411,7 +411,7 @@ const EmployeeQrCardModal = ({ isOpen, onClose, employee, onUpdated }) => {
               {/* Printable ID Badge Container */}
               <div
                 ref={printCardRef}
-                className={`relative mx-auto w-full max-w-[340px] sm:max-w-[380px] rounded-2xl border-2 overflow-hidden shadow-lg transition text-center ${
+                className={`relative mx-auto w-full max-w-[320px] sm:max-w-[360px] rounded-2xl border-2 overflow-hidden shadow-lg transition text-center ${
                   isRevoked
                     ? "bg-slate-50 border-rose-300 opacity-90"
                     : "bg-white border-slate-200 hover:shadow-xl"
@@ -429,7 +429,7 @@ const EmployeeQrCardModal = ({ isOpen, onClose, employee, onUpdated }) => {
                 </div>
 
                 {/* Badge Body */}
-                <div className="p-5 space-y-3">
+                <div className="p-4 space-y-2.5">
                   {/* Avatar / Photo */}
                   <div className="relative mx-auto w-20 h-20 rounded-full border-3 border-indigo-600 overflow-hidden bg-slate-100 shadow-inner flex items-center justify-center">
                     {qrData.photo ? (
@@ -456,15 +456,15 @@ const EmployeeQrCardModal = ({ isOpen, onClose, employee, onUpdated }) => {
                   </div>
 
                   {/* QR Code Container */}
-                  <div className="relative inline-block p-3 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                  <div className="relative inline-block p-2.5 bg-white rounded-2xl border border-slate-200 shadow-sm">
                     {qrData.qrDataUrl ? (
                       <img
                         src={qrData.qrDataUrl}
                         alt="Employee QR Code"
-                        className="w-60 h-60 sm:w-72 sm:h-72 mx-auto object-contain"
+                        className="w-48 h-48 sm:w-56 sm:h-56 mx-auto object-contain"
                       />
                     ) : (
-                      <div className="w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center text-xs text-slate-400">
+                      <div className="w-48 h-48 sm:w-56 sm:h-56 flex items-center justify-center text-xs text-slate-400">
                         No QR Image
                       </div>
                     )}

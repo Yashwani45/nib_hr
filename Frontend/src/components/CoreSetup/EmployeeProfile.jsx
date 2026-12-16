@@ -90,26 +90,26 @@ const getInitialFormState = () => ({
   firstName: "",
   middleName: "",
   lastName: "",
-  gender: "Male",
+  gender: "",
   dateOfBirth: "",
-  maritalStatus: "Single",
-  bloodGroup: "O+",
-  nationality: "Indian",
+  maritalStatus: "",
+  bloodGroup: "",
+  nationality: "",
 
   // Tab 2
-  company: "NIB Insurance",
+  company: "",
   branch: "",
   department: "",
   designation: "",
   reportingManager: "",
-  employeeType: "Full Time",
+  employeeType: "",
   employmentStatus: "Active",
   dateOfJoining: "",
   probationEndDate: "",
   confirmationDate: "",
   workLocation: "",
-  shift: "General Shift (09:00 - 18:00)",
-  weeklyOff: "Sunday",
+  shift: "",
+  weeklyOff: "",
 
   // Tab 3
   mobileNumber: "",
@@ -160,20 +160,20 @@ const getInitialFormState = () => ({
   skills: [], // Array of { skill, skillLevel, certification, organization, issueDate, expiryDate }
 
   // Tab 10
-  shiftPolicy: "General Shift",
-  workingHours: "8",
-  attendancePolicy: "Biometric Integration",
+  shiftPolicy: "",
+  workingHours: "",
+  attendancePolicy: "",
   biometricId: "",
   deviceId: "",
   overtimeEligible: false,
 
   // Tab 11
-  leavePolicy: "Standard Policy",
-  casualLeave: "12",
-  sickLeave: "12",
-  earnedLeave: "15",
-  maternityLeave: "84",
-  paternityLeave: "15",
+  leavePolicy: "",
+  casualLeave: "",
+  sickLeave: "",
+  earnedLeave: "",
+  maternityLeave: "",
+  paternityLeave: "",
 
   // Tab 12 (Multiple records support)
   assets: [], // Array of { assetType, assetCode, assetName, serialNumber, assignedDate, returnDate, status }
@@ -258,9 +258,9 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
   }, [liveDepartments, dbData]);
 
   const designationsList = useMemo(() => {
-    if (liveDesignations.length > 0) return liveDesignations;
     const fromDb = dbData["Designation"] || dbData["designations"] || dbData["designation"] || [];
-    return Array.isArray(fromDb) ? fromDb : [];
+    if (Array.isArray(fromDb) && fromDb.length > 0) return fromDb;
+    return liveDesignations;
   }, [liveDesignations, dbData]);
 
   const userRole = typeof user?.role === "object" ? user?.role?.name : (user?.role || "Employee");
@@ -441,13 +441,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
       return designationsList;
     }
 
-    return [
-      { id: "desig_exec", desigName: "Executive" },
-      { id: "desig_sr_exec", desigName: "Senior Executive" },
-      { id: "desig_mgr", desigName: "Manager" },
-      { id: "desig_asst_mgr", desigName: "Assistant Manager" },
-      { id: "desig_specialist", desigName: "Specialist" }
-    ];
+    return [];
   }, [designationsList, formFields?.departmentId, formFields?.department_id, formFields?.department]);
 
   // Dynamic Sub-records Addition states
@@ -535,6 +529,30 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
     });
   }, [empRecords]);
 
+  const reportingManagerOptions = useMemo(() => {
+    const selectedDesignation = availableDesignations.find(d =>
+      String(d.id) === String(formFields.designationId || formFields.designation_id || "")
+    );
+    const reportingTo = String(selectedDesignation?.reportingTo || selectedDesignation?.reporting_to || "").toLowerCase().trim();
+    const selectedDept = formFields.department || "";
+
+    return deserializedRecords
+      .filter(employee => {
+        if (String(employee.id) === String(editingId || "")) return false;
+        const status = String(employee.employmentStatus || employee.employeeStatus || employee.status || "active").toLowerCase();
+        if (["inactive", "terminated", "resigned", "retired"].includes(status)) return false;
+        const employeeDept = employee.department || employee.department_name || "";
+        if (selectedDept && employeeDept && !isSameDept(employeeDept, selectedDept)) return false;
+        if (!reportingTo) return true;
+        return String(employee.designation || "").toLowerCase().trim() === reportingTo;
+      })
+      .map(employee => ({
+        id: employee.id,
+        name: `${employee.firstName || ""} ${employee.lastName || ""}`.trim() || employee.employeeName || employee.employee_name || "Employee",
+        designation: employee.designation || ""
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [availableDesignations, deserializedRecords, editingId, formFields.designationId, formFields.designation_id, formFields.department]);
   // Apply filters and searches
   const filteredRecords = useMemo(() => {
     return deserializedRecords.filter(e => {
@@ -818,10 +836,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
     if (!hasDept) {
       errors.department = "Department is required.";
     }
-    const hasDesig = formFields.designationId || formFields.designation_id || (formFields.designation && String(formFields.designation).trim() !== "");
-    if (!hasDesig) {
-      errors.designation = "Designation is required.";
-    }
+
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -871,10 +886,10 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
       emp_code: formFields.employeeCode || formFields.empCode || undefined,
       email: effectiveEmail,
       password: formFields.password || "securepassword",
-      department: formFields.department || "IT",
+      department: formFields.department || "",
       department_id: formFields.departmentId || formFields.department_id || null,
       designation_id: formFields.designationId || formFields.designation_id || null,
-      designation: formFields.designation || "Staff Professional",
+      designation: formFields.designation || "",
       profile_data: profileDataStr
     };
 
@@ -900,7 +915,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
               serialNumber: ast.serialNumber || "",
               employee: constructedName,
               empId: empCode,
-              department: formFields.department || "IT",
+              department: formFields.department || "",
               issueDate: ast.assignedDate || new Date().toISOString().split("T")[0],
               status: "Assigned"
             };
@@ -1028,10 +1043,9 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
 
               <div>
                 <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
-                  Designation <span className="text-rose-500">*</span>
+                  Designation (optional)
                 </label>
                 <select
-                  required
                   disabled={!formFields.departmentId && !formFields.department_id}
                   value={formFields.designationId || formFields.designation_id || ""}
                   onChange={(e) => {
@@ -1041,6 +1055,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                       ...formFields,
                       designationId: desigId,
                       designation_id: desigId,
+                      reportingManager: "",
                       designation: desigObj ? (desigObj.desigName || desigObj.desig_name || desigObj.title || desigObj.name) : ""
                     });
                   }}
@@ -1051,7 +1066,27 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                     <option key={d.id} value={d.id}>{d.desigName || d.desig_name || d.title || d.name}</option>
                   ))}
                 </select>
-                {validationErrors.designation && <p className="text-[10px] text-rose-500 mt-1 font-bold">{validationErrors.designation}</p>}
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                  Reporting Manager (optional)
+                </label>
+                <select
+                  value={formFields.reportingManager || ""}
+                  onChange={(e) => setFormFields({ ...formFields, reportingManager: e.target.value })}
+                  className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-bold"
+                >
+                  <option value="">Select Reporting Manager (optional)</option>
+                  {reportingManagerOptions.map(manager => (
+                    <option key={manager.id} value={manager.name}>
+                      {manager.name}{manager.designation ? ` — ${manager.designation}` : ""}
+                    </option>
+                  ))}
+                  {formFields.reportingManager && !reportingManagerOptions.some(manager => manager.name === formFields.reportingManager) && (
+                    <option value={formFields.reportingManager}>{formFields.reportingManager}</option>
+                  )}
+                </select>
               </div>
             </div>
 
@@ -1651,7 +1686,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                     )}
                     <div className="text-center sm:text-left space-y-1">
                       <h2 className="text-lg font-black text-slate-900 leading-tight">{fullName}</h2>
-                      <p className="text-xs text-indigo-600 font-bold">{personalEmp.designation || "Staff Professional"} • {personalEmp.department}</p>
+                      <p className="text-xs text-indigo-600 font-bold">{personalEmp.designation || "--"} • {personalEmp.department}</p>
                       <div className="flex items-center justify-center sm:justify-start gap-1 font-mono text-[10px] text-slate-400">
                         <span>Emp ID: #{personalEmp.employeeId || personalEmp.id?.slice(0, 8)}</span>
                         <span>|</span>
@@ -2038,12 +2073,21 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
 
                         <div>
                           <label className="block text-[10px] font-black text-slate-500 uppercase tracking-wider mb-1">Reporting Manager</label>
-                          <input
-                            type="text"
-                            value={formFields.reportingManager}
+                          <select
+                            value={formFields.reportingManager || ""}
                             onChange={(e) => setFormFields({ ...formFields, reportingManager: e.target.value })}
                             className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-bold"
-                          />
+                          >
+                            <option value="">Select Reporting Manager (optional)</option>
+                            {reportingManagerOptions.map(manager => (
+                              <option key={manager.id} value={manager.name}>
+                                {manager.name}{manager.designation ? ` - ${manager.designation}` : ""}
+                              </option>
+                            ))}
+                            {formFields.reportingManager && !reportingManagerOptions.some(manager => manager.name === formFields.reportingManager) && (
+                              <option value={formFields.reportingManager}>{formFields.reportingManager}</option>
+                            )}
+                          </select>
                         </div>
 
                         <div>
@@ -3155,7 +3199,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                                   serialNumber: newAssetItem.serialNumber,
                                   employee: empName,
                                   empId: empCode,
-                                  department: formFields.department || "IT",
+                                  department: formFields.department || "",
                                   issueDate: newAssetItem.assignedDate,
                                   status: "Assigned"
                                 })
@@ -3632,7 +3676,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                     <div><span className="text-slate-400 block font-semibold">Date of Birth</span> <span className="font-bold text-slate-800">{selectedEmp.dateOfBirth || selectedEmp.date_of_birth || "--"}</span></div>
                     <div><span className="text-slate-400 block font-semibold">Marital Status</span> <span className="font-bold text-slate-800">{selectedEmp.maritalStatus || selectedEmp.marital_status || "Single"}</span></div>
                     <div><span className="text-slate-400 block font-semibold">Blood Group</span> <span className="font-bold text-slate-800">{selectedEmp.bloodGroup || selectedEmp.blood_group || "--"}</span></div>
-                    <div><span className="text-slate-400 block font-semibold">Nationality</span> <span className="font-bold text-slate-800">{selectedEmp.nationality || "Indian"}</span></div>
+                    <div><span className="text-slate-400 block font-semibold">Nationality</span> <span className="font-bold text-slate-800">{selectedEmp.nationality || "--"}</span></div>
                   </div>
                 </div>
 
@@ -3647,7 +3691,7 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                     <div><span className="text-slate-400 block font-semibold">Designation</span> <span className="font-bold text-slate-800">{selectedEmp.designation || "--"}</span></div>
                     <div><span className="text-slate-400 block font-semibold">Reporting Manager</span> <span className="font-bold text-slate-800">{selectedEmp.reportingManager || "--"}</span></div>
                     <div><span className="text-slate-400 block font-semibold">Date of Joining</span> <span className="font-bold text-slate-800">{selectedEmp.dateOfJoining || "--"}</span></div>
-                    <div><span className="text-slate-400 block font-semibold">Shift</span> <span className="font-bold text-slate-800">{selectedEmp.shift || "General Shift"}</span></div>
+                    <div><span className="text-slate-400 block font-semibold">Shift</span> <span className="font-bold text-slate-800">{selectedEmp.shift || "--"}</span></div>
                   </div>
                 </div>
 
@@ -3746,8 +3790,8 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                     <span>⏱️</span> 10. Attendance Settings
                   </h5>
                   <div className="space-y-1.5 text-[11px]">
-                    <div><span className="text-slate-400 font-semibold">Shift Timing:</span> <span className="font-bold text-slate-800 ml-1">{selectedEmp.shift || "09:00 AM - 06:00 PM"}</span></div>
-                    <div><span className="text-slate-400 font-semibold">Weekly Off:</span> <span className="font-bold text-slate-800 ml-1">{selectedEmp.weeklyOff || "Saturday, Sunday"}</span></div>
+                    <div><span className="text-slate-400 font-semibold">Shift Timing:</span> <span className="font-bold text-slate-800 ml-1">{selectedEmp.shift || "--"}</span></div>
+                    <div><span className="text-slate-400 font-semibold">Weekly Off:</span> <span className="font-bold text-slate-800 ml-1">{selectedEmp.weeklyOff || "--"}</span></div>
                     <div><span className="text-slate-400 font-semibold">Overtime Pay:</span> <span className="font-bold text-emerald-600 ml-1">{selectedEmp.overtimeEligible ? "Eligible" : "Ineligible"}</span></div>
                   </div>
                 </div>
@@ -3762,15 +3806,15 @@ const EmployeeProfile = ({ records = [], dbData = {}, openCreateTrigger, onOpenE
                   <div className="grid grid-cols-3 gap-3 text-center text-[11px]">
                     <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
                       <span className="text-[9px] text-slate-400 block font-bold">Casual Leave Balance</span>
-                      <span className="font-black text-blue-650 text-sm">{selectedEmp.casualLeave !== undefined ? selectedEmp.casualLeave : "12"} Days</span>
+                      <span className="font-black text-blue-650 text-sm">{selectedEmp.casualLeave !== undefined && selectedEmp.casualLeave !== "" ? selectedEmp.casualLeave : "--"} Days</span>
                     </div>
                     <div className="p-3 bg-emerald-50/50 border border-emerald-100 rounded-xl">
                       <span className="text-[9px] text-slate-400 block font-bold">Sick Leave Balance</span>
-                      <span className="font-black text-emerald-650 text-sm">{selectedEmp.sickLeave !== undefined ? selectedEmp.sickLeave : "12"} Days</span>
+                      <span className="font-black text-emerald-650 text-sm">{selectedEmp.sickLeave !== undefined && selectedEmp.sickLeave !== "" ? selectedEmp.sickLeave : "--"} Days</span>
                     </div>
                     <div className="p-3 bg-purple-50/50 border border-purple-100 rounded-xl">
                       <span className="text-[9px] text-slate-400 block font-bold">Earned Leave Balance</span>
-                      <span className="font-black text-purple-650 text-sm">{selectedEmp.earnedLeave !== undefined ? selectedEmp.earnedLeave : "15"} Days</span>
+                      <span className="font-black text-purple-650 text-sm">{selectedEmp.earnedLeave !== undefined && selectedEmp.earnedLeave !== "" ? selectedEmp.earnedLeave : "--"} Days</span>
                     </div>
                   </div>
 

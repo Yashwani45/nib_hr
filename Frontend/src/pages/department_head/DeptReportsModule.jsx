@@ -12,11 +12,19 @@ import {
   MagnifyingGlassIcon
 } from "@heroicons/react/24/outline";
 import { fetchDepartmentHeadEndpoint } from "../../services/hrApi";
+import { useAuth } from "../../auth/AuthProvider";
 
 export default function DeptReportsModule({ subTab, onNavigate, onShowToast }) {
+  const { user: authUser } = useAuth();
+  const rawRole = typeof authUser?.role === "object" ? (authUser?.role?.name || authUser?.role?.roleName) : authUser?.role;
+  const isGlobalAdmin = ["admin", "superadmin", "hr", "hradmin"].includes(String(rawRole || "").toLowerCase().trim());
+
   const [currentView, setCurrentView] = useState(() => subTab || "employee-reports");
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [selectedDept, setSelectedDept] = useState("ALL");
+  const [isDepartmentLocked, setIsDepartmentLocked] = useState(!isGlobalAdmin);
+  const [lockedDeptLabel, setLockedDeptLabel] = useState(authUser?.department || authUser?.departmentName || "");
   const [reports, setReports] = useState({
     employee: [],
     attendance: [],
@@ -24,6 +32,13 @@ export default function DeptReportsModule({ subTab, onNavigate, onShowToast }) {
     payroll: [],
     expense: []
   });
+
+  const departmentOptions = React.useMemo(() => {
+    const set = new Set();
+    (reports.employee || []).forEach((e) => e.department && set.add(e.department));
+    (reports.attendance || []).forEach((a) => a.department && set.add(a.department));
+    return Array.from(set).sort();
+  }, [reports.employee, reports.attendance]);
 
   useEffect(() => {
     if (subTab) setCurrentView(subTab);
@@ -39,6 +54,12 @@ export default function DeptReportsModule({ subTab, onNavigate, onShowToast }) {
       setLoading(true);
       const res = await fetchDepartmentHeadEndpoint("reports");
       if (res?.success && res?.data) {
+        if (typeof res.data.isDepartmentLocked === "boolean") {
+          setIsDepartmentLocked(res.data.isDepartmentLocked);
+        }
+        if (res.data.currentDepartment && res.data.currentDepartment !== "All Departments") {
+          setLockedDeptLabel(res.data.currentDepartment);
+        }
         setReports({
           employee: res.data.employee || [],
           attendance: res.data.attendance || [],
@@ -245,12 +266,32 @@ export default function DeptReportsModule({ subTab, onNavigate, onShowToast }) {
                 className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:border-blue-500"
               />
             </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-bold text-slate-500">Department:</span>
+              {isDepartmentLocked || departmentOptions.length <= 1 ? (
+                <span className="px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-xl font-bold text-blue-800">
+                  {lockedDeptLabel || departmentOptions[0] || "My Department"}
+                </span>
+              ) : (
+                <select
+                  value={selectedDept}
+                  onChange={(e) => setSelectedDept(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 cursor-pointer focus:outline-hidden"
+                >
+                  <option value="ALL">All Departments ({departmentOptions.length})</option>
+                  {departmentOptions.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto">
             {(() => {
               const key = currentView.replace("-reports", "");
               const items = (reports[key] || []).filter(item => {
+                if (selectedDept !== "ALL" && item.department && item.department !== selectedDept) return false;
                 if (!search) return true;
                 return JSON.stringify(item).toLowerCase().includes(search.toLowerCase());
               });
@@ -277,11 +318,21 @@ export default function DeptReportsModule({ subTab, onNavigate, onShowToast }) {
                   <tbody className="divide-y divide-slate-100 text-slate-700">
                     {items.map((row, idx) => (
                       <tr key={idx} className="hover:bg-slate-50/60 transition">
-                        {keys.map((k, colIdx) => (
-                          <td key={k} className={`p-3.5 ${colIdx === 0 ? "font-bold text-slate-900" : ""}`}>
-                            {String(row[k] ?? "—")}
-                          </td>
-                        ))}
+                        {keys.map((k, colIdx) => {
+                          const raw = row[k];
+                          let display = raw ?? "—";
+                          if (k.includes("date") && raw) {
+                            const d = new Date(raw);
+                            if (!isNaN(d.getTime())) display = d.toISOString().split("T")[0];
+                          } else if (k === "amount" && raw !== null && raw !== undefined && !isNaN(Number(raw))) {
+                            display = `₹${Number(raw).toLocaleString("en-IN")}`;
+                          }
+                          return (
+                            <td key={k} className={`p-3.5 ${colIdx === 0 ? "font-bold text-slate-900" : ""}`}>
+                              {String(display)}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>

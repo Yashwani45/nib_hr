@@ -45,13 +45,25 @@ const tenantMiddleware = async (req, res, next) => {
     } catch (e) {}
   }
 
-  // 2. System and master provisioning routes run directly on Master DB
+  // 1.5 Fallback: Extract companyCode from URL path /tenants/:companyCode/... if present
   const currentUrl = req.originalUrl || req.path || '';
+  if (!companyCode) {
+    const tenantRouteMatch = currentUrl.match(/\/tenants\/([^/?#]+)/i);
+    if (tenantRouteMatch && tenantRouteMatch[1] && !['undefined', 'null', 'live-data', 'branches'].includes(tenantRouteMatch[1])) {
+      companyCode = decodeURIComponent(tenantRouteMatch[1]);
+    }
+  }
+
+  // 2. System and master provisioning routes run directly on Master DB
   const isMasterRoute = currentUrl.startsWith('/system') || 
                         currentUrl.startsWith('/api/system') || 
                         currentUrl.includes('/provision') ||
-                        (currentUrl.includes('/super-admin') && !currentUrl.includes('/live-data') && !currentUrl.includes('/branches'));
-  if (isMasterRoute && !companyCode) {
+                        currentUrl.startsWith('/api/super-admin') ||
+                        currentUrl.includes('/super-admin');
+  const isSuperAdminProvisioning =
+    currentUrl.startsWith('/api/super-admin/tenants') &&
+    !currentUrl.includes('/attendance-config');
+  if (isSuperAdminProvisioning || (isMasterRoute && !companyCode)) {
     return next();
   }
 

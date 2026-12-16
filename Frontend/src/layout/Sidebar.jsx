@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { setDbData } from "../redux/hrSlice";
-import { getTableData } from "../services/hrApi";
+import { getTableData, apiFetch } from "../services/hrApi";
 import { useAuth } from "../auth/AuthProvider";
 import {
   HomeIcon,
@@ -12,6 +12,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   UserIcon,
+  UserCircleIcon,
   UserGroupIcon,
   BriefcaseIcon,
   CalendarDaysIcon,
@@ -46,7 +47,9 @@ import {
   ComputerDesktopIcon,
   BellIcon,
   TicketIcon,
-  CubeIcon
+  CubeIcon,
+  TrophyIcon,
+  ArrowTrendingUpIcon
 } from "@heroicons/react/24/outline";
 import technoLogo from "../assets/shortlogo1.png";
 
@@ -155,6 +158,41 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
   }, []);
 
   const activeCompanyName = localStorage.getItem("selected_company_name") || user?.companyName || "NIB Insurance";
+
+  // Organization-configured attendance methods (BIOMETRIC, FACE)
+  const [enabledAttendanceMethods, setEnabledAttendanceMethods] = useState(["BIOMETRIC", "FACE"]);
+
+  useEffect(() => {
+    const loadAttendanceMethods = async () => {
+      const role = String(typeof user?.role === "object" ? user?.role?.name : user?.role || "").trim().toLowerCase();
+      if (!(["admin", "superadmin"].includes(role))) return;
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      try {
+        const res = await apiFetch("/api/operations/attendance/config");
+        if (res?.data?.methods && Array.isArray(res.data.methods)) {
+          const active = res.data.methods
+            .filter(m => Boolean(m.isEnabled ?? m.is_enabled))
+            .map(m => {
+              const norm = String(m.methodType || m.method_type || m.method || "").toUpperCase();
+              return norm === "FACE_RECOGNITION" ? "FACE" : norm;
+            })
+            .filter(m => ["BIOMETRIC", "FACE"].includes(m));
+          if (active.length > 0) {
+            setEnabledAttendanceMethods(active);
+          }
+        }
+      } catch (e) {}
+    };
+
+    loadAttendanceMethods();
+    window.addEventListener("org-config-updated", loadAttendanceMethods);
+    window.addEventListener("companies_updated", loadAttendanceMethods);
+    return () => {
+      window.removeEventListener("org-config-updated", loadAttendanceMethods);
+      window.removeEventListener("companies_updated", loadAttendanceMethods);
+    };
+  }, [activeCompanyName, user?.id, user?.role]);
   const userRole = typeof user?.role === "object" ? user?.role?.name : (user?.role || "Employee");
   const isGeneric = (val) => {
     if (!val) return true;
@@ -227,7 +265,7 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
             : roleLower === "receptionist"
               ? "/receptionist/dashboard"
               : roleLower === "departmenthr"
-                ? "/hr-hub?category=DEPARTMENT&tab=Department%20Dashboard"
+                ? "/department-head/dashboard"
                 : roleLower === "employee"
                   ? "/employee/dashboard"
                   : "/admin/dashboard";
@@ -260,11 +298,10 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
         categoryKey: "ATTENDANCE",
         icon: ClockIcon,
         children: [
-          { name: "QR Attendance", tab: "QR Attendance" },
           { name: "Monthly Attendance", tab: "Monthly Attendance" },
-          { name: "Face Attendance", tab: "Face Attendance" },
+          ...(enabledAttendanceMethods.includes("FACE") ? [{ name: "Face Attendance", tab: "Face Attendance" }] : []),
           { name: "Shift Management", tab: "Shift Master" },
-          { name: "Biometric", tab: "Biometric" }
+          ...(enabledAttendanceMethods.includes("BIOMETRIC") ? [{ name: "Biometric", tab: "Biometric" }] : [])
         ]
       },
       {
@@ -272,8 +309,8 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
         categoryKey: "LEAVE_MGMT",
         icon: CalendarDaysIcon,
         children: [
-          { name: "Leave Type Master", tab: "Leave Types" },
-          { name: "Holiday Master", tab: "Holiday Calendar" },
+          { name: "Leaves", tab: "Leave Types" },
+          { name: "Holidays", tab: "Holiday Calendar" },
           { name: "Leave Request", tab: "Leave Requests" }
         ]
       },
@@ -288,8 +325,7 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
           { name: "Payslips", path: "/payroll/payslips", tab: "Payslips" },
           { name: "Loan & Advance", path: "/payroll/loan-advance", tab: "Loan & Advance" },
           { name: "ESI Management", path: "/payroll/esi", tab: "ESI Management" },
-          { name: "Professional Tax (PT)", path: "/payroll/pt", tab: "Professional Tax (PT)" },
-          { name: "Payroll Reports", path: "/payroll/reports", tab: "Payroll Reports" }
+          { name: "Professional Tax (PT)", path: "/payroll/pt", tab: "Professional Tax (PT)" }
         ]
       },
       {
@@ -326,14 +362,14 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
         ]
       }
     ];
-  }, []);
+  }, [enabledAttendanceMethods]);
 
   const activeMenuItems = useMemo(() => {
     // Collect all unique custom modules
     const standardModuleNames = [
       "dashboard", "organization setup", "employee management", "recruitment", 
       "attendance", "leave management", "payroll", "expense claims", 
-      "exit management", "inventory", "inventory & assets", "company inventory", "assets", "helpdesk", "tickets", "ticket management", "reports", "settings"
+      "exit management", "inventory", "inventory & assets", "company inventory", "assets", "user management", "helpdesk", "tickets", "ticket management", "reports", "settings"
     ];
     
     const assigned = Array.isArray(user?.assignedModules) ? user.assignedModules : [];
@@ -351,8 +387,9 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
       isCustom: true
     }));
 
-    // 0. Elevated Admin / SuperAdmin -> ALWAYS full Admin Console. Never switch to sub-role consoles!
-    if (isElevatedAdmin || !user) {
+    // Keep each authenticated role in its own stable navigation workspace.
+    if (!user) return [];
+    if (isElevatedAdmin) {
       return [...menuItems, ...customMenuItems];
     }
 
@@ -363,12 +400,11 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
         {
           name: "My Profile",
           categoryKey: "EMPLOYEE_MGMT",
-          icon: UserGroupIcon,
+          icon: UserCircleIcon,
           children: [
             { name: "Personal Information", tab: "Employee Profile", path: "/employee/dashboard?category=EMPLOYEE_MGMT&tab=Employee%20Profile" },
             { name: "My Documents", tab: "Documents", path: "/employee/dashboard?category=EMPLOYEE_MGMT&tab=Documents" },
-            { name: "My Assets", tab: "Assets", path: "/employee/dashboard?category=EMPLOYEE_MGMT&tab=Assets" },
-            { name: "Bank Details", tab: "Bank Details", path: "/employee/dashboard?category=EMPLOYEE_MGMT&tab=Bank%20Details" }
+            { name: "My Assets", tab: "Assets", path: "/employee/dashboard?category=EMPLOYEE_MGMT&tab=Assets" }
           ]
         },
         {
@@ -435,9 +471,8 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
           path: "/hr/dashboard?tab=exit-management",
           tab: "exit-management"
         },
-        { path: "/hr/dashboard?tab=employee-performance", tab: "employee-performance", name: "Performance", icon: AcademicCapIcon },
-        { path: "/tickets", tab: "all-tickets", name: "Ticket Management", icon: TicketIcon },
-        { path: "/hr/dashboard?tab=hr-config", tab: "hr-config", name: "Settings", icon: Cog6ToothIcon }
+        { path: "/hr/dashboard?tab=employee-performance", tab: "employee-performance", name: "Performance", icon: TrophyIcon },
+        { path: "/tickets", tab: "all-tickets", name: "Ticket Management", icon: TicketIcon }
       ];
     }
 
@@ -449,109 +484,42 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
       roleLower === "finance"
     ) {
       return [
-        { path: "/accountant/dashboard?tab=overview", tab: "overview", name: "Dashboard", icon: HomeIcon },
+        { path: "/accountant/dashboard?module=overview&tab=overview", tab: "overview", name: "Dashboard", icon: HomeIcon },
         {
           name: "Salary & Payroll",
-          categoryKey: "FINANCE_SALARY_PAYROLL",
-          icon: CalculatorIcon,
-          children: [
-            { name: "Salary Master", tab: "salary-master", path: "/accountant/dashboard?tab=salary-master" },
-            { name: "Salary Structure", tab: "salary-structure", path: "/accountant/dashboard?tab=salary-structure" },
-            { name: "Employee Salary Records", tab: "employee-salary-records", path: "/accountant/dashboard?tab=employee-salary-records" },
-            { name: "Monthly Payroll", tab: "monthly-payroll", path: "/accountant/dashboard?tab=monthly-payroll" },
-            { name: "Payroll Verification", tab: "payroll-verification", path: "/accountant/dashboard?tab=payroll-verification" },
-            { name: "Salary Payments", tab: "salary-payments", path: "/accountant/dashboard?tab=salary-payments" },
-            { name: "Payslip Records", tab: "payslip-records", path: "/accountant/dashboard?tab=payslip-records" },
-            { name: "Payroll History", tab: "payroll-history", path: "/accountant/dashboard?tab=payroll-history" }
-          ]
+          path: "/accountant/dashboard?module=salary-payroll&tab=employee-salary-records",
+          tab: "salary-payroll",
+          icon: CalculatorIcon
         },
         {
           name: "Attendance",
-          categoryKey: "FINANCE_ATTENDANCE",
-          icon: ClockIcon,
-          children: [
-            { name: "Daily Attendance Summary", tab: "daily-attendance-summary", path: "/accountant/dashboard?tab=daily-attendance-summary" },
-            { name: "Monthly Attendance", tab: "monthly-attendance", path: "/accountant/dashboard?tab=monthly-attendance" },
-            { name: "Employee Attendance", tab: "employee-attendance", path: "/accountant/dashboard?tab=employee-attendance" },
-            { name: "Overtime Records", tab: "overtime-records", path: "/accountant/dashboard?tab=overtime-records" },
-            { name: "Leave & Deduction Summary", tab: "leave-deduction-summary", path: "/accountant/dashboard?tab=leave-deduction-summary" },
-            { name: "Attendance Payroll Verification", tab: "attendance-payroll-verification", path: "/accountant/dashboard?tab=attendance-payroll-verification" }
-          ]
-        },
-        {
-          name: "Bank Management",
-          categoryKey: "FINANCE_BANK",
-          icon: BuildingLibraryIcon,
-          children: [
-            { name: "Employee Bank Details", tab: "employee-bank-details", path: "/accountant/dashboard?tab=employee-bank-details" },
-            { name: "Company Bank Accounts", tab: "company-bank-accounts", path: "/accountant/dashboard?tab=company-bank-accounts" },
-            { name: "Bank Transactions", tab: "bank-transactions", path: "/accountant/dashboard?tab=bank-transactions" },
-            { name: "Payment History", tab: "payment-history", path: "/accountant/dashboard?tab=payment-history" },
-            { name: "Bank Reconciliation", tab: "bank-reconciliation", path: "/accountant/dashboard?tab=bank-reconciliation" }
-          ]
+          path: "/accountant/dashboard?module=attendance&tab=daily-attendance",
+          tab: "attendance",
+          icon: ClockIcon
         },
         {
           name: "Expense Management",
-          categoryKey: "FINANCE_EXPENSES",
-          icon: ReceiptPercentIcon,
-          children: [
-            { name: "Expense Dashboard", tab: "expense-dashboard", path: "/accountant/dashboard?tab=expense-dashboard" },
-            { name: "Add Expense", tab: "add-expense", path: "/accountant/dashboard?tab=add-expense" },
-            { name: "Expense Categories", tab: "expense-categories", path: "/accountant/dashboard?tab=expense-categories" },
-            { name: "Expense Approvals", tab: "expense-approvals", path: "/accountant/dashboard?tab=expense-approvals" },
-            { name: "Expense Payments", tab: "expense-payments", path: "/accountant/dashboard?tab=expense-payments" },
-            { name: "Expense History", tab: "expense-history", path: "/accountant/dashboard?tab=expense-history" },
-            { name: "Recurring Expenses", tab: "recurring-expenses", path: "/accountant/dashboard?tab=recurring-expenses" }
-          ]
+          path: "/accountant/dashboard?module=expense&tab=expense-claims",
+          tab: "expense",
+          icon: ReceiptPercentIcon
         },
         {
           name: "Inventory Management",
-          categoryKey: "FINANCE_INVENTORY",
-          icon: ArchiveBoxIcon,
-          children: [
-            { name: "Inventory Dashboard", tab: "inventory-dashboard", path: "/accountant/dashboard?tab=inventory-dashboard" },
-            { name: "Item Master", tab: "item-master", path: "/accountant/dashboard?tab=item-master" },
-            { name: "Item Categories", tab: "item-categories", path: "/accountant/dashboard?tab=item-categories" },
-            { name: "Stock Inward", tab: "stock-inward", path: "/accountant/dashboard?tab=stock-inward" },
-            { name: "Stock Outward", tab: "stock-outward", path: "/accountant/dashboard?tab=stock-outward" },
-            { name: "Stock Issue", tab: "stock-issue", path: "/accountant/dashboard?tab=stock-issue" },
-            { name: "Stock Return", tab: "stock-return", path: "/accountant/dashboard?tab=stock-return" },
-            { name: "Stock Adjustment", tab: "stock-adjustment", path: "/accountant/dashboard?tab=stock-adjustment" },
-            { name: "Stock Reports", tab: "stock-reports", path: "/accountant/dashboard?tab=stock-reports" }
-          ]
+          path: "/accountant/dashboard?module=inventory&tab=items",
+          tab: "inventory",
+          icon: ArchiveBoxIcon
         },
         {
           name: "Asset Management",
-          categoryKey: "FINANCE_ASSETS",
-          icon: ComputerDesktopIcon,
-          children: [
-            { name: "Asset Dashboard", tab: "asset-dashboard", path: "/accountant/dashboard?tab=asset-dashboard" },
-            { name: "Asset Categories", tab: "asset-categories", path: "/accountant/dashboard?tab=asset-categories" },
-            { name: "Asset Register", tab: "asset-register", path: "/accountant/dashboard?tab=asset-register" },
-            { name: "Asset Purchase", tab: "asset-purchase", path: "/accountant/dashboard?tab=asset-purchase" },
-            { name: "Asset Allocation", tab: "asset-allocation", path: "/accountant/dashboard?tab=asset-allocation" },
-            { name: "Asset Return", tab: "asset-return", path: "/accountant/dashboard?tab=asset-return" },
-            { name: "Asset Maintenance", tab: "asset-maintenance", path: "/accountant/dashboard?tab=asset-maintenance" },
-            { name: "Asset Depreciation", tab: "asset-depreciation", path: "/accountant/dashboard?tab=asset-depreciation" },
-            { name: "Asset Reports", tab: "asset-reports", path: "/accountant/dashboard?tab=asset-reports" }
-          ]
+          path: "/accountant/dashboard?module=assets&tab=asset-master",
+          tab: "assets",
+          icon: ComputerDesktopIcon
         },
         {
           name: "Financial Reports",
-          categoryKey: "FINANCIAL_REPORTS",
-          icon: ChartBarIcon,
-          children: [
-            { name: "Salary Reports", tab: "fin-report-salary", path: "/accountant/dashboard?tab=fin-report-salary" },
-            { name: "Attendance Reports", tab: "fin-report-attendance", path: "/accountant/dashboard?tab=fin-report-attendance" },
-            { name: "Bank Reports", tab: "fin-report-bank", path: "/accountant/dashboard?tab=fin-report-bank" },
-            { name: "Expense Reports", tab: "fin-report-expense", path: "/accountant/dashboard?tab=fin-report-expense" },
-            { name: "Inventory Reports", tab: "fin-report-inventory", path: "/accountant/dashboard?tab=fin-report-inventory" },
-            { name: "Asset Reports", tab: "fin-report-asset", path: "/accountant/dashboard?tab=fin-report-asset" },
-            { name: "Branch-wise Reports", tab: "fin-report-branch", path: "/accountant/dashboard?tab=fin-report-branch" },
-            { name: "Department-wise Reports", tab: "fin-report-dept", path: "/accountant/dashboard?tab=fin-report-dept" },
-            { name: "Monthly Reports", tab: "fin-report-monthly", path: "/accountant/dashboard?tab=fin-report-monthly" },
-            { name: "Yearly Reports", tab: "fin-report-yearly", path: "/accountant/dashboard?tab=fin-report-yearly" }
-          ]
+          path: "/accountant/dashboard?module=reports&tab=salary-reports",
+          tab: "reports",
+          icon: ChartBarIcon
         }
       ];
     }
@@ -563,29 +531,41 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
       roleLower === "receptionist"
     ) {
       return [
-        { path: "/receptionist/dashboard?tab=overview", tab: "overview", name: "Dashboard", icon: HomeIcon },
-        { path: "/receptionist/dashboard?tab=visitors", tab: "visitors", name: "All Visitors", icon: UserGroupIcon },
-        { path: "/receptionist/dashboard?tab=checkin", tab: "checkin", name: "Attendance", icon: ClockIcon },
-        { path: "/receptionist/dashboard?tab=appointments", tab: "appointments", name: "Appointments", icon: CalendarDaysIcon },
-        { path: "/receptionist/dashboard?tab=reports", tab: "reports", name: "Reports", icon: ChartBarIcon },
-        { path: "/receptionist/dashboard?tab=settings", tab: "settings", name: "Settings", icon: Cog6ToothIcon }
+        { path: "/receptionist/dashboard?tab=overview", tab: "overview", name: "Dashboard Overview", icon: HomeIcon },
+        { path: "/receptionist/dashboard?tab=leads", tab: "leads", name: "Lead & Enquiry Management", icon: UserPlusIcon },
+        { path: "/receptionist/dashboard?tab=meetings", tab: "meetings", name: "Meeting Management", icon: CalendarDaysIcon },
+        { path: "/receptionist/dashboard?tab=mails", tab: "mails", name: "Mail Management", icon: InboxStackIcon },
+        { path: "/receptionist/dashboard?tab=visitors", tab: "visitors", name: "Walk-in / Visitor Management", icon: UserGroupIcon },
+        { path: "/receptionist/dashboard?tab=calls", tab: "calls", name: "Call Management", icon: PhoneArrowDownLeftIcon },
+        { path: "/receptionist/dashboard?tab=hr-reports", tab: "hr-reports", name: "HR Reports", icon: ChartBarIcon },
+        {
+          name: "Employee Requests",
+          categoryKey: "RECEPTION_REQUESTS",
+          icon: DocumentCheckIcon,
+          children: [
+            { name: "Renewal Requests", tab: "requests-renewals", path: "/receptionist/dashboard?tab=requests-renewals" },
+            { name: "Claim Requests", tab: "requests-claims", path: "/receptionist/dashboard?tab=requests-claims" },
+            { name: "Ticket Management", tab: "requests-tickets", path: "/receptionist/dashboard?tab=requests-tickets" }
+          ]
+        },
+        { path: "/receptionist/dashboard?tab=dept-updates", tab: "dept-updates", name: "Department-wise Updates", icon: BellIcon }
       ];
     }
 
-    // 5. Role: Department Head / Manager OR on route /department-head
+    // 5. Role: Department Head / Manager / DepartmentHR OR on route /department-head
     if (
       location.pathname === "/department-head" ||
       location.pathname.startsWith("/department-head/") ||
       location.pathname.startsWith("/manager") ||
       roleLower === "departmenthead" ||
       roleLower === "department head" ||
+      roleLower === "departmenthr" ||
       roleLower === "manager" ||
       roleLower === "hod"
     ) {
       return [
         { path: "/department-head/dashboard?module=dashboard&tab=overview", tab: "dashboard", name: "Dashboard", icon: HomeIcon },
-        { path: "/department-head/dashboard?module=profile&tab=personal", tab: "profile", name: "My Profile", icon: UserIcon },
-        { path: "/department-head/dashboard?module=performance&tab=goals", tab: "performance", name: "My Performance", icon: SparklesIcon },
+        { path: "/department-head/dashboard?module=profile&tab=personal", tab: "profile", name: "My Profile", icon: UserCircleIcon },
         { path: "/department-head/dashboard?module=employees&tab=directory", tab: "employees", name: "Employee Management", icon: UserGroupIcon },
         { path: "/department-head/dashboard?module=tasks&tab=create-tasks", tab: "tasks", name: "Team & Task Management", icon: BriefcaseIcon },
         {
@@ -596,8 +576,7 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
           tab: "exit"
         },
         { path: "/department-head/dashboard?module=reports&tab=employee-reports", tab: "reports", name: "Internal Reports", icon: ChartBarIcon },
-        { path: "/tickets", tab: "tickets", name: "Ticket Management", icon: TicketIcon },
-        { path: "/department-head/dashboard?module=settings&tab=dept-info", tab: "settings", name: "Department Settings", icon: Cog6ToothIcon }
+        { path: "/tickets", tab: "tickets", name: "Ticket Management", icon: TicketIcon }
       ];
     }
 
@@ -638,7 +617,7 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
       return [...standardFiltered, ...userCustomItems];
     }
 
-    return [...menuItems, ...customMenuItems];
+    return [];
   }, [menuItems, user, customModulesList, location.pathname, isElevatedAdmin, roleLower]);
 
     // Auto-expand category accordions on mount or query/route updates
@@ -701,31 +680,6 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
         setOpenMenus((prev) => ({ ...prev, "Settings": true }));
       }
     }
-    // Auto-expand Accountant/Finance category accordions on sub-tabs
-    if (location.pathname.startsWith("/accountant")) {
-      const currentTab = searchParams.get("tab") || "overview";
-      if (["salary-master", "salary-structure", "employee-salary-records", "monthly-payroll", "payroll-verification", "salary-payments", "payslip-records", "payroll-history"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Salary & Payroll": true }));
-      }
-      if (["daily-attendance-summary", "monthly-attendance", "employee-attendance", "overtime-records", "leave-deduction-summary", "attendance-payroll-verification"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Attendance": true }));
-      }
-      if (["employee-bank-details", "company-bank-accounts", "bank-transactions", "payment-history", "bank-reconciliation"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Bank Management": true }));
-      }
-      if (["expense-dashboard", "add-expense", "expense-categories", "expense-approvals", "expense-payments", "expense-history", "recurring-expenses"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Expense Management": true }));
-      }
-      if (["inventory-dashboard", "item-master", "item-categories", "stock-inward", "stock-outward", "stock-issue", "stock-return", "stock-adjustment", "stock-reports"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Inventory Management": true }));
-      }
-      if (["asset-dashboard", "asset-categories", "asset-register", "asset-purchase", "asset-allocation", "asset-return", "asset-maintenance", "asset-depreciation", "asset-reports"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Asset Management": true }));
-      }
-      if (["fin-report-salary", "fin-report-attendance", "fin-report-bank", "fin-report-expense", "fin-report-inventory", "fin-report-asset", "fin-report-branch", "fin-report-dept", "fin-report-monthly", "fin-report-yearly"].includes(currentTab)) {
-        setOpenMenus((prev) => ({ ...prev, "Financial Reports": true }));
-      }
-    }
   }, [searchParams, location.pathname, activeMenuItems]);
 
   const toggleMenu = (name) => {
@@ -755,8 +709,50 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
     roleLower === "finance" ||
     roleLower === "departmenthead" ||
     roleLower === "department head" ||
+    roleLower === "departmenthr" ||
     roleLower === "manager"
   );
+
+  const getSidebarIconTheme = (item) => {
+    const key = `${item?.name || ""} ${item?.categoryKey || ""}`.toLowerCase();
+    if (key.includes("dashboard")) {
+      return "bg-blue-50 text-blue-600 border border-blue-200/60 group-hover:bg-blue-100 group-hover:text-blue-700";
+    }
+    if (key.includes("profile")) {
+      return "bg-violet-50 text-violet-600 border border-violet-200/60 group-hover:bg-violet-100 group-hover:text-violet-700";
+    }
+    if (key.includes("organization")) {
+      return "bg-indigo-50 text-indigo-600 border border-indigo-200/60 group-hover:bg-indigo-100 group-hover:text-indigo-700";
+    }
+    if (key.includes("employee") || key.includes("visitor")) {
+      return "bg-purple-50 text-purple-600 border border-purple-200/60 group-hover:bg-purple-100 group-hover:text-purple-700";
+    }
+    if (key.includes("attendance")) {
+      return "bg-cyan-50 text-cyan-600 border border-cyan-200/60 group-hover:bg-cyan-100 group-hover:text-cyan-700";
+    }
+    if (key.includes("leave") || key.includes("appointment")) {
+      return "bg-amber-50 text-amber-600 border border-amber-200/60 group-hover:bg-amber-100 group-hover:text-amber-700";
+    }
+    if (key.includes("payroll") || key.includes("salary") || key.includes("bank")) {
+      return "bg-emerald-50 text-emerald-600 border border-emerald-200/60 group-hover:bg-emerald-100 group-hover:text-emerald-700";
+    }
+    if (key.includes("expense")) {
+      return "bg-rose-50 text-rose-600 border border-rose-200/60 group-hover:bg-rose-100 group-hover:text-rose-700";
+    }
+    if (key.includes("exit")) {
+      return "bg-orange-50 text-orange-600 border border-orange-200/60 group-hover:bg-orange-100 group-hover:text-orange-700";
+    }
+    if (key.includes("inventory") || key.includes("asset")) {
+      return "bg-teal-50 text-teal-600 border border-teal-200/60 group-hover:bg-teal-100 group-hover:text-teal-700";
+    }
+    if (key.includes("ticket") || key.includes("helpdesk")) {
+      return "bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200/60 group-hover:bg-fuchsia-100 group-hover:text-fuchsia-700";
+    }
+    if (key.includes("performance") || key.includes("report") || key.includes("task")) {
+      return "bg-sky-50 text-sky-600 border border-sky-200/60 group-hover:bg-sky-100 group-hover:text-sky-700";
+    }
+    return "bg-slate-100 text-slate-600 border border-slate-200/70 group-hover:bg-blue-50 group-hover:text-blue-600 group-hover:border-blue-200/70";
+  };
 
   return (
     <>
@@ -772,15 +768,15 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
       <aside
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`fixed left-0 top-0 h-screen bg-white text-slate-700 border-r border-slate-200/90 shadow-sm z-50 lg:z-30 transition-all duration-300 ease-in-out flex flex-col ${
+        className={`smarthr-sidebar fixed left-0 top-0 h-screen bg-white text-[#4B5563] border-r border-[#EDEDED] z-50 lg:z-30 transition-all duration-300 ease-in-out flex flex-col ${
           isOpen
-            ? "w-[82vw] max-w-[270px] sm:w-72 translate-x-0"
-            : "w-[82vw] max-w-[270px] sm:w-72 -translate-x-full lg:w-20 lg:translate-x-0"
+            ? "w-[82vw] max-w-[270px] lg:w-64 lg:max-w-none translate-x-0"
+            : "w-[82vw] max-w-[270px] -translate-x-full lg:w-20 lg:max-w-none lg:translate-x-0"
         }`}
       >
         {/* 1. Header Brand Section with Logo, Title & Mobile Close Button */}
         <div
-          className={`h-16 flex items-center border-b border-slate-100 shrink-0 transition-all duration-300 ${
+          className={`h-[60px] flex items-center border-b border-[#EDEDED] shrink-0 transition-all duration-300 ${
             isOpen ? "px-4 sm:px-5 justify-between" : "px-0 justify-center"
           }`}
         >
@@ -788,22 +784,45 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
             <img 
               src={technoLogo} 
               alt="HRMS" 
-              className="h-8 w-8 sm:h-8 sm:w-8 object-contain shrink-0"
+              className="h-7 w-7 object-contain shrink-0"
             />
             {isOpen && (
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-lg font-black tracking-tight text-slate-900 whitespace-nowrap select-none">
-                  HRMS
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="text-[17px] font-bold tracking-tight text-[#202C4B] whitespace-nowrap select-none">
+                  Techno<span className="text-[#F26522]">HR</span>
                 </span>
               </div>
             )}
           </Link>
 
+          {/* Desktop Pin / Unpin Button */}
+          {isOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                const nextPinned = !isPinned;
+                setIsPinned(nextPinned);
+                if (!nextPinned && window.innerWidth >= 1024) {
+                  setIsOpen(false);
+                }
+              }}
+              className={`hidden lg:inline-flex items-center justify-center p-1.5 rounded-md border transition cursor-pointer ${
+                isPinned
+                  ? "bg-[#FEF1EB] text-[#F26522] border-[#FAD9C8] hover:bg-[#FDE4D7]"
+                  : "bg-[#F8F9FA] text-slate-400 border-[#EDEDED] hover:text-[#202C4B] hover:bg-slate-100"
+              }`}
+              title={isPinned ? "Unpin sidebar (collapse)" : "Pin sidebar open"}
+              aria-label={isPinned ? "Unpin sidebar" : "Pin sidebar"}
+            >
+              <PinIcon className="w-4 h-4" pinned={isPinned} />
+            </button>
+          )}
+
           {/* Mobile Close Button (X) - visible only on mobile screens when open */}
           {isOpen && (
             <button
               onClick={() => setIsOpen(false)}
-              className="lg:hidden p-1.5 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+              className="lg:hidden p-1.5 rounded-md text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
               title="Close menu"
               aria-label="Close menu"
             >
@@ -814,16 +833,24 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
 
         {/* Company Dropdown / Badge */}
         {isOpen && (
-          <div className="px-3 py-1.5 mx-3 mt-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between text-xs font-semibold shrink-0 shadow-2xs">
+          <div className="px-3 py-2 mx-3 mt-3 rounded-md bg-[#F8F9FA] border border-[#EDEDED] text-[#202C4B] flex items-center justify-between text-xs font-semibold shrink-0">
             <span className="truncate">{activeCompanyName || "Acme Corporation"}</span>
             <span className="text-slate-400 text-[10px]">▾</span>
           </div>
         )}
 
+        {/* Section Label */}
+        {isOpen && (
+          <div className="px-4 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF] shrink-0">
+            MAIN MENU
+          </div>
+        )}
+
         {/* 2. Menu Navigation */}
-        <nav className={`flex-1 p-2 sm:p-2.5 ${isOpen ? "space-y-1" : "space-y-1.5"} overflow-y-auto max-h-[calc(100vh-8.5rem)] lg:max-h-[calc(100vh-7.5rem)] scrollbar-thin scrollbar-thumb-slate-200`}>
+        <nav className={`flex-1 px-2.5 pb-3 ${isOpen ? "space-y-0.5" : "space-y-1 pt-2"} overflow-y-auto max-h-[calc(100vh-8.5rem)] lg:max-h-[calc(100vh-7.5rem)] scrollbar-thin scrollbar-thumb-slate-200`}>
           {activeMenuItems.map((item) => {
             const Icon = item.icon;
+            const iconTheme = getSidebarIconTheme(item);
 
             if (!item.children) {
               // Single Link (Dashboard Overview, Flat items or Custom Modules)
@@ -836,14 +863,15 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                   const currentModule = searchParams.get("module") || "dashboard";
                   active = isPathMatch && (item.tab === currentModule || (!searchParams.get("module") && item.tab === "dashboard"));
                 } else if (location.pathname.startsWith("/accountant")) {
-                  const currentModule = searchParams.get("module") || "salary-payroll";
-                  if (item.tab === "salary-payroll" || item.name === "Salary & Payroll") {
-                    active = isPathMatch && (currentModule === "salary-payroll" || !searchParams.get("module"));
+                  const rawMod = searchParams.get("module");
+                  const currentModule = rawMod || (!searchParams.get("tab") || currentTab === "overview" ? "overview" : "salary-payroll");
+                  if (item.tab === "overview" || item.name === "Dashboard") {
+                    active = isPathMatch && currentModule === "overview";
+                  } else if (item.tab === "salary-payroll" || item.name === "Salary & Payroll") {
+                    active = isPathMatch && currentModule === "salary-payroll";
                   } else if (item.tab === "attendance" || item.name === "Attendance") {
                     active = isPathMatch && currentModule === "attendance";
-                  } else if (item.tab === "bank" || item.name === "Bank") {
-                    active = isPathMatch && currentModule === "bank";
-                  } else if (item.tab === "expense" || item.name === "Expense") {
+                  } else if (item.tab === "expense" || item.name === "Expense Management") {
                     active = isPathMatch && currentModule === "expense";
                   } else if (item.tab === "inventory" || item.name === "Inventory") {
                     active = isPathMatch && currentModule === "inventory";
@@ -897,11 +925,11 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                 );
                 active = isExitMatch || isInventoryMatch || (item.path?.includes("?")
                   ? isPathMatch && (item.tab ? (currentTab === item.tab || isAttendanceMatch) : true)
-                  : isPathMatch && (!searchParams.get("category") || searchParams.get("category") === "EMP_DASHBOARD"));
+                  : isPathMatch && !searchParams.get("tab") && (!searchParams.get("category") || searchParams.get("category") === "EMP_DASHBOARD"));
               }
 
-              let activeThemeClass = "bg-blue-600 text-white font-bold rounded-2xl shadow-md shadow-blue-500/25 ring-1 ring-blue-600";
-              let inactiveClass = "text-slate-600 hover:text-blue-600 hover:bg-slate-50 font-semibold rounded-2xl";
+              let activeThemeClass = "bg-[#F3F4F6] text-[#F26522] font-semibold rounded-[6px] border-l-[3px] border-[#F26522]";
+              let inactiveClass = "text-[#4B5563] hover:text-[#F26522] hover:bg-[#F8F9FA] font-medium rounded-[6px]";
 
               return (
                 <Link
@@ -911,23 +939,31 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                   title={!isOpen ? item.name : undefined}
                   className={
                     isOpen
-                      ? `w-full flex items-center justify-between gap-3 px-3.5 py-3 text-xs sm:text-sm transition-all duration-150 group relative ${
+                      ? `w-full flex items-center justify-between gap-2.5 px-2.5 py-2 text-[13px] transition-all duration-150 group relative ${
                           active
                             ? activeThemeClass
                             : inactiveClass
                         }`
-                      : `w-11 h-11 mx-auto flex items-center justify-center rounded-2xl transition ${
+                      : `w-10 h-10 mx-auto flex items-center justify-center rounded-lg transition group ${
                           active
                             ? activeThemeClass
-                            : "hover:bg-slate-100 text-slate-500 hover:text-blue-600"
+                            : "hover:bg-[#FFF5F0] text-slate-500 hover:text-[#F26522]"
                         }`
                   }
                 >
                   {isOpen ? (
                     <>
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Icon className={`w-5 h-5 shrink-0 ${active ? "text-white" : "text-slate-500 group-hover:text-blue-600"}`} />
-                        <span className="whitespace-nowrap overflow-hidden transition-all duration-300 truncate font-semibold">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-all duration-200 ${
+                            active
+                              ? "bg-[#FEF1EB] text-[#F26522]"
+                              : "text-[#6B7280] group-hover:text-[#F26522]"
+                          }`}
+                        >
+                          <Icon className="w-[17px] h-[17px] stroke-[1.9]" />
+                        </div>
+                        <span className="whitespace-nowrap overflow-hidden transition-all duration-300 truncate">
                           {item.name}
                         </span>
                       </div>
@@ -942,7 +978,15 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                       ) : null}
                     </>
                   ) : (
-                    <Icon className={`w-5 h-5 shrink-0 ${active ? "text-white" : "text-slate-500"}`} />
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
+                        active
+                          ? "bg-white/20 text-white shadow-xs ring-1 ring-white/30"
+                          : `${iconTheme} group-hover:scale-105`
+                      }`}
+                    >
+                      <Icon className="w-[18px] h-[18px] stroke-[1.9]" />
+                    </div>
                   )}
                 </Link>
               );
@@ -965,42 +1009,58 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                   title={!isOpen ? item.name : undefined}
                   className={
                     isOpen
-                      ? `w-full flex items-center justify-between gap-2.5 px-3 py-2 sm:px-3 sm:py-2 rounded-xl font-semibold text-xs transition-all duration-150 ${
+                      ? `w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[6px] font-medium text-[13px] transition-all duration-150 group ${
                           isCategoryActive
-                            ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 border border-blue-500"
-                            : "text-slate-700 hover:bg-slate-50 hover:text-blue-600"
+                            ? "bg-[#F3F4F6] text-[#F26522] font-semibold border-l-[3px] border-[#F26522]"
+                            : "text-[#4B5563] hover:bg-[#F8F9FA] hover:text-[#F26522]"
                         }`
-                      : `w-12 h-12 mx-auto flex items-center justify-center rounded-xl transition ${
+                      : `w-10 h-10 mx-auto flex items-center justify-center rounded-[6px] transition group ${
                           isCategoryActive
-                            ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
-                            : "hover:bg-slate-100 text-slate-500 hover:text-blue-600"
+                            ? "bg-[#FEF1EB] text-[#F26522]"
+                            : "hover:bg-[#F8F9FA] text-[#6B7280] hover:text-[#F26522]"
                         }`
                   }
                 >
                   {isOpen ? (
                     <>
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                        <Icon className={`w-5 h-5 sm:w-5 sm:h-5 shrink-0 ${isCategoryActive ? "text-white" : "text-slate-500 group-hover:text-blue-600"}`} />
-                        <span className="whitespace-nowrap overflow-hidden transition-all duration-300 text-left truncate font-semibold">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 transition-all duration-200 ${
+                            isCategoryActive
+                              ? "bg-[#FEF1EB] text-[#F26522]"
+                              : "text-[#6B7280] group-hover:text-[#F26522]"
+                          }`}
+                        >
+                          <Icon className="w-[17px] h-[17px] stroke-[1.9]" />
+                        </div>
+                        <span className="whitespace-nowrap overflow-hidden transition-all duration-300 text-left truncate">
                           {item.name}
                         </span>
                       </div>
-                      <span className={`shrink-0 ml-1 ${isCategoryActive ? "text-white/80" : "text-slate-400"}`}>
+                      <span className={`shrink-0 ml-1 ${isCategoryActive ? "text-[#F26522]" : "text-slate-400 group-hover:text-[#F26522]"}`}>
                         {isCategoryExpanded ? (
-                          <ChevronDownIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                          <ChevronDownIcon className="w-3.5 h-3.5 stroke-[2.2]" />
                         ) : (
-                          <ChevronRightIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                          <ChevronRightIcon className="w-3.5 h-3.5 stroke-[2.2]" />
                         )}
                       </span>
                     </>
                   ) : (
-                    <Icon className={`w-5 h-5 shrink-0 ${isCategoryActive ? "text-white" : "text-slate-500"}`} />
+                    <div
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
+                        isCategoryActive
+                          ? "bg-white/20 text-white shadow-xs ring-1 ring-white/30"
+                          : `${iconTheme} group-hover:scale-105`
+                      }`}
+                    >
+                      <Icon className="w-[18px] h-[18px] stroke-[1.9]" />
+                    </div>
                   )}
                 </button>
 
                 {/* Sub-items list nested under expanded accordion */}
                 {isCategoryExpanded && (
-                  <div className="pl-2.5 sm:pl-3 pr-1 py-1 space-y-0.5 border-l-2 border-slate-100 ml-4 sm:ml-5">
+                  <div className="pl-2.5 pr-1 py-0.5 space-y-0.5 border-l-2 border-slate-100 ml-5">
                     {item.children.map((child) => {
                       if (child.name === "Logout") {
                         return (
@@ -1041,14 +1101,14 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
                           key={child.name}
                           to={childPath}
                           onClick={closeOnMobile}
-                          className={`group flex items-center text-left px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-all duration-150 ${
+                          className={`group flex items-center text-left px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all duration-150 ${
                             isChildActive
-                              ? "text-blue-600 bg-blue-50 font-bold shadow-2xs"
-                              : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                              ? "text-[#F26522] bg-[#FFF5F0] font-semibold"
+                              : "text-slate-600 hover:text-[#F26522] hover:bg-slate-50"
                           }`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full shrink-0 mr-2 transition-colors ${
-                            isChildActive ? "bg-blue-600 ring-2 ring-blue-500/30" : "bg-slate-300 group-hover:bg-slate-400"
+                            isChildActive ? "bg-[#F26522] ring-2 ring-[#F26522]/25" : "bg-slate-300 group-hover:bg-[#F26522]/60"
                           }`} />
                           <span className="truncate">{child.name}</span>
                         </Link>
@@ -1063,6 +1123,23 @@ const Sidebar = ({ isOpen, setIsOpen, isPinned, setIsPinned }) => {
 
 
 
+        {isElevatedAdmin && location.pathname === "/admin/dashboard" && (
+          <div className="shrink-0 px-3 pb-3">
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent("open-role-portals"));
+                closeOnMobile();
+              }}
+              className={`w-full flex items-center ${isOpen ? "justify-center gap-2 px-4" : "justify-center px-2"} py-2.5 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-semibold shadow-sm transition cursor-pointer`}
+              title="Role Portals"
+              aria-label="Role Portals"
+            >
+              <ShieldCheckIcon className="w-4 h-4 shrink-0" />
+              {isOpen && <span>Role Portals</span>}
+            </button>
+          </div>
+        )}
         {/* 4. Mobile Footer Section (Concise User & Company Card) */}
         {isOpen && (
           <div className="lg:hidden p-3 border-t border-slate-100 bg-slate-50 shrink-0 space-y-2">

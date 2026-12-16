@@ -18,30 +18,30 @@ const Tabs = ({
 
   const variants = {
     underline: {
-      container: 'border-b border-gray-200',
+      container: 'border-b border-[#EDEDED]',
       tab: (isActive) => `
         px-4 py-2 text-sm font-medium transition-all duration-200
         ${isActive 
-          ? 'text-blue-600 border-b-2 border-blue-600 -mb-px' 
-          : 'text-gray-500 hover:text-gray-700 hover:border-gray-300'}
+          ? 'text-[#F26522] border-b-2 border-[#F26522] -mb-px font-semibold' 
+          : 'text-[#6B7280] hover:text-[#202C4B] hover:border-gray-300'}
       `,
     },
     pills: {
       container: 'flex gap-2',
       tab: (isActive) => `
-        px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200
+        px-4 py-2 text-sm font-medium rounded-md transition-all duration-200
         ${isActive 
-          ? 'bg-blue-600 text-white' 
-          : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'}
+          ? 'bg-[#F26522] text-white font-semibold shadow-xs' 
+          : 'text-[#6B7280] hover:bg-[#FEF1EB] hover:text-[#F26522]'}
       `,
     },
     buttons: {
-      container: 'flex gap-2 bg-gray-100 p-1 rounded-lg',
+      container: 'flex gap-1.5 bg-[#F8F9FA] border border-[#EDEDED] p-1 rounded-md',
       tab: (isActive) => `
-        px-4 py-2 text-sm font-medium rounded-md transition-all duration-200
+        px-4 py-1.5 text-sm font-medium rounded transition-all duration-200
         ${isActive 
-          ? 'bg-white text-gray-900 shadow-sm' 
-          : 'text-gray-500 hover:text-gray-700'}
+          ? 'bg-[#F26522] text-white shadow-xs font-semibold' 
+          : 'text-[#6B7280] hover:text-[#202C4B]'}
       `,
     },
   };

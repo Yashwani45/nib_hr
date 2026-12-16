@@ -17,8 +17,10 @@ import {
 } from "@heroicons/react/24/outline";
 import { fetchFinanceEndpoint, postFinanceEndpoint } from "../../services/hrApi";
 
+const normalizeInventoryTab = (tab) => (!tab || tab === "purchase" ? "items" : tab);
+
 export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
-  const [currentView, setCurrentView] = useState(() => subTab || "items");
+  const [currentView, setCurrentView] = useState(() => normalizeInventoryTab(subTab));
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -84,7 +86,7 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
   });
 
   useEffect(() => {
-    if (subTab) setCurrentView(subTab);
+    if (subTab) setCurrentView(normalizeInventoryTab(subTab));
   }, [subTab]);
 
   const handleSubChange = (id) => {
@@ -254,26 +256,19 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
       subtitle: "Supplier contacts ledger",
       icon: TruckIcon,
       count: vendors.length
-    },
-    {
-      id: "purchase",
-      title: "Purchase",
-      subtitle: "Purchase orders & bills",
-      icon: ShoppingBagIcon,
-      count: purchases.length
     }
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row items-start gap-5">
+    <div className="flex flex-col lg:flex-row items-start gap-2.5">
       {/* ============================================================== */}
       {/* LEFT COLUMN: MODULE OPERATIONS MENU */}
       {/* ============================================================== */}
-      <div className="w-full lg:w-64 xl:w-68 shrink-0 space-y-2.5">
-        <div className="bg-white rounded-3xl p-3.5 border border-slate-200/90 shadow-sm space-y-2.5">
-          <div className="border-b border-slate-100 pb-2 px-1">
+      <div className="w-full lg:w-56 xl:w-60 shrink-0 space-y-1.5">
+        <div className="bg-white rounded-2xl p-2 border border-slate-200/90 shadow-sm space-y-1.5">
+          <div className="border-b border-slate-100 pb-1.5 px-1">
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
-              INVENTORY SUITE
+              05 INVENTORY SUITE
             </span>
             <p className="text-xs font-bold text-slate-800">Module Operations</p>
           </div>
@@ -286,32 +281,32 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                 <button
                   key={item.id}
                   onClick={() => handleSubChange(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-2xl text-left transition-all duration-150 cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-2 py-1.5 rounded-xl text-left transition-all duration-150 cursor-pointer ${
                     isActive
                       ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-500/25 ring-1 ring-blue-600"
                       : "text-slate-600 hover:bg-slate-50 hover:text-blue-600"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                         isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0">
                       <div className={`text-xs font-bold truncate leading-tight ${isActive ? "text-white" : "text-slate-800"}`}>
                         {item.title}
                       </div>
-                      <div className={`text-[10px] truncate leading-tight mt-0.5 ${isActive ? "text-blue-100" : "text-slate-400"}`}>
+                      <div className={`text-[10px] truncate leading-tight ${isActive ? "text-blue-100" : "text-slate-400"}`}>
                         {item.subtitle}
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 ml-1.5">
+                  <div className="flex items-center gap-1 shrink-0 ml-1">
                     {item.count !== undefined && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full min-w-[20px] text-center ${
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center ${
                         isActive ? "bg-white text-blue-600 font-black shadow-2xs" : "bg-slate-100 text-slate-600 border border-slate-200/80"
                       }`}>
                         {item.count}
@@ -329,9 +324,9 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
       {/* ============================================================== */}
       {/* RIGHT COLUMN: WORKBENCH */}
       {/* ============================================================== */}
-      <div className="flex-1 min-w-0 w-full space-y-4">
+      <div className="flex-1 min-w-0 w-full space-y-2">
         {/* Top Header & Action */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 block">
               Inventory & Supply Chain
@@ -397,28 +392,28 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
         </div>
 
         {/* 4 KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Stock SKUs</span>
-            <div className="text-2xl font-black text-slate-900 mt-1">{items.length}</div>
-            <div className="text-[11px] text-blue-600 font-bold mt-1">Catalog items tracked</div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-sm">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Stock SKUs</span>
+            <div className="text-lg font-black text-slate-900 mt-0.5 leading-tight">{items.length}</div>
+            <div className="text-[11px] text-blue-600 font-bold">Catalog items tracked</div>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Stock Movements</span>
-            <div className="text-2xl font-black text-emerald-600 mt-1">{movements.length}</div>
-            <div className="text-[11px] text-emerald-600 font-semibold mt-1">In/Out & transfers</div>
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-sm">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Stock Movements</span>
+            <div className="text-lg font-black text-emerald-600 mt-0.5 leading-tight">{movements.length}</div>
+            <div className="text-[11px] text-emerald-600 font-semibold">In/Out & transfers</div>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Registered Vendors</span>
-            <div className="text-2xl font-black text-purple-600 mt-1">{vendors.length}</div>
-            <div className="text-[11px] text-purple-600 font-semibold mt-1">Active suppliers</div>
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-sm">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Registered Vendors</span>
+            <div className="text-lg font-black text-purple-600 mt-0.5 leading-tight">{vendors.length}</div>
+            <div className="text-[11px] text-purple-600 font-semibold">Active suppliers</div>
           </div>
-          <div className="bg-white p-4 rounded-3xl border border-slate-200/90 shadow-sm">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total PO Spend</span>
-            <div className="text-2xl font-black text-slate-900 mt-1">
+          <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-sm">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total PO Spend</span>
+            <div className="text-lg font-black text-slate-900 mt-0.5 leading-tight">
               ₹{purchases.reduce((s, p) => s + (parseFloat(p.total_amount) || 0), 0).toLocaleString()}
             </div>
-            <div className="text-[11px] text-slate-500 font-semibold mt-1">{purchases.length} purchase orders</div>
+            <div className="text-[11px] text-slate-500 font-semibold">{purchases.length} purchase orders</div>
           </div>
         </div>
 
@@ -426,8 +421,8 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
         {/* SUBVIEW 1: ITEMS */}
         {/* ============================================================== */}
         {currentView === "items" && (
-          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+            <div className="px-3 py-2 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="relative flex-1 max-w-sm">
                 <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
@@ -450,12 +445,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5">Item Name</th>
-                    <th className="p-3.5">Code / SKU</th>
-                    <th className="p-3.5">Category</th>
-                    <th className="p-3.5">Unit</th>
-                    <th className="p-3.5">Unit Price</th>
-                    <th className="p-3.5">Reorder Level</th>
+                    <th className="py-2 px-3">Item Name</th>
+                    <th className="py-2 px-3">Code / SKU</th>
+                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3">Unit</th>
+                    <th className="py-2 px-3">Unit Price</th>
+                    <th className="py-2 px-3">Reorder Level</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -466,12 +461,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                   ) : (
                     filteredItems.map((it) => (
                       <tr key={it.id} className="hover:bg-slate-50/60 transition">
-                        <td className="p-3.5 font-bold text-slate-900">{it.item_name || it.name}</td>
-                        <td className="p-3.5 font-mono text-slate-600">{it.item_code || it.code || "—"}</td>
-                        <td className="p-3.5 text-slate-600">{it.category || "General"}</td>
-                        <td className="p-3.5 text-slate-600">{it.unit || "Pcs"}</td>
-                        <td className="p-3.5 font-bold text-slate-900">₹{parseFloat(it.unit_price || 0).toLocaleString()}</td>
-                        <td className="p-3.5">
+                        <td className="py-2 px-3 font-bold text-slate-900">{it.item_name || it.name}</td>
+                        <td className="py-2 px-3 font-mono text-slate-600">{it.item_code || it.code || "—"}</td>
+                        <td className="py-2 px-3 text-slate-600">{it.category || "General"}</td>
+                        <td className="py-2 px-3 text-slate-600">{it.unit || "Pcs"}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">₹{parseFloat(it.unit_price || 0).toLocaleString()}</td>
+                        <td className="py-2 px-3">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                             Min {it.reorder_level || 5}
                           </span>
@@ -503,12 +498,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5">Date</th>
-                    <th className="p-3.5">Item Name</th>
-                    <th className="p-3.5">Movement Type</th>
-                    <th className="p-3.5">Quantity</th>
-                    <th className="p-3.5">Location</th>
-                    <th className="p-3.5">Remarks</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Item Name</th>
+                    <th className="py-2 px-3">Movement Type</th>
+                    <th className="py-2 px-3">Quantity</th>
+                    <th className="py-2 px-3">Location</th>
+                    <th className="py-2 px-3">Remarks</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -519,9 +514,9 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                   ) : (
                     stockInOutList.map((m) => (
                       <tr key={m.id} className="hover:bg-slate-50/60 transition">
-                        <td className="p-3.5 text-slate-500">{m.date}</td>
-                        <td className="p-3.5 font-bold text-slate-900">{m.item_name}</td>
-                        <td className="p-3.5">
+                        <td className="py-2 px-3 text-slate-500">{m.date}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">{m.item_name}</td>
+                        <td className="py-2 px-3">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             (m.movement_type || "").toLowerCase() === "inward"
                               ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -530,9 +525,9 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                             {m.movement_type}
                           </span>
                         </td>
-                        <td className="p-3.5 font-bold text-slate-900">{m.quantity}</td>
-                        <td className="p-3.5 text-slate-600">{m.location || m.to_location || "Main Warehouse"}</td>
-                        <td className="p-3.5 text-slate-500">{m.remarks || "—"}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">{m.quantity}</td>
+                        <td className="py-2 px-3 text-slate-600">{m.location || m.to_location || "Main Warehouse"}</td>
+                        <td className="py-2 px-3 text-slate-500">{m.remarks || "—"}</td>
                       </tr>
                     ))
                   )}
@@ -560,12 +555,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5">Date</th>
-                    <th className="p-3.5">Item Name</th>
-                    <th className="p-3.5">Quantity</th>
-                    <th className="p-3.5">From Location</th>
-                    <th className="p-3.5">To Location</th>
-                    <th className="p-3.5">Remarks</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Item Name</th>
+                    <th className="py-2 px-3">Quantity</th>
+                    <th className="py-2 px-3">From Location</th>
+                    <th className="py-2 px-3">To Location</th>
+                    <th className="py-2 px-3">Remarks</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -576,12 +571,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                   ) : (
                     stockTransferList.map((t) => (
                       <tr key={t.id} className="hover:bg-slate-50/60 transition">
-                        <td className="p-3.5 text-slate-500">{t.date}</td>
-                        <td className="p-3.5 font-bold text-slate-900">{t.item_name}</td>
-                        <td className="p-3.5 font-bold text-slate-900">{t.quantity}</td>
-                        <td className="p-3.5 text-slate-600">{t.from_location}</td>
-                        <td className="p-3.5 text-slate-600 font-semibold">{t.to_location}</td>
-                        <td className="p-3.5 text-slate-500">{t.remarks || "—"}</td>
+                        <td className="py-2 px-3 text-slate-500">{t.date}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">{t.item_name}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">{t.quantity}</td>
+                        <td className="py-2 px-3 text-slate-600">{t.from_location}</td>
+                        <td className="py-2 px-3 text-slate-600 font-semibold">{t.to_location}</td>
+                        <td className="py-2 px-3 text-slate-500">{t.remarks || "—"}</td>
                       </tr>
                     ))
                   )}
@@ -609,12 +604,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5">Vendor Name</th>
-                    <th className="p-3.5">Code</th>
-                    <th className="p-3.5">Contact Person</th>
-                    <th className="p-3.5">Phone</th>
-                    <th className="p-3.5">Category</th>
-                    <th className="p-3.5">Status</th>
+                    <th className="py-2 px-3">Vendor Name</th>
+                    <th className="py-2 px-3">Code</th>
+                    <th className="py-2 px-3">Contact Person</th>
+                    <th className="py-2 px-3">Phone</th>
+                    <th className="py-2 px-3">Category</th>
+                    <th className="py-2 px-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -625,12 +620,12 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                   ) : (
                     vendors.map((v) => (
                       <tr key={v.id} className="hover:bg-slate-50/60 transition">
-                        <td className="p-3.5 font-bold text-slate-900">{v.vendor_name}</td>
-                        <td className="p-3.5 font-mono text-slate-500">{v.vendor_code || "—"}</td>
-                        <td className="p-3.5 text-slate-700">{v.contact_person || "—"}</td>
-                        <td className="p-3.5 text-slate-600">{v.phone || "—"}</td>
-                        <td className="p-3.5 text-slate-600">{v.category || "General"}</td>
-                        <td className="p-3.5">
+                        <td className="py-2 px-3 font-bold text-slate-900">{v.vendor_name}</td>
+                        <td className="py-2 px-3 font-mono text-slate-500">{v.vendor_code || "—"}</td>
+                        <td className="py-2 px-3 text-slate-700">{v.contact_person || "—"}</td>
+                        <td className="py-2 px-3 text-slate-600">{v.phone || "—"}</td>
+                        <td className="py-2 px-3 text-slate-600">{v.category || "General"}</td>
+                        <td className="py-2 px-3">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             Active
                           </span>
@@ -662,13 +657,13 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 text-slate-500 font-bold border-b border-slate-100">
                   <tr>
-                    <th className="p-3.5">PO Number</th>
-                    <th className="p-3.5">Vendor</th>
-                    <th className="p-3.5">Date</th>
-                    <th className="p-3.5">Items</th>
-                    <th className="p-3.5">Total Amount</th>
-                    <th className="p-3.5">Status</th>
-                    <th className="p-3.5">Payment</th>
+                    <th className="py-2 px-3">PO Number</th>
+                    <th className="py-2 px-3">Vendor</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Items</th>
+                    <th className="py-2 px-3">Total Amount</th>
+                    <th className="py-2 px-3">Status</th>
+                    <th className="py-2 px-3">Payment</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -679,17 +674,17 @@ export default function FinanceInventory({ subTab, onNavigate, onShowToast }) {
                   ) : (
                     purchases.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50/60 transition">
-                        <td className="p-3.5 font-mono font-bold text-slate-900">{p.po_number}</td>
-                        <td className="p-3.5 font-semibold text-slate-800">{p.vendor_name}</td>
-                        <td className="p-3.5 text-slate-500">{p.order_date}</td>
-                        <td className="p-3.5 text-slate-700">{p.items_count}</td>
-                        <td className="p-3.5 font-bold text-slate-900">₹{parseFloat(p.total_amount || 0).toLocaleString()}</td>
-                        <td className="p-3.5">
+                        <td className="py-2 px-3 font-mono font-bold text-slate-900">{p.po_number}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-800">{p.vendor_name}</td>
+                        <td className="py-2 px-3 text-slate-500">{p.order_date}</td>
+                        <td className="py-2 px-3 text-slate-700">{p.items_count}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">₹{parseFloat(p.total_amount || 0).toLocaleString()}</td>
+                        <td className="py-2 px-3">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             {p.status || "Received"}
                           </span>
                         </td>
-                        <td className="p-3.5">
+                        <td className="py-2 px-3">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                             {p.payment_status || "Paid"}
                           </span>

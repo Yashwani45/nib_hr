@@ -72,10 +72,10 @@ export default function HrShiftModule({ subTab, onNavigate, onShowToast }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="smarthr-page-layout space-y-4">
       {/* 1. SHIFT MASTER SUBTAB */}
       {(subTab === "shift-master" || subTab === "shift-schedule" || subTab === "shift-history") && (
-        <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-4">
+        <div className="smarthr-card bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -92,7 +92,7 @@ export default function HrShiftModule({ subTab, onNavigate, onShowToast }) {
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-100">
+          <div className="overflow-x-auto rounded-md border border-[#EDEDED]">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-100">
                 <tr>
